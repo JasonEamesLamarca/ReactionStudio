@@ -12,8 +12,15 @@ fn me(e: ff::Error) -> Error {
 }
 
 /// Title, language `und` and the default flag on an output stream (before the header is written).
-pub fn tag_stream(octx: &mut format::context::Output, index: usize, title: &str, default: bool) -> Result<()> {
-    let mut st = octx.stream_mut(index).ok_or_else(|| Error::Media("missing output stream".into()))?;
+pub fn tag_stream(
+    octx: &mut format::context::Output,
+    index: usize,
+    title: &str,
+    default: bool,
+) -> Result<()> {
+    let mut st = octx
+        .stream_mut(index)
+        .ok_or_else(|| Error::Media("missing output stream".into()))?;
     let mut md = ff::Dictionary::new();
     md.set("title", title);
     md.set("handler_name", title);
@@ -22,7 +29,11 @@ pub fn tag_stream(octx: &mut format::context::Output, index: usize, title: &str,
     // SAFETY: `st` points to a live AVStream owned by `octx`; only the disposition bit field is
     // written, before avformat_write_header reads it. ffmpeg-next exposes no setter for it.
     unsafe {
-        (*st.as_mut_ptr()).disposition = if default { ff::ffi::AV_DISPOSITION_DEFAULT } else { 0 };
+        (*st.as_mut_ptr()).disposition = if default {
+            ff::ffi::AV_DISPOSITION_DEFAULT
+        } else {
+            0
+        };
     }
     Ok(())
 }
@@ -64,7 +75,16 @@ impl AudioOut {
         )?;
         tag_stream(octx, os.index, title, default)?;
         let frame_size = (enc.frame_size() as usize).max(1);
-        Ok(AudioOut { enc, os, reader, layout, ch, frame_size, written: 0, total })
+        Ok(AudioOut {
+            enc,
+            os,
+            reader,
+            layout,
+            ch,
+            frame_size,
+            written: 0,
+            total,
+        })
     }
 
     pub fn index(&self) -> usize {
@@ -77,7 +97,8 @@ impl AudioOut {
         while self.written < end {
             let n = ((self.total - self.written) as usize).min(self.frame_size);
             let x = self.reader.read(n)?;
-            let mut f = ff::frame::Audio::new(format::Sample::F32(format::sample::Type::Planar), n, self.layout);
+            let mut f =
+                ff::frame::Audio::new(format::Sample::F32(format::sample::Type::Planar), n, self.layout);
             f.set_rate(self.reader_rate());
             f.set_pts(Some(self.written));
             for c in 0..self.ch {

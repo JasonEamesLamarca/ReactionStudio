@@ -13,13 +13,21 @@ pub enum Corner {
 pub enum PipPos {
     Corner(Corner),
     /// Fractions of the free space (0 = left/top, 1 = right/bottom).
-    Custom { x_frac: f32, y_frac: f32 },
+    Custom {
+        x_frac: f32,
+        y_frac: f32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Layout {
     /// Camera as a rectangle over the source. `width_frac` of the output width, never upscaled.
-    Pip { pos: PipPos, width_frac: f32, margin_px: u32, opacity: f32 },
+    Pip {
+        pos: PipPos,
+        width_frac: f32,
+        margin_px: u32,
+        opacity: f32,
+    },
     /// Plan 2.
     SideBySide,
     /// Camera only (at camera size).
@@ -30,7 +38,12 @@ pub enum Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout::Pip { pos: PipPos::Corner(Corner::BottomRight), width_frac: 0.25, margin_px: 24, opacity: 1.0 }
+        Layout::Pip {
+            pos: PipPos::Corner(Corner::BottomRight),
+            width_frac: 0.25,
+            margin_px: 24,
+            opacity: 1.0,
+        }
     }
 }
 
@@ -51,8 +64,20 @@ pub fn fit(w: u32, h: u32, max_height: Option<u32>) -> (u32, u32, bool) {
 
 /// PiP rectangle (x, y, w, h) on an `out_w`×`out_h` frame for a `cam_w`×`cam_h` camera; None when the
 /// layout has no PiP. Even-aligned for 4:2:0.
-pub fn pip_rect(out_w: u32, out_h: u32, cam_w: u32, cam_h: u32, layout: &Layout) -> Option<(u32, u32, u32, u32)> {
-    let Layout::Pip { pos, width_frac, margin_px, .. } = *layout else {
+pub fn pip_rect(
+    out_w: u32,
+    out_h: u32,
+    cam_w: u32,
+    cam_h: u32,
+    layout: &Layout,
+) -> Option<(u32, u32, u32, u32)> {
+    let Layout::Pip {
+        pos,
+        width_frac,
+        margin_px,
+        ..
+    } = *layout
+    else {
         return None;
     };
     let frac = width_frac.clamp(0.05, 1.0) as f64;
@@ -63,7 +88,9 @@ pub fn pip_rect(out_w: u32, out_h: u32, cam_w: u32, cam_h: u32, layout: &Layout)
         pw = ph * cam_w as f64 / cam_h as f64;
     }
     let (pw, ph) = (even(pw), even(ph));
-    let m = margin_px.min(out_w.saturating_sub(pw) / 2).min(out_h.saturating_sub(ph) / 2);
+    let m = margin_px
+        .min(out_w.saturating_sub(pw) / 2)
+        .min(out_h.saturating_sub(ph) / 2);
     let (free_x, free_y) = (out_w - pw, out_h - ph);
     let (x, y) = match pos {
         PipPos::Corner(Corner::TopLeft) => (m, m),
