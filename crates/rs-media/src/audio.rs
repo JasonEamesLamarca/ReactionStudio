@@ -18,10 +18,14 @@ pub struct AudioReader {
     layout: ff::ChannelLayout,
     ch: usize,
     buf: VecDeque<f32>,
-    buf_start: i64, // sample index (at `rate`) of buf[0]
-    pos: i64,       // sample index of the next read
+    /// Sample index (at `rate`) of buf[0]; buf_start + buffered = the decode position.
+    buf_start: i64,
+    pos: i64, // sample index of the next read
+    /// Expected media time (s) of the next input frame; None until the first frame after open/seek.
+    next_in: Option<f64>,
     eof: bool,
     drained: bool,
+    flushed: bool,
 }
 
 fn layout_of(f: &frame::Audio) -> ff::ChannelLayout {
@@ -73,8 +77,10 @@ impl AudioReader {
             buf: VecDeque::new(),
             buf_start: 0,
             pos: 0,
+            next_in: None,
             eof: false,
             drained: false,
+            flushed: false,
         }))
     }
 
@@ -104,6 +110,8 @@ impl AudioReader {
         self.buf.clear();
         self.eof = false;
         self.drained = false;
+        self.flushed = false;
+        self.next_in = None;
         self.pos = target;
         self.buf_start = target;
         Ok(())
@@ -129,31 +137,46 @@ impl AudioReader {
                 .map_err(fferr)?,
             );
         }
-        let mut o = frame::Audio::empty();
+        // Gaps are detected on the input timeline: the resampler's own delay must not look like one.
+        let in_rate = f.rate().max(1) as f64;
+        match self.next_in {
+            Some(exp) if t > exp + 0.002 => {
+                let gap = ((t - exp) * self.rate as f64).round() as usize;
+                self.buf.extend(std::iter::repeat_n(0.0, gap * self.ch));
+            }
+            Some(_) => {}
+            None => {
+                // first frame after open/seek: anchor the buffer at its timestamp
+                if self.buf.is_empty() {
+                    self.buf_start = (t * self.rate as f64).round() as i64;
+                }
+            }
+        }
+        self.next_in = Some(t + f.samples() as f64 / in_rate);
+        // ffmpeg-next sizes an unallocated output like the input, which truncates upsampling;
+        // allocate for the converted length plus the resampler's buffered delay.
+        let cap = (f.samples() as f64 * self.rate as f64 / in_rate).ceil() as usize + self.rate as usize / 10;
+        let mut o = self.out_frame(cap);
         self.swr.as_mut().expect("swr").run(f, &mut o).map_err(fferr)?;
+        self.append(&o);
+        Ok(())
+    }
+
+    fn out_frame(&self, cap: usize) -> frame::Audio {
+        let mut o = frame::Audio::new(format::Sample::F32(format::sample::Type::Packed), cap, self.layout);
+        o.set_rate(self.rate);
+        o
+    }
+
+    fn append(&mut self, o: &frame::Audio) {
         let n = o.samples();
         if n == 0 {
-            return Ok(());
+            return;
         }
         let data = o.data(0);
-        let s0 = (t * self.rate as f64).round() as i64;
-        let end = self.buf_start + (self.buf.len() / self.ch) as i64;
-        if self.buf.is_empty() {
-            self.buf_start = s0;
-        } else if s0 > end + (self.rate / 500) as i64 {
-            // gap of more than 2 ms: silence
-            self.buf
-                .extend(std::iter::repeat_n(0.0, (s0 - end) as usize * self.ch));
-        }
         for k in 0..n * self.ch {
-            self.buf.push_back(f32::from_ne_bytes([
-                data[4 * k],
-                data[4 * k + 1],
-                data[4 * k + 2],
-                data[4 * k + 3],
-            ]));
+            self.buf.push_back(f32::from_ne_bytes([data[4 * k], data[4 * k + 1], data[4 * k + 2], data[4 * k + 3]]));
         }
-        Ok(())
     }
 
     fn decode_more(&mut self) -> Result<bool> {
@@ -164,6 +187,19 @@ impl AudioReader {
                 return Ok(true);
             }
             if self.drained {
+                // drain the resampler's delay line once
+                if !self.flushed {
+                    self.flushed = true;
+                    if let Some(mut swr) = self.swr.take() {
+                        let mut o = self.out_frame(self.rate as usize / 10);
+                        swr.flush(&mut o).map_err(fferr)?;
+                        self.append(&o);
+                        self.swr = Some(swr);
+                        if o.samples() > 0 {
+                            return Ok(true);
+                        }
+                    }
+                }
                 return Ok(false);
             }
             if self.eof {
@@ -198,10 +234,9 @@ impl AudioReader {
         if self.buf_start < self.pos {
             let drop = ((self.pos - self.buf_start) as usize * self.ch).min(self.buf.len());
             self.buf.drain(..drop);
+            // the buffer start stays the decode position: data still to come before `pos` is
+            // dropped on a later read instead of being shifted to `pos`
             self.buf_start += (drop / self.ch) as i64;
-            if self.buf.is_empty() {
-                self.buf_start = self.pos;
-            }
         }
         // silence before buffered data
         let lead = ((self.buf_start - self.pos).max(0) as usize).min(frames);
@@ -213,9 +248,6 @@ impl AudioReader {
         }
         out.resize(frames * self.ch, 0.0);
         self.pos = want_end;
-        if self.buf.is_empty() {
-            self.buf_start = self.buf_start.max(self.pos);
-        }
         Ok(out)
     }
 }
