@@ -107,7 +107,7 @@ pub fn transcribe(
     rs_media::init();
     install_logging();
     let (spans, _) = voiced_spans(mic_mkv)?;
-    let ctx = WhisperContext::new_with_params(&o.model.to_string_lossy(), WhisperContextParameters::default())
+    let ctx = WhisperContext::new_with_params(&o.model, WhisperContextParameters::default())
         .map_err(werr)?;
     let mut state = ctx.create_state().map_err(werr)?;
     let mut reader = AudioReader::open(&MediaSource::File(mic_mkv.to_path_buf()), SR, Some(ff::ChannelLayout::MONO))?
