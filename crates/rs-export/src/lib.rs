@@ -82,11 +82,19 @@ impl Staging {
             .to_string_lossy()
             .into_owned();
         let id = uuid::Uuid::new_v4();
-        let parent = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let parent = out
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
         let tmp = parent.join(format!("{name}.tmp-{id}"));
         let dir = parent.join(format!("{name}.tmp-{id}.d"));
         std::fs::create_dir(&dir)?;
-        Ok(Staging { tmp, dir, out: out.to_path_buf(), done: false })
+        Ok(Staging {
+            tmp,
+            dir,
+            out: out.to_path_buf(),
+            done: false,
+        })
     }
 
     fn commit(mut self) -> Result<()> {
@@ -184,19 +192,36 @@ fn open_writer(
     let container = s.container.format_name();
     let mut octx = open_output(tmp, container)?;
     let tb = Rational(fps.1 as i32, fps.0 as i32);
-    let (venc, vos) =
-        encode::video_encoder(&mut octx, "libx264", size.0, size.1, tb, tb.invert(), x264_opts(s))?;
+    let (venc, vos) = encode::video_encoder(
+        &mut octx,
+        "libx264",
+        size.0,
+        size.1,
+        tb,
+        tb.invert(),
+        x264_opts(s),
+    )?;
     tag_stream(&mut octx, vos.index, "Video", true)?;
     let mut audio = Vec::new();
     for (p, title, default) in tracks {
         audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default)?);
     }
     write_header(&mut octx, container)?;
-    Ok(Writer { octx, venc, vos, fps, audio, frames_out: 0 })
+    Ok(Writer {
+        octx,
+        venc,
+        vos,
+        fps,
+        audio,
+        frames_out: 0,
+    })
 }
 
 fn frame_count(tl: &CompositeTimeline, fps: (u32, u32)) -> i64 {
-    let (num, den) = (tl.duration.0.max(0) as i128 * fps.0 as i128, 1_000_000_000 * fps.1 as i128);
+    let (num, den) = (
+        tl.duration.0.max(0) as i128 * fps.0 as i128,
+        1_000_000_000 * fps.1 as i128,
+    );
     let n = (num + den - 1) / den;
     (n as i64).max(1)
 }
@@ -204,7 +229,9 @@ fn frame_count(tl: &CompositeTimeline, fps: (u32, u32)) -> i64 {
 fn no_subs(subs: Option<&Path>) -> Result<()> {
     match subs {
         None => Ok(()),
-        Some(_) => Err(Error::Unsupported("subtitle tracks are added by the transcription step (Task 10)".into())),
+        Some(_) => Err(Error::Unsupported(
+            "subtitle tracks are added by the transcription step (Task 10)".into(),
+        )),
     }
 }
 
@@ -229,7 +256,14 @@ pub fn export_reaction(
     let (w, h, down) = fit(cam.width, cam.height, s.max_height);
     let fps = sane_fps(Some((meta.camera.2, meta.camera.3)));
     let total = at(tl.duration);
-    let mut wr = open_writer(&stage.tmp, s, (w, h), fps, &[(&commentary, "Commentary", true)], total)?;
+    let mut wr = open_writer(
+        &stage.tmp,
+        s,
+        (w, h),
+        fps,
+        &[(&commentary, "Commentary", true)],
+        total,
+    )?;
     let spec = format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]");
     let mut comp: Option<Compositor> = None;
     let n = frame_count(tl, fps);
@@ -237,7 +271,9 @@ pub fn export_reaction(
         cancel.check()?;
         let t = frame_time(k, fps);
         let ct = (output_to_session(tl, t) - meta.camera_start).as_secs_f64();
-        let f = cam.frame_at(ct)?.ok_or_else(|| Error::Media("camera recording has no frames".into()))?;
+        let f = cam
+            .frame_at(ct)?
+            .ok_or_else(|| Error::Media("camera recording has no frames".into()))?;
         if comp.is_none() {
             comp = Some(Compositor::new(&[("cam", f)], fps_tb(fps), &spec)?);
         }
@@ -263,11 +299,18 @@ fn fps_tb(fps: (u32, u32)) -> (u32, u32) {
 }
 
 fn report(s: &ExportSettings, downscaled_from: Option<(u32, u32)>) -> ExportReport {
-    let mut warnings = vec![format!("video is re-encoded (H.264, CRF {}, preset {})", s.crf, s.preset)];
+    let mut warnings = vec![format!(
+        "video is re-encoded (H.264, CRF {}, preset {})",
+        s.crf, s.preset
+    )];
     if let Some((w, h)) = downscaled_from {
         warnings.push(format!("video downscaled from {w}x{h}"));
     }
-    ExportReport { reencoded: true, downscaled_from, warnings }
+    ExportReport {
+        reencoded: true,
+        downscaled_from,
+        warnings,
+    }
 }
 
 /// `combined.mp4`: source video following the timeline, camera composited per `s.layout`, and the
@@ -299,7 +342,9 @@ pub fn export_combined_with_progress(
     rs_media::init();
     no_subs(subs)?;
     if matches!(s.layout, Layout::SideBySide) {
-        return Err(Error::Unsupported("side-by-side layout is not implemented yet".into()));
+        return Err(Error::Unsupported(
+            "side-by-side layout is not implemented yet".into(),
+        ));
     }
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
@@ -308,15 +353,26 @@ pub fn export_combined_with_progress(
     let mut src = VideoCursor::open(source)?;
     let mut cam = VideoCursor::open(&MediaSource::File(session.camera()))?;
     let reaction_only = matches!(s.layout, Layout::ReactionOnly);
-    let (base_w, base_h) = if reaction_only { (cam.width, cam.height) } else { (src.width, src.height) };
+    let (base_w, base_h) = if reaction_only {
+        (cam.width, cam.height)
+    } else {
+        (src.width, src.height)
+    };
     let (w, h, down) = fit(base_w, base_h, s.max_height);
-    let fps = if reaction_only { sane_fps(Some((meta.camera.2, meta.camera.3))) } else { sane_fps(src.fps) };
+    let fps = if reaction_only {
+        sane_fps(Some((meta.camera.2, meta.camera.3)))
+    } else {
+        sane_fps(src.fps)
+    };
 
     let (spec, labels): (String, Vec<&'static str>) = match s.layout {
         Layout::Pip { opacity, .. } => {
             let (x, y, pw, ph) = pip_rect(w, h, cam.width, cam.height, &s.layout).expect("pip layout");
             let alpha = if opacity < 1.0 {
-                format!(",format=yuva420p,colorchannelmixer=aa={:.3}", opacity.clamp(0.0, 1.0))
+                format!(
+                    ",format=yuva420p,colorchannelmixer=aa={:.3}",
+                    opacity.clamp(0.0, 1.0)
+                )
             } else {
                 String::new()
             };
@@ -329,8 +385,14 @@ pub fn export_combined_with_progress(
                 vec!["bg", "cam"],
             )
         }
-        Layout::OriginalOnly => (format!("[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"), vec!["bg"]),
-        Layout::ReactionOnly => (format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"), vec!["cam"]),
+        Layout::OriginalOnly => (
+            format!("[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"),
+            vec!["bg"],
+        ),
+        Layout::ReactionOnly => (
+            format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"),
+            vec!["cam"],
+        ),
         Layout::SideBySide => unreachable!("rejected above"),
     };
 
@@ -348,15 +410,24 @@ pub fn export_combined_with_progress(
         cancel.check()?;
         progress(k as f64 / n as f64);
         let t = frame_time(k, fps);
-        let sp = tl.source_position(t).or_else(|| tl.source_position(last_src - Ns(1))).unwrap_or(Ns::ZERO);
+        let sp = tl
+            .source_position(t)
+            .or_else(|| tl.source_position(last_src - Ns(1)))
+            .unwrap_or(Ns::ZERO);
         let ct = (output_to_session(tl, t) - meta.camera_start).as_secs_f64();
         let bg = if labels.contains(&"bg") {
-            Some(src.frame_at(sp.as_secs_f64())?.ok_or_else(|| Error::Media("source has no video frames".into()))?)
+            Some(
+                src.frame_at(sp.as_secs_f64())?
+                    .ok_or_else(|| Error::Media("source has no video frames".into()))?,
+            )
         } else {
             None
         };
         let cf = if labels.contains(&"cam") {
-            Some(cam.frame_at(ct)?.ok_or_else(|| Error::Media("camera recording has no frames".into()))?)
+            Some(
+                cam.frame_at(ct)?
+                    .ok_or_else(|| Error::Media("camera recording has no frames".into()))?,
+            )
         } else {
             None
         };

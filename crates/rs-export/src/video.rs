@@ -38,7 +38,8 @@ impl VideoCursor {
         let stream = st.index();
         let tb = f64::from(st.time_base());
         let r = st.avg_frame_rate();
-        let fps = (r.numerator() > 0 && r.denominator() > 0).then(|| (r.numerator() as u32, r.denominator() as u32));
+        let fps = (r.numerator() > 0 && r.denominator() > 0)
+            .then(|| (r.numerator() as u32, r.denominator() as u32));
         let dec = codec::context::Context::from_parameters(st.parameters())
             .map_err(me)?
             .decoder()
@@ -160,7 +161,9 @@ impl Compositor {
         let mut graph = filter::Graph::new();
         let find = |n: &str| filter::find(n).ok_or_else(|| Error::Unsupported(format!("filter {n}")));
         for (label, f) in inputs {
-            graph.add(&find("buffer")?, label, &buffer_args(f, tb)).map_err(me)?;
+            graph
+                .add(&find("buffer")?, label, &buffer_args(f, tb))
+                .map_err(me)?;
         }
         graph.add(&find("buffersink")?, "out", "").map_err(me)?;
         {
@@ -171,14 +174,20 @@ impl Compositor {
             p.parse(spec).map_err(me)?;
         }
         graph.validate().map_err(me)?;
-        Ok(Compositor { graph, inputs: inputs.iter().map(|i| i.0).collect() })
+        Ok(Compositor {
+            graph,
+            inputs: inputs.iter().map(|i| i.0).collect(),
+        })
     }
 
     /// Push one frame per input (same order as `new`) with presentation index `pts`.
     pub fn push(&mut self, frames: &mut [&mut frame::Video], pts: i64) -> Result<()> {
         for (label, f) in self.inputs.clone().iter().zip(frames.iter_mut()) {
             f.set_pts(Some(pts));
-            let mut ctx = self.graph.get(label).ok_or_else(|| Error::Media(format!("filter input {label}")))?;
+            let mut ctx = self
+                .graph
+                .get(label)
+                .ok_or_else(|| Error::Media(format!("filter input {label}")))?;
             ctx.source().add(f).map_err(me)?;
         }
         Ok(())
@@ -187,13 +196,19 @@ impl Compositor {
     /// Next composited frame, if one is ready.
     pub fn pull(&mut self) -> Result<Option<frame::Video>> {
         let mut out = frame::Video::empty();
-        let mut ctx = self.graph.get("out").ok_or_else(|| Error::Media("filter output".into()))?;
+        let mut ctx = self
+            .graph
+            .get("out")
+            .ok_or_else(|| Error::Media("filter output".into()))?;
         Ok(ctx.sink().frame(&mut out).is_ok().then_some(out))
     }
 
     pub fn finish(&mut self) -> Result<()> {
         for label in self.inputs.clone() {
-            let mut ctx = self.graph.get(label).ok_or_else(|| Error::Media(format!("filter input {label}")))?;
+            let mut ctx = self
+                .graph
+                .get(label)
+                .ok_or_else(|| Error::Media(format!("filter input {label}")))?;
             ctx.source().flush().map_err(me)?;
         }
         Ok(())
