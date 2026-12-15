@@ -46,6 +46,8 @@ pub fn barcode_frame(width: u32, height: u32, index: u32) -> frame::Video {
 pub(crate) struct Muxed {
     pub index: usize,
     pub enc_tb: Rational,
+    /// Packet duration in encoder ticks to set when the encoder leaves it at 0 (video: 1 frame).
+    pub default_duration: i64,
 }
 
 pub(crate) fn open_x264(
@@ -73,7 +75,7 @@ pub(crate) fn open_x264(
     let enc = enc.open_with(opts).map_err(fferr)?;
     ost.set_parameters(&enc);
     ost.set_time_base(tb);
-    Ok((enc, Muxed { index: ost.index(), enc_tb: tb }))
+    Ok((enc, Muxed { index: ost.index(), enc_tb: tb, default_duration: 1 }))
 }
 
 pub(crate) fn open_aac(
@@ -97,7 +99,7 @@ pub(crate) fn open_aac(
     let enc = enc.open_with(ff::Dictionary::new()).map_err(fferr)?;
     ost.set_parameters(&enc);
     ost.set_time_base(tb);
-    Ok((enc, Muxed { index: ost.index(), enc_tb: tb }))
+    Ok((enc, Muxed { index: ost.index(), enc_tb: tb, default_duration: 0 }))
 }
 
 /// Send `frame` (or EOF when `None`) and write every packet the encoder returns.
@@ -115,6 +117,10 @@ pub(crate) fn encode(
     let mut pkt = ff::Packet::empty();
     while enc.receive_packet(&mut pkt).is_ok() {
         pkt.set_stream(m.index);
+        if pkt.duration() == 0 && m.default_duration > 0 {
+            // without a duration the MP4 edit list ends at the last pts and drops the final frame
+            pkt.set_duration(m.default_duration);
+        }
         pkt.rescale_ts(m.enc_tb, out_tb);
         pkt.write_interleaved(octx).map_err(fferr)?;
     }
