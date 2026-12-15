@@ -86,7 +86,7 @@ impl AudioReader {
             return Ok(());
         }
         let us = t.0 / 1000;
-        self.ictx.seek(us, ..=us).map_err(fferr)?;
+        self.ictx.seek(us, ..us + 1).map_err(fferr)?;
         self.dec.flush();
         self.swr = None;
         self.buf.clear();
