@@ -92,7 +92,7 @@ fn original_track(
                     let mut tempo = Tempo::new(rate, RATE, layout)?;
                     let need_in = (n as f64 * rate).ceil() as usize;
                     let (mut fed, mut produced) = (0usize, 0usize);
-                    let mut emit = |w: &mut PcmWriter, out: Vec<f32>, produced: &mut usize| -> Result<()> {
+                    let emit = |w: &mut PcmWriter, out: Vec<f32>, produced: &mut usize| -> Result<()> {
                         let take = (out.len() / ch).min(n - *produced);
                         w.write(&out[..take * ch])?;
                         *produced += take;
