@@ -1,0 +1,12 @@
+[package]
+name = "rs-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rs-core.workspace = true
+ebur128.workspace = true
+serde.workspace = true
