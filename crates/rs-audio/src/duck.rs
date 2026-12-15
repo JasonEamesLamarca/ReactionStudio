@@ -13,7 +13,11 @@ pub struct DuckParams {
 
 impl Default for DuckParams {
     fn default() -> Self {
-        DuckParams { attenuation_db: 15.0, attack_ms: 120.0, release_ms: 600.0 }
+        DuckParams {
+            attenuation_db: 15.0,
+            attack_ms: 120.0,
+            release_ms: 600.0,
+        }
     }
 }
 
@@ -28,8 +32,19 @@ pub struct Ducker {
 
 impl Ducker {
     pub fn new(sr: u32, p: &DuckParams) -> Self {
-        let coef = |ms: f32| if ms <= 0.0 { 0.0 } else { (-1000.0 / (ms * sr as f32)).exp() };
-        Ducker { cur_db: 0.0, a_att: coef(p.attack_ms), a_rel: coef(p.release_ms), target_db: -p.attenuation_db.abs() }
+        let coef = |ms: f32| {
+            if ms <= 0.0 {
+                0.0
+            } else {
+                (-1000.0 / (ms * sr as f32)).exp()
+            }
+        };
+        Ducker {
+            cur_db: 0.0,
+            a_att: coef(p.attack_ms),
+            a_rel: coef(p.release_ms),
+            target_db: -p.attenuation_db.abs(),
+        }
     }
 
     /// Linear gain for the next sample.
@@ -37,7 +52,11 @@ impl Ducker {
         let tgt = if voiced { self.target_db } else { 0.0 };
         let a = if tgt < self.cur_db { self.a_att } else { self.a_rel };
         self.cur_db = tgt + (self.cur_db - tgt) * a;
-        if self.cur_db == 0.0 { 1.0 } else { 10f32.powf(self.cur_db / 20.0) }
+        if self.cur_db == 0.0 {
+            1.0
+        } else {
+            10f32.powf(self.cur_db / 20.0)
+        }
     }
 }
 

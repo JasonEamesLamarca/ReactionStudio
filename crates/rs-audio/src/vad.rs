@@ -14,7 +14,11 @@ pub struct VadParams {
 
 impl Default for VadParams {
     fn default() -> Self {
-        VadParams { threshold_db: -45.0, min_speech_ms: 200, hangover_ms: 300 }
+        VadParams {
+            threshold_db: -45.0,
+            min_speech_ms: 200,
+            hangover_ms: 300,
+        }
     }
 }
 
@@ -43,7 +47,11 @@ impl Biquad {
         } else {
             [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]
         };
-        Biquad { b: b.map(|v| v / a0), a: [-2.0 * c / a0, (1.0 - alpha) / a0], z: [0.0; 2] }
+        Biquad {
+            b: b.map(|v| v / a0),
+            a: [-2.0 * c / a0, (1.0 - alpha) / a0],
+            z: [0.0; 2],
+        }
     }
     pub(crate) fn run(&mut self, x: f32) -> f32 {
         let y = self.b[0] * x + self.z[0];
