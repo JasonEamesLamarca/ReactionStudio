@@ -9,3 +9,6 @@ rust-version.workspace = true
 [dependencies]
 rs-core.workspace = true
 ffmpeg-next.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
