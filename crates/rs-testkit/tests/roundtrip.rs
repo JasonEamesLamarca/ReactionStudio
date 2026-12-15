@@ -49,6 +49,10 @@ fn barcode_survives_downscale() {
     let q = dir.path().join("small.mp4");
     source_video(&p, &spec(2.0)).unwrap();
     scale_video(&p, &q, 160, 90).unwrap();
-    let got: Vec<u32> = frame_indices(&q, Rect::full(160, 90)).unwrap().into_iter().map(|x| x.1).collect();
+    let got: Vec<u32> = frame_indices(&q, Rect::full(160, 90))
+        .unwrap()
+        .into_iter()
+        .map(|x| x.1)
+        .collect();
     assert_eq!(got, (0..60).collect::<Vec<u32>>());
 }
