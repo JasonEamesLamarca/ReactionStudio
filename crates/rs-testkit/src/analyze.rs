@@ -123,6 +123,12 @@ pub fn decode_mono(path: &Path, audio_stream: usize) -> Result<(f64, u32, Vec<f3
             if expected > have + (rate as i64 / 1000) {
                 samples.resize(expected as usize, 0.0);
             }
+            // demuxers may leave the layout unspecified; swr would replace it with a default and
+            // then report every frame as changed
+            if f.channel_layout().bits() == 0 {
+                let n = f.channels() as i32;
+                f.set_channel_layout(ff::ChannelLayout::default(n));
+            }
             let r = match rs.as_mut() {
                 Some(r) => r,
                 None => rs.insert(
