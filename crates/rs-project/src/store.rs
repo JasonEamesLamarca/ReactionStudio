@@ -41,7 +41,10 @@ fn version_issue(v: &Value) -> Option<Issue> {
             IssueKind::UnsupportedVersion,
             format!("project version {n} is newer than this ReactionStudio supports (version {VERSION})"),
         )),
-        Some(n) => Some(issue(IssueKind::UnsupportedVersion, format!("project version {n} is not supported"))),
+        Some(n) => Some(issue(
+            IssueKind::UnsupportedVersion,
+            format!("project version {n} is not supported"),
+        )),
         None => Some(issue(IssueKind::Unparseable, format!("{FILE} has no version"))),
     }
 }
@@ -54,14 +57,20 @@ fn path_issues(v: &Value) -> Vec<Issue> {
         for s in list {
             let text = s.as_str().unwrap_or_default();
             if Uuid::parse_str(text).is_err() {
-                out.push(issue(IssueKind::PathEscapes, format!("session entry {s} is not a session id")));
+                out.push(issue(
+                    IssueKind::PathEscapes,
+                    format!("session entry {s} is not a session id"),
+                ));
             }
         }
     }
     if let Some(loc) = v.pointer("/source/location").and_then(Value::as_str) {
         let p = Path::new(loc);
         if !p.is_absolute() && !is_contained(p) {
-            out.push(issue(IssueKind::PathEscapes, format!("source location '{loc}' escapes the project directory")));
+            out.push(issue(
+                IssueKind::PathEscapes,
+                format!("source location '{loc}' escapes the project directory"),
+            ));
         }
     }
     out
@@ -107,19 +116,28 @@ pub fn validate(dir: &Path) -> Result<Vec<Issue>> {
     };
     match p.source_path(dir) {
         Err(e) => out.push(issue(IssueKind::PathEscapes, e.to_string())),
-        Ok(src) if !src.is_file() => {
-            out.push(issue(IssueKind::SourceMissing, format!("source {} not found", src.display())))
-        }
+        Ok(src) if !src.is_file() => out.push(issue(
+            IssueKind::SourceMissing,
+            format!("source {} not found", src.display()),
+        )),
         Ok(src) => {
             let size = std::fs::metadata(&src)?.len();
             if size != p.source.size || sha256_file(&src)? != p.source.sha256 {
-                out.push(issue(IssueKind::SourceChanged, format!("source {} differs from the recorded one", src.display())));
+                out.push(issue(
+                    IssueKind::SourceChanged,
+                    format!("source {} differs from the recorded one", src.display()),
+                ));
             }
         }
     }
     for id in &p.sessions {
-        let sd = SessionDir { root: p.session_path(dir, *id) };
-        if let Err(e) = sd.meta().and_then(|_| std::fs::metadata(sd.journal()).map_err(Error::from)) {
+        let sd = SessionDir {
+            root: p.session_path(dir, *id),
+        };
+        if let Err(e) = sd
+            .meta()
+            .and_then(|_| std::fs::metadata(sd.journal()).map_err(Error::from))
+        {
             out.push(issue(IssueKind::SessionUnreadable, format!("session {id}: {e}")));
         }
     }
@@ -192,20 +210,32 @@ impl Index {
             .map_err(dberr)?;
         let rows = st
             .query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
             })
             .map_err(dberr)?;
         let mut out = Vec::new();
         for row in rows {
             let (id, name, path, updated_utc) = row.map_err(dberr)?;
             let id = Uuid::parse_str(&id).map_err(|e| Error::InvalidInput(format!("project index: {e}")))?;
-            out.push(IndexEntry { id, name, path: PathBuf::from(path), updated_utc });
+            out.push(IndexEntry {
+                id,
+                name,
+                path: PathBuf::from(path),
+                updated_utc,
+            });
         }
         Ok(out)
     }
 
     pub fn remove(&self, id: Uuid) -> Result<()> {
-        self.conn.execute("DELETE FROM projects WHERE id = ?1", [id.to_string()]).map_err(dberr)?;
+        self.conn
+            .execute("DELETE FROM projects WHERE id = ?1", [id.to_string()])
+            .map_err(dberr)?;
         Ok(())
     }
 }

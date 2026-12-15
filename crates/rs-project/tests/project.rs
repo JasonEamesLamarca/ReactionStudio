@@ -42,12 +42,19 @@ fn project_with_session(root: &Path) -> (PathBuf, Project, PathBuf) {
     let dir = root.join("proj");
     let mut p = Project::new("Test", SourceRef::from_file(&src).unwrap());
     let id = uuid::Uuid::new_v4();
-    let script = Script::from_json(r#"{"end":4000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}}]}"#).unwrap();
+    let script =
+        Script::from_json(r#"{"end":4000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}}]}"#).unwrap();
     let cam = SimCamera::new(320, 180, (30, 1), Ns::ZERO, script.end);
     let mic = SimMic::new(48_000, 1, 1000.0, Ns::ZERO, script.end);
     std::fs::create_dir_all(dir.join("sessions")).unwrap();
-    record(&script, &MediaSource::File(src.clone()), &p.session_path(&dir, id), Box::new(cam), Box::new(mic))
-        .unwrap();
+    record(
+        &script,
+        &MediaSource::File(src.clone()),
+        &p.session_path(&dir, id),
+        Box::new(cam),
+        Box::new(mic),
+    )
+    .unwrap();
     p.sessions.push(id);
     save(&dir, &p).unwrap();
     (dir, p, src)
@@ -72,7 +79,9 @@ fn atomic_write_survives_crash() {
     let tmp = tempfile::tempdir().unwrap();
     let f = tmp.path().join("project.json");
     atomic_write(&f, b"old").unwrap();
-    let r = atomic_write_with(&f, b"new contents", || Err(Error::Io(std::io::Error::other("simulated crash"))));
+    let r = atomic_write_with(&f, b"new contents", || {
+        Err(Error::Io(std::io::Error::other("simulated crash")))
+    });
     assert!(r.is_err());
     assert_eq!(std::fs::read(&f).unwrap(), b"old");
     let names: Vec<String> = std::fs::read_dir(tmp.path())
@@ -100,7 +109,12 @@ fn rejects_traversal() {
     v["sessions"] = serde_json::json!([]);
     v["source"]["location"] = serde_json::json!("../../secret.mp4");
     std::fs::write(&pj, serde_json::to_vec(&v).unwrap()).unwrap();
-    assert!(validate(&dir).unwrap().iter().any(|i| i.kind == IssueKind::PathEscapes));
+    assert!(
+        validate(&dir)
+            .unwrap()
+            .iter()
+            .any(|i| i.kind == IssueKind::PathEscapes)
+    );
 }
 
 #[test]
@@ -113,23 +127,46 @@ fn rerender_with_new_layout() {
             .unwrap()
             .map(|e| {
                 let e = e.unwrap();
-                (e.file_name().to_string_lossy().into_owned(), sha256_file(&e.path()).unwrap())
+                (
+                    e.file_name().to_string_lossy().into_owned(),
+                    sha256_file(&e.path()).unwrap(),
+                )
             })
             .collect();
         v.sort();
         v
     };
     let before = snapshot();
-    p.export.layout =
-        Layout::Pip { pos: PipPos::Corner(Corner::TopLeft), width_frac: 0.25, margin_px: 24, opacity: 1.0 };
+    p.export.layout = Layout::Pip {
+        pos: PipPos::Corner(Corner::TopLeft),
+        width_frac: 0.25,
+        margin_px: 24,
+        opacity: 1.0,
+    };
     save(&dir, &p).unwrap();
     let p = load(&dir).unwrap();
     let sd = p.session(&dir, p.sessions[0]).unwrap();
-    let tl = reconstruct(&read_journal(&sd.journal()).unwrap(), sd.meta().unwrap().source_duration).unwrap();
+    let tl = reconstruct(
+        &read_journal(&sd.journal()).unwrap(),
+        sd.meta().unwrap().source_duration,
+    )
+    .unwrap();
     let out = p.exports_dir(&dir).join("combined.mp4");
     std::fs::create_dir_all(out.parent().unwrap()).unwrap();
-    let s = ExportSettings { preset: "veryfast".into(), ..p.export.clone() };
-    export_combined(&sd, &tl, &p.source_media(&dir).unwrap(), None, &s, &out, &CancelToken::new()).unwrap();
+    let s = ExportSettings {
+        preset: "veryfast".into(),
+        ..p.export.clone()
+    };
+    export_combined(
+        &sd,
+        &tl,
+        &p.source_media(&dir).unwrap(),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
     assert_eq!(snapshot(), before, "sessions/ changed");
     let info = probe(&MediaSource::File(out.clone())).unwrap();
     let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
@@ -163,5 +200,8 @@ fn index_lists_saved_projects() {
     idx.upsert(&p, &dir).unwrap();
     let all = idx.list().unwrap();
     assert_eq!(all.len(), 1);
-    assert_eq!((all[0].id, all[0].name.as_str(), all[0].path.as_path()), (p.id, "Test", dir.as_path()));
+    assert_eq!(
+        (all[0].id, all[0].name.as_str(), all[0].path.as_path()),
+        (p.id, "Test", dir.as_path())
+    );
 }

@@ -44,7 +44,8 @@ pub struct Project {
 
 /// A relative path made only of normal components (no `..`, root or prefix).
 pub(crate) fn is_contained(rel: &Path) -> bool {
-    rel.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    rel.components()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
 impl Project {
@@ -66,11 +67,16 @@ impl Project {
     /// An existing session of this project.
     pub fn session(&self, dir: &Path, id: Uuid) -> Result<SessionDir> {
         if !self.sessions.contains(&id) {
-            return Err(Error::InvalidInput(format!("session {id} is not part of this project")));
+            return Err(Error::InvalidInput(format!(
+                "session {id} is not part of this project"
+            )));
         }
         let root = self.session_path(dir, id);
         if !root.is_dir() {
-            return Err(Error::InvalidInput(format!("session directory {} is missing", root.display())));
+            return Err(Error::InvalidInput(format!(
+                "session directory {} is missing",
+                root.display()
+            )));
         }
         Ok(SessionDir { root })
     }
@@ -95,7 +101,10 @@ impl Project {
         } else if is_contained(loc) {
             Ok(dir.join(loc))
         } else {
-            Err(Error::InvalidInput(format!("source location '{}' escapes the project directory", self.source.location)))
+            Err(Error::InvalidInput(format!(
+                "source location '{}' escapes the project directory",
+                self.source.location
+            )))
         }
     }
 
