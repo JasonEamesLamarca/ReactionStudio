@@ -24,7 +24,10 @@ impl Rect {
 pub fn frame_indices(path: &Path, region: Rect) -> Result<Vec<(f64, u32)>> {
     init();
     let mut ictx = format::input(path).map_err(fferr)?;
-    let ist = ictx.streams().best(ff::media::Type::Video).ok_or_else(|| Error::Media("no video".into()))?;
+    let ist = ictx
+        .streams()
+        .best(ff::media::Type::Video)
+        .ok_or_else(|| Error::Media("no video".into()))?;
     let idx = ist.index();
     let tb = f64::from(ist.time_base());
     let mut dec = codec::context::Context::from_parameters(ist.parameters())
