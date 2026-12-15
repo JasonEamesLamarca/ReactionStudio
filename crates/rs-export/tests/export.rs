@@ -170,6 +170,7 @@ fn sync_under_40ms() {
     let b = build(&case(fixture_script()));
     let out = combined(&b);
     let worst = check_sync(&b, &out, 30.0);
+    eprintln!("measured worst A/V offset: {:.1} ms", worst * 1000.0);
     assert!(worst < 0.040, "worst A/V offset {worst:.3} s");
 }
 
@@ -259,6 +260,7 @@ fn mixed_rates_in_sync() {
     let b = build(&c);
     let out = combined(&b);
     let worst = check_sync(&b, &out, 30000.0 / 1001.0);
+    eprintln!("measured worst A/V offset: {:.1} ms", worst * 1000.0);
     assert!(worst < 0.040, "worst A/V offset {worst:.3} s");
     for s in audio_streams(&out) {
         assert_eq!(s["sample_rate"].as_str(), Some("48000"));
