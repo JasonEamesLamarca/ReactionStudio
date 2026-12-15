@@ -97,13 +97,18 @@ impl AudioReader {
         Ok(())
     }
 
-    fn place(&mut self, f: &frame::Audio) -> Result<()> {
+    fn place(&mut self, f: &mut frame::Audio) -> Result<()> {
+        // decoders may leave the layout unspecified; swr compares it with its configuration
+        let l = layout_of(f);
+        if f.channel_layout().bits() == 0 {
+            f.set_channel_layout(l);
+        }
         let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb;
         if self.swr.is_none() {
             self.swr = Some(
                 software::resampling::Context::get(
                     f.format(),
-                    layout_of(f),
+                    l,
                     f.rate(),
                     format::Sample::F32(format::sample::Type::Packed),
                     self.layout,
@@ -137,7 +142,7 @@ impl AudioReader {
         let mut f = frame::Audio::empty();
         loop {
             if self.dec.receive_frame(&mut f).is_ok() {
-                self.place(&f)?;
+                self.place(&mut f)?;
                 return Ok(true);
             }
             if self.drained {
