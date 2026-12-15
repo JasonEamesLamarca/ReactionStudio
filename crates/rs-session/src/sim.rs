@@ -73,6 +73,8 @@ impl SimMic {
         SimMic {
             fmt: AudioFormat { rate, channels },
             tone_hz: tone_hz as f64,
+            period_s: 1.0,
+            beep_s: 0.1,
             next: 0,
             start,
             end,
