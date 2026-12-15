@@ -70,12 +70,17 @@ fn capture_streams_are_continuous() {
         .into_iter()
         .map(|x| x.1)
         .collect();
-    let want: Vec<u32> = (0..60 * FPS).filter(|i| !(40 * FPS..45 * FPS).contains(i)).collect();
+    let want: Vec<u32> = (0..60 * FPS)
+        .filter(|i| !(40 * FPS..45 * FPS).contains(i))
+        .collect();
     assert_eq!(got.len(), want.len());
     assert_eq!(got, want);
     // mic: a beep at every whole session second outside the pause, at its session time
     let on = beep_onsets(&dir.join("mic.mkv"), 0, 1000.0).unwrap();
-    let want: Vec<f64> = (0..60).filter(|k| !(40..45).contains(k)).map(|k| k as f64).collect();
+    let want: Vec<f64> = (0..60)
+        .filter(|k| !(40..45).contains(k))
+        .map(|k| k as f64)
+        .collect();
     assert_eq!(on.len(), want.len(), "{on:?}");
     for (a, b) in on.iter().zip(&want) {
         assert!((a - b).abs() < 0.005, "beep at {a}, expected {b}");
@@ -91,7 +96,11 @@ fn recoverable_after_kill() {
     let cut = tmp.path().join("cut.mkv");
     std::fs::write(&cut, &bytes[..bytes.len() * 7 / 10]).unwrap();
     assert!(probe(&MediaSource::File(cut.clone())).is_ok());
-    let got: Vec<u32> = frame_indices(&cut, Rect::full(320, 180)).unwrap().into_iter().map(|x| x.1).collect();
+    let got: Vec<u32> = frame_indices(&cut, Rect::full(320, 180))
+        .unwrap()
+        .into_iter()
+        .map(|x| x.1)
+        .collect();
     assert!(got.len() > 500, "only {} frames readable", got.len());
     assert_eq!(got, (0..got.len() as u32).collect::<Vec<_>>());
 }
