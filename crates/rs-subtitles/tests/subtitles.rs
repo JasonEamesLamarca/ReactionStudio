@@ -5,12 +5,21 @@ use rs_subtitles::{Cue, CueRules, cues_from_transcript, map_to_output, to_srt, t
 use rs_transcribe::run::{TSegment, Transcript};
 
 fn golden(name: &str) -> String {
-    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name)).unwrap()
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden")
+            .join(name),
+    )
+    .unwrap()
 }
 
 fn sample() -> Vec<Cue> {
     vec![
-        Cue { start: Ns::from_millis(1000), end: Ns::from_millis(3500), text: "Hello there.".into() },
+        Cue {
+            start: Ns::from_millis(1000),
+            end: Ns::from_millis(3500),
+            text: "Hello there.".into(),
+        },
         Cue {
             start: Ns::from_millis(3_723_004),
             end: Ns::from_millis(3_725_000),
@@ -52,12 +61,18 @@ fn line_wrapping() {
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(lines.iter().all(|l| l.chars().count() <= 42), "{lines:?}");
     assert_eq!(lines.join(" "), text);
-    assert_eq!((cues[0].start, cues[0].end), (Ns::from_millis(1000), Ns::from_millis(5000)));
+    assert_eq!(
+        (cues[0].start, cues[0].end),
+        (Ns::from_millis(1000), Ns::from_millis(5000))
+    );
 }
 
 #[test]
 fn long_segment_split() {
-    let cues = cues_from_transcript(&transcript(10.0, 22.0, "a short sentence said very slowly indeed"), &CueRules::default());
+    let cues = cues_from_transcript(
+        &transcript(10.0, 22.0, "a short sentence said very slowly indeed"),
+        &CueRules::default(),
+    );
     assert_eq!(cues.len(), 2, "{cues:?}");
     for c in &cues {
         assert!(c.end - c.start <= Ns::from_millis(7000), "{c:?}");
@@ -72,7 +87,10 @@ fn long_segment_split() {
 
 #[test]
 fn mapping_across_session_pause() {
-    let e = |t: i64, ev| Entry { t: Ns::from_millis(t), ev };
+    let e = |t: i64, ev| Entry {
+        t: Ns::from_millis(t),
+        ev,
+    };
     let journal = [
         e(0, Event::SessionStart),
         e(0, Event::Play { src: Ns::ZERO }),
@@ -81,14 +99,30 @@ fn mapping_across_session_pause() {
         e(10_000, Event::Stop),
     ];
     let tl = reconstruct(&journal, Ns::from_millis(60_000)).unwrap();
-    let cue = |a: i64, b: i64| Cue { start: Ns::from_millis(a), end: Ns::from_millis(b), text: "x".into() };
-    let out = map_to_output(&[cue(6000, 7000), cue(2000, 4000), cue(3500, 4500), cue(4000, 6000)], &tl);
+    let cue = |a: i64, b: i64| Cue {
+        start: Ns::from_millis(a),
+        end: Ns::from_millis(b),
+        text: "x".into(),
+    };
+    let out = map_to_output(
+        &[cue(6000, 7000), cue(2000, 4000), cue(3500, 4500), cue(4000, 6000)],
+        &tl,
+    );
     // session 6 s → output 4 s
-    assert_eq!((out[0].start, out[0].end), (Ns::from_millis(4000), Ns::from_millis(5000)));
+    assert_eq!(
+        (out[0].start, out[0].end),
+        (Ns::from_millis(4000), Ns::from_millis(5000))
+    );
     // crossing into the pause: clipped at the pause
-    assert_eq!((out[1].start, out[1].end), (Ns::from_millis(2000), Ns::from_millis(3000)));
+    assert_eq!(
+        (out[1].start, out[1].end),
+        (Ns::from_millis(2000), Ns::from_millis(3000))
+    );
     // crossing out of the pause: starts at the resume point
-    assert_eq!((out[2].start, out[2].end), (Ns::from_millis(3000), Ns::from_millis(4000)));
+    assert_eq!(
+        (out[2].start, out[2].end),
+        (Ns::from_millis(3000), Ns::from_millis(4000))
+    );
     // entirely inside the pause: dropped
     assert_eq!(out.len(), 3, "{out:?}");
 }
