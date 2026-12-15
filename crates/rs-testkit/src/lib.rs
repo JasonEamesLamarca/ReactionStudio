@@ -1,7 +1,7 @@
 //! Deterministic synthetic media for tests: every video frame carries its index as a barcode,
 //! audio carries tone beeps at known times. Analysers read both back from any output file.
 pub mod analyze;
-pub mod barcode;
+pub use rs_media::barcode;
 pub mod fixtures;
 
 use ffmpeg_next as ff;
