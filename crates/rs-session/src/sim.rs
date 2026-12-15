@@ -15,7 +15,12 @@ pub struct SimCamera {
 impl SimCamera {
     /// Frames at `start + i/fps` until `end` (exclusive).
     pub fn new(width: u32, height: u32, fps: (u32, u32), start: Ns, end: Ns) -> Self {
-        SimCamera { fmt: VideoFormat { width, height, fps }, next: 0, start, end }
+        SimCamera {
+            fmt: VideoFormat { width, height, fps },
+            next: 0,
+            start,
+            end,
+        }
     }
 }
 
@@ -63,7 +68,13 @@ pub const SIM_MIC_CHUNK: usize = 960; // 20 ms at 48 kHz
 
 impl SimMic {
     pub fn new(rate: u32, channels: u16, tone_hz: f32, start: Ns, end: Ns) -> Self {
-        SimMic { fmt: AudioFormat { rate, channels }, tone_hz: tone_hz as f64, next: 0, start, end }
+        SimMic {
+            fmt: AudioFormat { rate, channels },
+            tone_hz: tone_hz as f64,
+            next: 0,
+            start,
+            end,
+        }
     }
 
     fn value(&self, session_t: f64) -> i16 {

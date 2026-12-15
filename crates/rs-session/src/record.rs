@@ -35,10 +35,15 @@ impl Script {
         let mut prev = Ns::ZERO;
         for e in &self.events {
             if e.t < prev || e.t > self.end {
-                return Err(Error::InvalidInput(format!("script event at {:?} out of order or range", e.t)));
+                return Err(Error::InvalidInput(format!(
+                    "script event at {:?} out of order or range",
+                    e.t
+                )));
             }
             if matches!(e.ev, Event::SessionStart | Event::Stop) {
-                return Err(Error::InvalidInput("SessionStart/Stop are added by the recorder".into()));
+                return Err(Error::InvalidInput(
+                    "SessionStart/Stop are added by the recorder".into(),
+                ));
             }
             prev = e.t;
         }
@@ -82,7 +87,8 @@ impl SessionDir {
     }
     pub fn meta(&self) -> Result<SessionMeta> {
         let s = std::fs::read_to_string(self.meta_path())?;
-        let m: SessionMeta = serde_json::from_str(&s).map_err(|e| Error::InvalidInput(format!("session.json: {e}")))?;
+        let m: SessionMeta =
+            serde_json::from_str(&s).map_err(|e| Error::InvalidInput(format!("session.json: {e}")))?;
         if m.version != 1 {
             return Err(Error::Unsupported(format!("session.json version {}", m.version)));
         }
@@ -141,7 +147,8 @@ fn write_camera(rx: Receiver<CapturedFrame>, path: &Path, fmt: VideoFormat) -> R
     let tb = Rational(1, 1000);
     let rate = Rational(fmt.fps.0 as i32, fmt.fps.1 as i32);
     let (mut enc, os) = encode::video_encoder(&mut octx, "libx264", fmt.width, fmt.height, tb, rate, xo)?;
-    octx.write_header_with(mkv_opts()).map_err(|e| Error::Media(e.to_string()))?;
+    octx.write_header_with(mkv_opts())
+        .map_err(|e| Error::Media(e.to_string()))?;
     let mut first: Option<Ns> = None;
     let mut last_pts = i64::MIN;
     for cf in rx {
@@ -173,13 +180,19 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
     let layout = ff::ChannelLayout::default(fmt.channels as i32);
     let sample = format::Sample::I16(format::sample::Type::Packed);
     let (mut enc, os) = encode::audio_encoder(&mut octx, "flac", fmt.rate, layout, sample, None)?;
-    octx.write_header_with(mkv_opts()).map_err(|e| Error::Media(e.to_string()))?;
+    octx.write_header_with(mkv_opts())
+        .map_err(|e| Error::Media(e.to_string()))?;
     let frame_size = match enc.frame_size() {
         0 => 4608,
         n => n as usize,
     };
     let ch = fmt.channels as usize;
-    let mut q = Fifo { ch, frame: frame_size, buf: Vec::new(), pts: 0 };
+    let mut q = Fifo {
+        ch,
+        frame: frame_size,
+        buf: Vec::new(),
+        pts: 0,
+    };
 
     let emit = |q: &mut Fifo, n: usize, enc: &mut ff::encoder::Audio, octx: &mut format::context::Output| {
         let mut f = ff::frame::Audio::new(sample, n, layout);
@@ -220,7 +233,8 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
         }
         let n = ca.frame.samples();
         let d = ca.frame.data(0);
-        q.buf.extend((0..n * ch).map(|k| i16::from_ne_bytes([d[2 * k], d[2 * k + 1]])));
+        q.buf
+            .extend((0..n * ch).map(|k| i16::from_ne_bytes([d[2 * k], d[2 * k + 1]])));
         while q.buf.len() >= frame_size * ch {
             emit(&mut q, frame_size, &mut enc, &mut octx)?;
         }
@@ -248,21 +262,33 @@ pub fn record(
 ) -> Result<SessionDir> {
     script.validate()?;
     let info = probe(source)?;
-    let source_duration =
-        info.duration.ok_or_else(|| Error::Media("source has no known duration".into()))?;
+    let source_duration = info
+        .duration
+        .ok_or_else(|| Error::Media("source has no known duration".into()))?;
     std::fs::create_dir_all(dir)?;
-    let sd = SessionDir { root: dir.to_path_buf() };
+    let sd = SessionDir {
+        root: dir.to_path_buf(),
+    };
     if sd.journal().exists() {
-        return Err(Error::InvalidInput(format!("{} already holds a session", dir.display())));
+        return Err(Error::InvalidInput(format!(
+            "{} already holds a session",
+            dir.display()
+        )));
     }
     let (src_name, src_sha) = match source {
         MediaSource::File(p) => (p.display().to_string(), Some(sha256_file(p)?)),
         MediaSource::Url(u) => (u.to_string(), None),
     };
 
-    let mut entries = vec![Entry { t: Ns::ZERO, ev: Event::SessionStart }];
+    let mut entries = vec![Entry {
+        t: Ns::ZERO,
+        ev: Event::SessionStart,
+    }];
     entries.extend(script.events.iter().copied());
-    entries.push(Entry { t: script.end, ev: Event::Stop });
+    entries.push(Entry {
+        t: script.end,
+        ev: Event::Stop,
+    });
     let mut jw = JournalWriter::create(&sd.journal())?;
     for e in &entries {
         jw.append(e)?;
@@ -314,7 +340,10 @@ pub fn record(
             .unwrap_or(0),
     };
     let tmp = sd.root.join("session.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(&meta).map_err(|e| Error::Media(e.to_string()))?)?;
+    std::fs::write(
+        &tmp,
+        serde_json::to_vec_pretty(&meta).map_err(|e| Error::Media(e.to_string()))?,
+    )?;
     std::fs::rename(&tmp, sd.meta_path())?;
     Ok(sd)
 }

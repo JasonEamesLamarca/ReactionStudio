@@ -31,7 +31,10 @@ pub fn video_encoder(
     let codec = find(codec_name)?;
     let global = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
     let mut ost = octx.add_stream(codec).map_err(fferr)?;
-    let mut enc = codec::context::Context::new_with_codec(codec).encoder().video().map_err(fferr)?;
+    let mut enc = codec::context::Context::new_with_codec(codec)
+        .encoder()
+        .video()
+        .map_err(fferr)?;
     enc.set_width(width);
     enc.set_height(height);
     enc.set_format(format::Pixel::YUV420P);
@@ -44,8 +47,17 @@ pub fn video_encoder(
     ost.set_parameters(&enc);
     ost.set_time_base(time_base);
     // ticks per frame in the encoder time base
-    let per_frame = (f64::from(frame_rate.invert()) / f64::from(time_base)).round().max(1.0) as i64;
-    Ok((enc, OutStream { index: ost.index(), enc_tb: time_base, default_duration: per_frame }))
+    let per_frame = (f64::from(frame_rate.invert()) / f64::from(time_base))
+        .round()
+        .max(1.0) as i64;
+    Ok((
+        enc,
+        OutStream {
+            index: ost.index(),
+            enc_tb: time_base,
+            default_duration: per_frame,
+        },
+    ))
 }
 
 /// Add an audio stream encoded with `codec_name`; the encoder time base is 1/rate.
@@ -60,7 +72,10 @@ pub fn audio_encoder(
     let codec = find(codec_name)?;
     let global = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
     let mut ost = octx.add_stream(codec).map_err(fferr)?;
-    let mut enc = codec::context::Context::new_with_codec(codec).encoder().audio().map_err(fferr)?;
+    let mut enc = codec::context::Context::new_with_codec(codec)
+        .encoder()
+        .audio()
+        .map_err(fferr)?;
     let tb = Rational(1, rate as i32);
     enc.set_rate(rate as i32);
     enc.set_channel_layout(layout);
@@ -75,7 +90,14 @@ pub fn audio_encoder(
     let enc = enc.open_with(ff::Dictionary::new()).map_err(fferr)?;
     ost.set_parameters(&enc);
     ost.set_time_base(tb);
-    Ok((enc, OutStream { index: ost.index(), enc_tb: tb, default_duration: 0 }))
+    Ok((
+        enc,
+        OutStream {
+            index: ost.index(),
+            enc_tb: tb,
+            default_duration: 0,
+        },
+    ))
 }
 
 /// Send `frame` (or EOF when `None`) and write every packet the encoder returns.
@@ -89,7 +111,10 @@ pub fn encode(
         Some(f) => enc.send_frame(f).map_err(fferr)?,
         None => enc.send_eof().map_err(fferr)?,
     }
-    let out_tb = octx.stream(s.index).ok_or_else(|| Error::Media("missing output stream".into()))?.time_base();
+    let out_tb = octx
+        .stream(s.index)
+        .ok_or_else(|| Error::Media("missing output stream".into()))?
+        .time_base();
     let mut pkt = ff::Packet::empty();
     while enc.receive_packet(&mut pkt).is_ok() {
         pkt.set_stream(s.index);
