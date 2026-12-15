@@ -38,7 +38,13 @@ fn write_mic(path: &Path, secs: f64, speech: Option<(&[f32], f64)>) {
 /// espeak-ng speech, resampled to 48 kHz mono.
 fn speech(dir: &Path, text: &str) -> Vec<f32> {
     let wav = dir.join("speech.wav");
-    let st = Command::new("espeak-ng").arg("-w").arg(&wav).arg(text).status().expect("espeak-ng installed");
+    // 140 wpm: at espeak's default 175 wpm the base model hears "studio test" as "o-tet"
+    let st = Command::new("espeak-ng")
+        .args(["-s", "140", "-w"])
+        .arg(&wav)
+        .arg(text)
+        .status()
+        .expect("espeak-ng installed");
     assert!(st.success());
     let mut r = AudioReader::open(&MediaSource::File(wav), 48_000, Some(ff::ChannelLayout::MONO)).unwrap().unwrap();
     let mut out = Vec::new();
