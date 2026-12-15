@@ -112,9 +112,16 @@ pub fn decode_mono(path: &Path, audio_stream: usize) -> Result<(f64, u32, Vec<f3
     let mut take = |dec: &mut ff::decoder::Audio, samples: &mut Vec<f32>| -> Result<()> {
         let mut f = frame::Audio::empty();
         while dec.receive_frame(&mut f).is_ok() {
+            let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * tb;
             if start.is_none() {
-                start = Some(f.timestamp().or(f.pts()).unwrap_or(0) as f64 * tb);
+                start = Some(t);
                 rate = f.rate();
+            }
+            // timestamp gaps (e.g. a paused recording) become silence, so sample index == time
+            let expected = ((t - start.unwrap_or(0.0)) * rate as f64).round() as i64;
+            let have = samples.len() as i64;
+            if expected > have + (rate as i64 / 1000) {
+                samples.resize(expected as usize, 0.0);
             }
             let r = match rs.as_mut() {
                 Some(r) => r,

@@ -1,0 +1,110 @@
+//! Simulated devices for deterministic tests and `session record --simulate`.
+//! The camera shows the session frame index as a barcode; the mic beeps at every whole session second.
+use crate::capture::{AudioCapture, AudioFormat, CapturedAudio, CapturedFrame, VideoCapture, VideoFormat};
+use ffmpeg_next as ff;
+use rs_core::Result;
+use rs_core::time::Ns;
+
+pub struct SimCamera {
+    fmt: VideoFormat,
+    next: u64,
+    start: Ns,
+    end: Ns,
+}
+
+impl SimCamera {
+    /// Frames at `start + i/fps` until `end` (exclusive).
+    pub fn new(width: u32, height: u32, fps: (u32, u32), start: Ns, end: Ns) -> Self {
+        SimCamera { fmt: VideoFormat { width, height, fps }, next: 0, start, end }
+    }
+}
+
+impl VideoCapture for SimCamera {
+    fn format(&self) -> VideoFormat {
+        self.fmt
+    }
+    fn next_frame(&mut self) -> Result<Option<CapturedFrame>> {
+        let (n, d) = self.fmt.fps;
+        let t = self.start + Ns((self.next as i128 * 1_000_000_000 * d as i128 / n as i128) as i64);
+        if t >= self.end {
+            return Ok(None);
+        }
+        // barcode = session frame index (time-based, so it survives start offsets)
+        let index = ((t.0 as i128 * n as i128) / (d as i128 * 1_000_000_000)) as u32;
+        let mut f = ff::frame::Video::new(ff::format::Pixel::YUV420P, self.fmt.width, self.fmt.height);
+        let stride = f.stride(0);
+        f.data_mut(0).fill(60);
+        f.data_mut(1).fill(128);
+        f.data_mut(2).fill(128);
+        rs_media::barcode::draw(
+            f.data_mut(0),
+            stride,
+            0,
+            0,
+            self.fmt.width as usize,
+            self.fmt.height as usize,
+            index,
+        );
+        self.next += 1;
+        Ok(Some(CapturedFrame { t, frame: f }))
+    }
+}
+
+pub struct SimMic {
+    fmt: AudioFormat,
+    tone_hz: f64,
+    next: u64,
+    start: Ns,
+    end: Ns,
+}
+
+pub const SIM_MIC_CHUNK: usize = 960; // 20 ms at 48 kHz
+
+impl SimMic {
+    pub fn new(rate: u32, channels: u16, tone_hz: f32, start: Ns, end: Ns) -> Self {
+        SimMic { fmt: AudioFormat { rate, channels }, tone_hz: tone_hz as f64, next: 0, start, end }
+    }
+
+    fn value(&self, session_t: f64) -> i16 {
+        let in_beep = session_t.rem_euclid(1.0) < 0.1;
+        if in_beep {
+            (0.25 * (2.0 * std::f64::consts::PI * self.tone_hz * session_t).sin() * 32767.0) as i16
+        } else {
+            0
+        }
+    }
+}
+
+impl AudioCapture for SimMic {
+    fn format(&self) -> AudioFormat {
+        self.fmt
+    }
+    fn next_chunk(&mut self) -> Result<Option<CapturedAudio>> {
+        let rate = self.fmt.rate as i128;
+        let t = self.start + Ns((self.next as i128 * 1_000_000_000 / rate) as i64);
+        if t >= self.end {
+            return Ok(None);
+        }
+        let ch = self.fmt.channels as usize;
+        let mut f = ff::frame::Audio::new(
+            ff::format::Sample::I16(ff::format::sample::Type::Packed),
+            SIM_MIC_CHUNK,
+            ff::ChannelLayout::default(ch as i32),
+        );
+        f.set_rate(self.fmt.rate);
+        let base = self.next;
+        let vals: Vec<i16> = (0..SIM_MIC_CHUNK)
+            .map(|k| self.value(t.as_secs_f64() + k as f64 / self.fmt.rate as f64))
+            .collect();
+        // packed multi-channel planes are byte buffers in ffmpeg-next; write native-endian i16
+        let data = f.data_mut(0);
+        for (k, v) in vals.iter().enumerate() {
+            for c in 0..ch {
+                let o = (k * ch + c) * 2;
+                data[o..o + 2].copy_from_slice(&v.to_ne_bytes());
+            }
+        }
+        self.next = base + SIM_MIC_CHUNK as u64;
+        Ok(Some(CapturedAudio { t, frame: f }))
+    }
+}
