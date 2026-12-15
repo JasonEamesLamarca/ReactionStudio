@@ -67,8 +67,12 @@ fn cs_to_ns(cs: i64) -> Ns {
 
 /// Voiced spans of the whole file, padded and joined (pass 1, streaming).
 fn voiced_spans(mic: &Path) -> Result<(Vec<Range<usize>>, usize)> {
-    let mut r = AudioReader::open(&MediaSource::File(mic.to_path_buf()), SR, Some(ff::ChannelLayout::MONO))?
-        .ok_or_else(|| Error::Media("microphone file has no audio".into()))?;
+    let mut r = AudioReader::open(
+        &MediaSource::File(mic.to_path_buf()),
+        SR,
+        Some(ff::ChannelLayout::MONO),
+    )?
+    .ok_or_else(|| Error::Media("microphone file has no audio".into()))?;
     let dur = rs_media::probe(&MediaSource::File(mic.to_path_buf()))?
         .duration
         .ok_or_else(|| Error::Media("microphone file has no duration".into()))?;
@@ -113,11 +117,14 @@ pub fn transcribe(
     rs_media::init();
     install_logging();
     let (spans, _) = voiced_spans(mic_mkv)?;
-    let ctx = WhisperContext::new_with_params(&o.model, WhisperContextParameters::default())
-        .map_err(werr)?;
+    let ctx = WhisperContext::new_with_params(&o.model, WhisperContextParameters::default()).map_err(werr)?;
     let mut state = ctx.create_state().map_err(werr)?;
-    let mut reader = AudioReader::open(&MediaSource::File(mic_mkv.to_path_buf()), SR, Some(ff::ChannelLayout::MONO))?
-        .ok_or_else(|| Error::Media("microphone file has no audio".into()))?;
+    let mut reader = AudioReader::open(
+        &MediaSource::File(mic_mkv.to_path_buf()),
+        SR,
+        Some(ff::ChannelLayout::MONO),
+    )?
+    .ok_or_else(|| Error::Media("microphone file has no audio".into()))?;
     let eot = ctx.token_eot();
     let voiced_total: usize = spans.iter().map(|s| s.len()).sum::<usize>().max(1);
     let mut voiced_done = 0usize;
@@ -175,7 +182,12 @@ pub fn transcribe(
                             w.end = t1;
                             w.confidence = w.confidence.min(d.p);
                         }
-                        _ => words.push(TWord { start: t0, end: t1, text: piece.trim().to_string(), confidence: d.p }),
+                        _ => words.push(TWord {
+                            start: t0,
+                            end: t1,
+                            text: piece.trim().to_string(),
+                            confidence: d.p,
+                        }),
                     }
                 }
             }
@@ -196,5 +208,8 @@ pub fn transcribe(
         progress(voiced_done as f32 / voiced_total as f32);
     }
     progress(1.0);
-    Ok(Transcript { language: language.unwrap_or_else(|| "und".into()), segments })
+    Ok(Transcript {
+        language: language.unwrap_or_else(|| "und".into()),
+        segments,
+    })
 }

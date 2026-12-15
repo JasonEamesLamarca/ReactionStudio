@@ -46,7 +46,9 @@ fn speech(dir: &Path, text: &str) -> Vec<f32> {
         .status()
         .expect("espeak-ng installed");
     assert!(st.success());
-    let mut r = AudioReader::open(&MediaSource::File(wav), 48_000, Some(ff::ChannelLayout::MONO)).unwrap().unwrap();
+    let mut r = AudioReader::open(&MediaSource::File(wav), 48_000, Some(ff::ChannelLayout::MONO))
+        .unwrap()
+        .unwrap();
     let mut out = Vec::new();
     loop {
         let b = r.read(48_000).unwrap();
@@ -63,7 +65,13 @@ fn speech(dir: &Path, text: &str) -> Vec<f32> {
 }
 
 fn opts(model: PathBuf) -> TranscribeOpts {
-    TranscribeOpts { model, language: None, threads: 4, word_timestamps: true, offset: Ns::ZERO }
+    TranscribeOpts {
+        model,
+        language: None,
+        threads: 4,
+        word_timestamps: true,
+        offset: Ns::ZERO,
+    }
 }
 
 #[test]
@@ -73,8 +81,16 @@ fn transcribes_speech() {
     let mic = tmp.path().join("mic.mkv");
     write_mic(&mic, 20.0, Some((&s, 5.0)));
     let t = transcribe(&mic, &opts(base_model()), &CancelToken::new(), &|_| {}).unwrap();
-    let text: String = t.segments.iter().map(|s| s.text.to_lowercase()).collect::<Vec<_>>().join(" ");
-    assert!(text.contains("reaction") && text.contains("test"), "transcript: {text:?}");
+    let text: String = t
+        .segments
+        .iter()
+        .map(|s| s.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        text.contains("reaction") && text.contains("test"),
+        "transcript: {text:?}"
+    );
     let first = t.segments[0].start.as_secs_f64();
     assert!((first - 5.0).abs() <= 0.5, "first segment at {first}");
     assert_eq!(t.language, "en");
@@ -96,7 +112,10 @@ fn checksum_mismatch_rejected() {
     let f = tmp.path().join("ggml-base.bin");
     std::fs::write(&f, b"not a model").unwrap();
     let r = ensure_model("base", tmp.path(), false);
-    assert!(matches!(&r, Err(Error::Media(m)) if m.contains("checksum")), "{r:?}");
+    assert!(
+        matches!(&r, Err(Error::Media(m)) if m.contains("checksum")),
+        "{r:?}"
+    );
     assert!(!f.exists(), "corrupted model must be removed");
 }
 

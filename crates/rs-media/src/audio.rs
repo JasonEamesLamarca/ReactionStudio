@@ -163,7 +163,11 @@ impl AudioReader {
     }
 
     fn out_frame(&self, cap: usize) -> frame::Audio {
-        let mut o = frame::Audio::new(format::Sample::F32(format::sample::Type::Packed), cap, self.layout);
+        let mut o = frame::Audio::new(
+            format::Sample::F32(format::sample::Type::Packed),
+            cap,
+            self.layout,
+        );
         o.set_rate(self.rate);
         o
     }
@@ -175,7 +179,12 @@ impl AudioReader {
         }
         let data = o.data(0);
         for k in 0..n * self.ch {
-            self.buf.push_back(f32::from_ne_bytes([data[4 * k], data[4 * k + 1], data[4 * k + 2], data[4 * k + 3]]));
+            self.buf.push_back(f32::from_ne_bytes([
+                data[4 * k],
+                data[4 * k + 1],
+                data[4 * k + 2],
+                data[4 * k + 3],
+            ]));
         }
     }
 
