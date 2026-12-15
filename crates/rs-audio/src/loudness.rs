@@ -14,7 +14,10 @@ pub struct LoudnessTarget {
 
 impl Default for LoudnessTarget {
     fn default() -> Self {
-        LoudnessTarget { lufs: -16.0, true_peak_dbtp: -1.0 }
+        LoudnessTarget {
+            lufs: -16.0,
+            true_peak_dbtp: -1.0,
+        }
     }
 }
 
@@ -42,7 +45,10 @@ pub struct Meter {
 
 impl Meter {
     pub fn new(ch: u16, sr: u32) -> Result<Self> {
-        Ok(Meter { m: EbuR128::new(ch as u32, sr, Mode::I | Mode::TRUE_PEAK).map_err(rerr)?, ch })
+        Ok(Meter {
+            m: EbuR128::new(ch as u32, sr, Mode::I | Mode::TRUE_PEAK).map_err(rerr)?,
+            ch,
+        })
     }
     pub fn add(&mut self, interleaved: &[f32]) -> Result<()> {
         self.m.add_frames_f32(interleaved).map_err(rerr)
@@ -53,7 +59,10 @@ impl Meter {
         for c in 0..self.ch as u32 {
             tp = tp.max(self.m.true_peak(c).map_err(rerr)?);
         }
-        Ok(Loudness { integrated_lufs, true_peak_dbtp: 20.0 * tp.max(1e-12).log10() })
+        Ok(Loudness {
+            integrated_lufs,
+            true_peak_dbtp: 20.0 * tp.max(1e-12).log10(),
+        })
     }
 }
 
@@ -73,7 +82,11 @@ fn interp_weights() -> [[f32; 16]; 3] {
         let mut sum = 0.0;
         for (i, k) in (-7..=8).enumerate() {
             let d = f - k as f64;
-            let sinc = if d == 0.0 { 1.0 } else { (std::f64::consts::PI * d).sin() / (std::f64::consts::PI * d) };
+            let sinc = if d == 0.0 {
+                1.0
+            } else {
+                (std::f64::consts::PI * d).sin() / (std::f64::consts::PI * d)
+            };
             let win = 0.5 + 0.5 * (std::f64::consts::PI * d / 8.5).cos();
             w[p][i] = (sinc * win) as f32;
             sum += sinc * win;
@@ -100,7 +113,7 @@ pub struct Limiter {
     min_q: VecDeque<(i64, f32)>,
     m_hist: VecDeque<f32>, // last 2H+1 m values
     m_sum: f64,
-    m_end: i64,   // m computed for k < m_end
+    m_end: i64,    // m computed for k < m_end
     out_next: i64, // next frame to output
     primed: bool,
 }

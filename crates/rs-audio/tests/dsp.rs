@@ -51,7 +51,12 @@ fn vad_finds_the_burst() {
 #[test]
 fn ducks_during_speech() {
     let mic = speech_like(8.0, 2.0, 4.0, -20.0);
-    let g = duck_gain(&detect_voice(&mic, SR, &VadParams::default()), mic.len(), SR, &DuckParams::default());
+    let g = duck_gain(
+        &detect_voice(&mic, SR, &VadParams::default()),
+        mic.len(),
+        SR,
+        &DuckParams::default(),
+    );
     assert!((at(&g, 3.0) + 15.0).abs() < 0.5, "gain at 3 s: {}", at(&g, 3.0));
     assert!(at(&g, 1.0).abs() < 0.01);
 }
@@ -59,9 +64,16 @@ fn ducks_during_speech() {
 #[test]
 fn smooth_transitions() {
     let mic = speech_like(8.0, 2.0, 4.0, -20.0);
-    let g = duck_gain(&detect_voice(&mic, SR, &VadParams::default()), mic.len(), SR, &DuckParams::default());
+    let g = duck_gain(
+        &detect_voice(&mic, SR, &VadParams::default()),
+        mic.len(),
+        SR,
+        &DuckParams::default(),
+    );
     let step = (SR / 100) as usize; // 10 ms
-    let worst = (0..g.len() - step).map(|i| (db(g[i + step]) - db(g[i])).abs()).fold(0.0f32, f32::max);
+    let worst = (0..g.len() - step)
+        .map(|i| (db(g[i + step]) - db(g[i])).abs())
+        .fold(0.0f32, f32::max);
     assert!(worst <= 1.5, "largest change in 10 ms: {worst} dB");
 }
 
@@ -107,6 +119,10 @@ fn normalize_hits_target() {
     assert_eq!((target.lufs, target.true_peak_dbtp), (-16.0, -1.0));
     let rep = normalize(&mut x, 2, SR, &target).unwrap();
     let m = measure(&x, 2, SR).unwrap();
-    assert!((m.integrated_lufs + 16.0).abs() <= 0.5, "integrated {} ({rep:?})", m.integrated_lufs);
+    assert!(
+        (m.integrated_lufs + 16.0).abs() <= 0.5,
+        "integrated {} ({rep:?})",
+        m.integrated_lufs
+    );
     assert!(m.true_peak_dbtp <= -1.0, "true peak {}", m.true_peak_dbtp);
 }
