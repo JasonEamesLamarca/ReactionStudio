@@ -83,7 +83,12 @@ fn title(s: &Value) -> Option<&str> {
 }
 
 fn streams<'a>(v: &'a Value, kind: &str) -> Vec<&'a Value> {
-    v["streams"].as_array().unwrap().iter().filter(|s| s["codec_type"] == kind).collect()
+    v["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["codec_type"] == kind)
+        .collect()
 }
 
 #[test]
@@ -103,11 +108,36 @@ fn end_to_end() {
     let proj = h.join("proj");
     let p = proj.to_str().unwrap();
 
-    let c = ok_json(h, &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "E2E", "--json"]);
+    let c = ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "E2E",
+            "--json",
+        ],
+    );
     assert_eq!(c["name"], "E2E");
-    let r = ok_json(h, &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"]);
+    let r = ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
     let sid = r["session"].as_str().unwrap().to_string();
-    let t = ok_json(h, &["transcribe", p, "--model", "base", "--download-model", "--json"]);
+    let t = ok_json(
+        h,
+        &["transcribe", p, "--model", "base", "--download-model", "--json"],
+    );
     let text = t["text"].as_str().unwrap().to_lowercase();
     assert!(text.contains("test"), "transcript: {text}");
     assert!(proj.join("transcripts").join(format!("{sid}.json")).is_file());
@@ -124,7 +154,14 @@ fn end_to_end() {
     assert_eq!(streams(&v, "video")[0]["codec_name"], "h264");
     let a = streams(&v, "audio");
     let titles: Vec<_> = a.iter().map(|s| title(s)).collect();
-    assert_eq!(titles, [Some("Original Audio"), Some("Commentary"), Some("Commentary + Original")]);
+    assert_eq!(
+        titles,
+        [
+            Some("Original Audio"),
+            Some("Commentary"),
+            Some("Commentary + Original")
+        ]
+    );
     let defaults: Vec<_> = a.iter().map(|s| s["disposition"]["default"].as_i64()).collect();
     assert_eq!(defaults, [Some(0), Some(0), Some(1)]);
     assert!(a.iter().all(|s| s["codec_name"] == "aac"));
@@ -132,13 +169,30 @@ fn end_to_end() {
     assert_eq!(s.len(), 1, "combined.mp4 subtitle streams");
     assert_eq!(s[0]["codec_name"], "mov_text");
     let pk = ffprobe(&combined, &["-select_streams", "s", "-show_packets"]);
-    assert!(!pk["packets"].as_array().unwrap().is_empty(), "no subtitle packets");
+    assert!(
+        !pk["packets"].as_array().unwrap().is_empty(),
+        "no subtitle packets"
+    );
     let rv = ffprobe(&reaction, &[]);
     assert_eq!(streams(&rv, "audio").len(), 1);
     assert_eq!(streams(&rv, "subtitle").len(), 1, "reaction.mp4 subtitle streams");
 
     let vtt = h.join("out.vtt");
-    ok_json(h, &["subtitles", "export", p, "--format", "vtt", "--timeline", "combined", "-o", vtt.to_str().unwrap(), "--json"]);
+    ok_json(
+        h,
+        &[
+            "subtitles",
+            "export",
+            p,
+            "--format",
+            "vtt",
+            "--timeline",
+            "combined",
+            "-o",
+            vtt.to_str().unwrap(),
+            "--json",
+        ],
+    );
     let vt = std::fs::read_to_string(&vtt).unwrap();
     assert!(vt.starts_with("WEBVTT") && vt.contains("-->"), "{vt}");
 
@@ -149,7 +203,18 @@ fn end_to_end() {
     }
 
     let tl = h.join("timeline.json");
-    ok_json(h, &["export", p, "--asset", "timeline", "-o", tl.to_str().unwrap(), "--json"]);
+    ok_json(
+        h,
+        &[
+            "export",
+            p,
+            "--asset",
+            "timeline",
+            "-o",
+            tl.to_str().unwrap(),
+            "--json",
+        ],
+    );
     let tv: Value = serde_json::from_slice(&std::fs::read(&tl).unwrap()).unwrap();
     assert!(!tv["segments"].as_array().unwrap().is_empty());
 
@@ -164,12 +229,29 @@ fn json_errors() {
     let tmp = tempfile::tempdir().unwrap();
     let h = tmp.path();
     let p = h.join("proj");
-    let o = run(h, &["project", "create", p.to_str().unwrap(), "--source", "/nonexistent/x.mp4", "--name", "x", "--json"]);
+    let o = run(
+        h,
+        &[
+            "project",
+            "create",
+            p.to_str().unwrap(),
+            "--source",
+            "/nonexistent/x.mp4",
+            "--name",
+            "x",
+            "--json",
+        ],
+    );
     assert_eq!(o.status.code(), Some(3));
     assert!(o.stdout.is_empty());
     let e: Value = serde_json::from_slice(&o.stderr).expect("stderr is JSON");
     assert_eq!(e["error"]["code"], "invalid_input");
-    assert!(e["error"]["message"].as_str().unwrap().contains("/nonexistent/x.mp4"));
+    assert!(
+        e["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("/nonexistent/x.mp4")
+    );
     assert!(!p.join("project.json").exists());
 
     // usage errors: exit 2, JSON too
@@ -193,8 +275,30 @@ fn sigint_render() {
     let spec = sim_spec(h, 40.0, None);
     let proj = h.join("proj");
     let p = proj.to_str().unwrap();
-    ok_json(h, &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "S", "--json"]);
-    ok_json(h, &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"]);
+    ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "S",
+            "--json",
+        ],
+    );
+    ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
 
     let exports = proj.join("exports");
     let mut child = bin(h)
@@ -205,17 +309,26 @@ fn sigint_render() {
         .unwrap();
     let staged = |d: &Path| {
         std::fs::read_dir(d)
-            .map(|it| it.filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().contains(".tmp-")))
+            .map(|it| {
+                it.filter_map(|e| e.ok())
+                    .any(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+            })
             .unwrap_or(false)
     };
     let t0 = Instant::now();
     while !staged(&exports) {
         assert!(t0.elapsed() < Duration::from_secs(60), "render never started");
-        assert!(child.try_wait().unwrap().is_none(), "render finished before SIGINT");
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "render finished before SIGINT"
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     std::thread::sleep(Duration::from_millis(300));
-    let st = Command::new("kill").args(["-INT", &child.id().to_string()]).status().unwrap();
+    let st = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
     assert!(st.success());
     let o = child.wait_with_output().unwrap();
     eprintln!("stderr: {}", String::from_utf8_lossy(&o.stderr));
@@ -233,7 +346,10 @@ fn diagnostics_reports_gpl_x264() {
     let lic = v["ffmpeg"]["license"].as_str().unwrap();
     let conf = v["ffmpeg"]["configuration"].as_str().unwrap();
     assert!(lic.contains("GPL"), "{lic}");
-    assert!(conf.contains("--enable-libx264") && conf.contains("--enable-gpl"), "{conf}");
+    assert!(
+        conf.contains("--enable-libx264") && conf.contains("--enable-gpl"),
+        "{conf}"
+    );
     assert!(!conf.contains("--enable-nonfree"), "{conf}");
     for e in ["libx264", "aac", "mov_text", "subrip"] {
         assert_eq!(v["encoders"][e], true, "encoder {e}");

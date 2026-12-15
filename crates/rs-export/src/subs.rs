@@ -16,7 +16,11 @@ fn parse_stamp(s: &str) -> Option<i64> {
     // HH:MM:SS,mmm (also accepts '.')
     let (hms, ms) = s.trim().split_once([',', '.'])?;
     let mut it = hms.split(':');
-    let (h, m, sec) = (it.next()?.parse::<i64>().ok()?, it.next()?.parse::<i64>().ok()?, it.next()?.parse::<i64>().ok()?);
+    let (h, m, sec) = (
+        it.next()?.parse::<i64>().ok()?,
+        it.next()?.parse::<i64>().ok()?,
+        it.next()?.parse::<i64>().ok()?,
+    );
     if it.next().is_some() || ms.len() != 3 {
         return None;
     }
@@ -40,7 +44,11 @@ pub fn parse_srt(text: &str) -> Result<Vec<SubCue>> {
             (Some(s), Some(e)) if e > s => (s, e),
             _ => return Err(Error::InvalidInput(format!("bad subtitle timing: {first:?}"))),
         };
-        cues.push(SubCue { start_ms, end_ms, text: lines.collect::<Vec<_>>().join("\n") });
+        cues.push(SubCue {
+            start_ms,
+            end_ms,
+            text: lines.collect::<Vec<_>>().join("\n"),
+        });
     }
     Ok(cues)
 }
@@ -94,7 +102,13 @@ impl SubtitleOut {
         ost.set_parameters(&*enc);
         ost.set_time_base(ff::Rational(1, 1000));
         tag_stream(octx, index, "Subtitles", false)?;
-        Ok(SubtitleOut { enc, index, cues, next: 0, buf: vec![0u8; 64 * 1024] })
+        Ok(SubtitleOut {
+            enc,
+            index,
+            cues,
+            next: 0,
+            buf: vec![0u8; 64 * 1024],
+        })
     }
 
     /// Write every cue starting before `upto_ms`.
@@ -134,7 +148,12 @@ impl SubtitleOut {
         // ffmpeg-next's Encoder::encode drops the byte count, so call libavcodec directly.
         // SAFETY: encoder and subtitle are valid for the call; the buffer length is passed.
         let n = unsafe {
-            ff::ffi::avcodec_encode_subtitle(self.enc.as_mut_ptr(), self.buf.as_mut_ptr(), self.buf.len() as i32, sub.as_ptr())
+            ff::ffi::avcodec_encode_subtitle(
+                self.enc.as_mut_ptr(),
+                self.buf.as_mut_ptr(),
+                self.buf.len() as i32,
+                sub.as_ptr(),
+            )
         };
         if n < 0 {
             return Err(Error::Media(format!("subtitle encode failed ({n})")));
@@ -144,8 +163,12 @@ impl SubtitleOut {
         pkt.set_pts(Some(c.start_ms));
         pkt.set_dts(Some(c.start_ms));
         pkt.set_duration(c.end_ms - c.start_ms);
-        let out_tb = octx.stream(self.index).ok_or_else(|| Error::Media("missing subtitle stream".into()))?.time_base();
+        let out_tb = octx
+            .stream(self.index)
+            .ok_or_else(|| Error::Media("missing subtitle stream".into()))?
+            .time_base();
         pkt.rescale_ts(ff::Rational(1, 1000), out_tb);
-        pkt.write_interleaved(octx).map_err(|e| Error::Media(e.to_string()))
+        pkt.write_interleaved(octx)
+            .map_err(|e| Error::Media(e.to_string()))
     }
 }

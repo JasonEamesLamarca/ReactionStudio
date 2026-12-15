@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 /// Register the project in the index. The index is a convenience list, so a failure is reported
 /// as a warning and does not fail the command.
 fn index(p: &Project, dir: &Path) -> Option<String> {
-    let r = Index::default_path().and_then(|path| Index::open(&path)).and_then(|i| i.upsert(p, dir));
+    let r = Index::default_path()
+        .and_then(|path| Index::open(&path))
+        .and_then(|i| i.upsert(p, dir));
     r.err().map(|e| format!("project index not updated: {e}"))
 }
 
@@ -30,7 +32,10 @@ pub fn create(dir: &Path, source: &str, name: &str) -> Result<Out> {
         return Err(Error::InvalidInput(format!("source {} not found", src.display())));
     }
     if dir.join("project.json").exists() {
-        return Err(Error::InvalidInput(format!("{} already holds a project", dir.display())));
+        return Err(Error::InvalidInput(format!(
+            "{} already holds a project",
+            dir.display()
+        )));
     }
     if name.trim().is_empty() {
         return Err(Error::InvalidInput("project name is empty".into()));
@@ -38,7 +43,10 @@ pub fn create(dir: &Path, source: &str, name: &str) -> Result<Out> {
     let info = probe(&MediaSource::File(src.clone()))
         .map_err(|e| Error::InvalidInput(format!("source {} is not readable media: {e}", src.display())))?;
     if info.duration.is_none() {
-        return Err(Error::InvalidInput(format!("source {} has no known duration", src.display())));
+        return Err(Error::InvalidInput(format!(
+            "source {} has no known duration",
+            src.display()
+        )));
     }
     let p = Project::new(name.trim(), SourceRef::from_file(&src)?);
     save(dir, &p)?;
@@ -52,22 +60,40 @@ pub fn create(dir: &Path, source: &str, name: &str) -> Result<Out> {
 
 pub fn validate(dir: &Path) -> Result<Out> {
     if !dir.join("project.json").is_file() {
-        return Err(Error::InvalidInput(format!("{} is not a ReactionStudio project (no project.json)", dir.display())));
+        return Err(Error::InvalidInput(format!(
+            "{} is not a ReactionStudio project (no project.json)",
+            dir.display()
+        )));
     }
     let issues = validate_dir(dir)?;
-    let list: Vec<_> = issues.iter().map(|i| json!({"kind": format!("{:?}", i.kind), "detail": i.detail})).collect();
+    let list: Vec<_> = issues
+        .iter()
+        .map(|i| json!({"kind": format!("{:?}", i.kind), "detail": i.detail}))
+        .collect();
     let text = if issues.is_empty() {
         "project is valid".to_string()
     } else {
-        issues.iter().map(|i| format!("{:?}: {}", i.kind, i.detail)).collect::<Vec<_>>().join("\n")
+        issues
+            .iter()
+            .map(|i| format!("{:?}: {}", i.kind, i.detail))
+            .collect::<Vec<_>>()
+            .join("\n")
     };
-    Ok(Out { json: json!({"valid": issues.is_empty(), "issues": list}), text, code: if issues.is_empty() { 0 } else { 3 } })
+    Ok(Out {
+        json: json!({"valid": issues.is_empty(), "issues": list}),
+        text,
+        code: if issues.is_empty() { 0 } else { 3 },
+    })
 }
 
 pub fn list() -> Result<Out> {
     let idx = Index::open(&Index::default_path()?)?;
     let rows = idx.list()?;
-    let text = rows.iter().map(|r| format!("{}  {}  {}", r.id, r.name, r.path.display())).collect::<Vec<_>>().join("\n");
+    let text = rows
+        .iter()
+        .map(|r| format!("{}  {}  {}", r.id, r.name, r.path.display()))
+        .collect::<Vec<_>>()
+        .join("\n");
     let v: Vec<_> = rows
         .iter()
         .map(|r| json!({"id": r.id, "name": r.name, "path": r.path, "updated_unix_s": r.updated_utc}))
@@ -128,7 +154,9 @@ struct SimSpec {
 /// Decode `path` to mono at `rate` for its whole duration.
 fn load_clip(path: &Path, rate: u32) -> Result<Vec<f32>> {
     let src = MediaSource::File(path.to_path_buf());
-    let dur = probe(&src)?.duration.ok_or_else(|| Error::InvalidInput(format!("{} has no duration", path.display())))?;
+    let dur = probe(&src)?
+        .duration
+        .ok_or_else(|| Error::InvalidInput(format!("{} has no duration", path.display())))?;
     let mut r = AudioReader::open(&src, rate, Some(ff::ChannelLayout::MONO))?
         .ok_or_else(|| Error::InvalidInput(format!("{} has no audio", path.display())))?;
     r.read((dur.as_secs_f64() * rate as f64).ceil() as usize)
@@ -138,10 +166,20 @@ pub fn record(dir: &Path, spec_path: &Path, ctx: &Ctx) -> Result<Out> {
     let mut p = open_project(dir)?;
     let text = std::fs::read_to_string(spec_path)
         .map_err(|e| Error::InvalidInput(format!("cannot read {}: {e}", spec_path.display())))?;
-    let spec: SimSpec = serde_json::from_str(&text).map_err(|e| Error::InvalidInput(format!("{}: {e}", spec_path.display())))?;
+    let spec: SimSpec = serde_json::from_str(&text)
+        .map_err(|e| Error::InvalidInput(format!("{}: {e}", spec_path.display())))?;
     spec.script.validate()?;
-    let cam = spec.camera.unwrap_or(CamSpec { width: d_w(), height: d_h(), fps: d_fps() });
-    let mic = spec.mic.unwrap_or(MicSpec { rate: d_rate(), beeps: true, speech: None, speech_at_s: 0.0 });
+    let cam = spec.camera.unwrap_or(CamSpec {
+        width: d_w(),
+        height: d_h(),
+        fps: d_fps(),
+    });
+    let mic = spec.mic.unwrap_or(MicSpec {
+        rate: d_rate(),
+        beeps: true,
+        speech: None,
+        speech_at_s: 0.0,
+    });
     if cam.width == 0 || cam.height == 0 || cam.fps == 0 || mic.rate < 8000 || !mic.speech_at_s.is_finite() {
         return Err(Error::InvalidInput("bad simulated device settings".into()));
     }
@@ -157,8 +195,17 @@ pub fn record(dir: &Path, spec_path: &Path, ctx: &Ctx) -> Result<Out> {
     }
     let id = uuid::Uuid::new_v4();
     let source = p.source_media(dir)?;
-    ctx.note(&format!("recording simulated session {id} ({:.1} s)…", end.as_secs_f64()));
-    record_session(&spec.script, &source, &p.session_path(dir, id), Box::new(camera), Box::new(m))?;
+    ctx.note(&format!(
+        "recording simulated session {id} ({:.1} s)…",
+        end.as_secs_f64()
+    ));
+    record_session(
+        &spec.script,
+        &source,
+        &p.session_path(dir, id),
+        Box::new(camera),
+        Box::new(m),
+    )?;
     p.sessions.push(id);
     save(dir, &p)?;
     let warning = index(&p, dir);
