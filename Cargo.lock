@@ -995,9 +995,14 @@ version = "0.1.0"
 dependencies = [
  "rs-core",
  "rs-export",
+ "rs-media",
+ "rs-session",
+ "rs-testkit",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
  "uuid",
 ]
 

@@ -11,9 +11,19 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
 /// As [`atomic_write`], calling `before_rename` after the temp file is durable and before it
 /// replaces `path` (tests use it to simulate a crash). On any error the temp file is removed and
 /// `path` keeps its previous contents.
-pub fn atomic_write_with(path: &Path, bytes: &[u8], before_rename: impl FnOnce() -> Result<()>) -> Result<()> {
-    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+pub fn atomic_write_with(
+    path: &Path,
+    bytes: &[u8],
+    before_rename: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
     let tmp = dir.join(format!(".{name}.tmp-{}", uuid::Uuid::new_v4()));
     let r = (|| -> Result<()> {
         let mut f = File::create_new(&tmp)?;
