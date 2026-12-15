@@ -1,0 +1,302 @@
+use rs_core::time::Ns;
+use rs_core::{CancelToken, Error};
+use rs_export::layout::pip_rect;
+use rs_export::{ExportSettings, export_combined, export_combined_with_progress, export_reaction};
+use rs_media::{MediaSource, StreamKind, probe};
+use rs_session::journal::read_journal;
+use rs_session::record::{Script, SessionDir, record, sha256_file};
+use rs_session::sim::{SimCamera, SimMic};
+use rs_session::timeline::{CompositeTimeline, reconstruct, session_to_output};
+use rs_testkit::analyze::{Rect, beep_onsets, decode_mono, frame_indices};
+use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+struct Case {
+    src_size: (u32, u32),
+    src_fps: (u32, u32),
+    src_audio: Option<(u32, u16)>,
+    src_secs: f64,
+    cam: (u32, u32),
+    script: Script,
+}
+
+fn script_json(s: &str) -> Script {
+    Script::from_json(s).unwrap()
+}
+
+fn fixture_script() -> Script {
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/scripts/pause-seek-rate.json");
+    script_json(&std::fs::read_to_string(p).unwrap())
+}
+
+/// 6 s: play, pause 3..4 s, play.
+fn short_script() -> Script {
+    script_json(
+        r#"{"end":6000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}},
+        {"t":3000000000,"ev":{"Pause":{"src":3000000000}}},{"t":4000000000,"ev":{"Play":{"src":3000000000}}}]}"#,
+    )
+}
+
+fn case(script: Script) -> Case {
+    Case { src_size: (960, 540), src_fps: (30, 1), src_audio: Some((48_000, 2)), src_secs: 30.0, cam: (640, 360), script }
+}
+
+struct Built {
+    _tmp: tempfile::TempDir,
+    dir: PathBuf,
+    src: PathBuf,
+    sd: SessionDir,
+    tl: CompositeTimeline,
+}
+
+fn build(c: &Case) -> Built {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_path_buf();
+    let src = dir.join("source clip.mp4");
+    source_video(
+        &src,
+        &FixtureSpec {
+            duration_s: c.src_secs,
+            fps: c.src_fps,
+            width: c.src_size.0,
+            height: c.src_size.1,
+            audio: c.src_audio.map(|(sample_rate, channels)| AudioFixture {
+                sample_rate,
+                channels,
+                tone_hz: 440.0,
+                beep_every_s: 1.0,
+                beep_len_ms: 1000,
+            }),
+        },
+    )
+    .unwrap();
+    let cam = SimCamera::new(c.cam.0, c.cam.1, (30, 1), Ns::ZERO, c.script.end);
+    let mic = SimMic::new(48_000, 1, 1000.0, Ns::ZERO, c.script.end);
+    let sd =
+        record(&c.script, &MediaSource::File(src.clone()), &dir.join("session"), Box::new(cam), Box::new(mic)).unwrap();
+    let tl = reconstruct(&read_journal(&sd.journal()).unwrap(), sd.meta().unwrap().source_duration).unwrap();
+    Built { _tmp: tmp, dir, src, sd, tl }
+}
+
+fn settings() -> ExportSettings {
+    ExportSettings { preset: "veryfast".into(), ..ExportSettings::default() }
+}
+
+fn combined(b: &Built) -> PathBuf {
+    let out = b.dir.join("combined.mp4");
+    export_combined(&b.sd, &b.tl, &MediaSource::File(b.src.clone()), None, &settings(), &out, &CancelToken::new())
+        .unwrap();
+    out
+}
+
+fn ffprobe_streams(p: &Path) -> Vec<serde_json::Value> {
+    let o = Command::new("ffprobe")
+        .args(["-v", "error", "-show_streams", "-of", "json"])
+        .arg(p)
+        .output()
+        .expect("ffprobe on PATH");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    v["streams"].as_array().unwrap().clone()
+}
+
+fn audio_streams(p: &Path) -> Vec<serde_json::Value> {
+    ffprobe_streams(p).into_iter().filter(|s| s["codec_type"] == "audio").collect()
+}
+
+/// Checks camera (PiP) and source barcodes at every commentary beep; returns the worst A/V offset (s).
+fn check_sync(b: &Built, out: &Path, fps: f64) -> f64 {
+    let info = probe(&MediaSource::File(out.to_path_buf())).unwrap();
+    let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
+    let (w, h) = (v.width.unwrap(), v.height.unwrap());
+    let meta = b.sd.meta().unwrap();
+    let (px, py, pw, ph) = pip_rect(w, h, meta.camera.0, meta.camera.1, &settings().layout).unwrap();
+    let cam = frame_indices(out, Rect { x: px, y: py, w: pw, h: ph }).unwrap();
+    // the source barcode fills the top quarter of the frame; the PiP sits in the bottom corner
+    assert!(py >= h / 4);
+    let src = frame_indices(out, Rect::full(w, h)).unwrap();
+    let beeps = beep_onsets(out, 1, 1000.0).unwrap();
+    let session_secs: Vec<i64> = (0..b.script_end_s().ceil() as i64)
+        .filter(|k| session_to_output(&b.tl, Ns::from_millis(k * 1000)).is_some())
+        .collect();
+    assert_eq!(beeps.len(), session_secs.len(), "beeps {beeps:?}");
+    let shown = |frames: &[(f64, u32)], t: f64| frames.iter().rev().find(|(ft, _)| *ft <= t + 0.0005).map(|f| f.1);
+    let mut worst: f64 = 0.0;
+    for (onset, k) in beeps.iter().zip(&session_secs) {
+        let want_out = session_to_output(&b.tl, Ns::from_millis(k * 1000)).unwrap().as_secs_f64();
+        worst = worst.max((onset - want_out).abs());
+        // camera frame on screen at the beep = the session frame of the beep (±1)
+        let c = shown(&cam, *onset).expect("camera barcode");
+        let want_c = (*k as f64 * 30.0).round() as i64;
+        assert!((c as i64 - want_c).abs() <= 1, "beep {k}s at {onset:.3}: camera frame {c}, want {want_c}");
+        worst = worst.max(((c as i64 - want_c).abs() as f64 - 0.5).max(0.0) / 30.0);
+        // source frame follows the timeline (±1)
+        let s = shown(&src, *onset).expect("source barcode");
+        let pos = b.tl.source_position(Ns::from_secs_f64(*onset)).unwrap().as_secs_f64();
+        let want_s = (pos * fps + 1e-6).floor() as i64;
+        assert!((s as i64 - want_s).abs() <= 1, "beep {k}s at {onset:.3}: source frame {s}, want {want_s}");
+    }
+    worst
+}
+
+impl Built {
+    /// Session length (the recorder's final Stop entry).
+    fn script_end_s(&self) -> f64 {
+        let j = read_journal(&self.sd.journal()).unwrap();
+        j.last().unwrap().t.as_secs_f64()
+    }
+}
+
+#[test]
+fn combined_has_three_tracks() {
+    let b = build(&case(short_script()));
+    let out = combined(&b);
+    let a = audio_streams(&out);
+    assert_eq!(a.len(), 3);
+    let titles: Vec<&str> = a.iter().map(|s| s["tags"]["title"].as_str().unwrap_or("")).collect();
+    assert_eq!(titles, ["Original Audio", "Commentary", "Commentary + Original"]);
+    let defaults: Vec<i64> = a.iter().map(|s| s["disposition"]["default"].as_i64().unwrap()).collect();
+    assert_eq!(defaults, [0, 0, 1]);
+    for s in &a {
+        assert_eq!(s["tags"]["language"].as_str(), Some("und"));
+        assert_eq!(s["sample_rate"].as_str(), Some("48000"));
+    }
+    assert_eq!(ffprobe_streams(&out).iter().filter(|s| s["codec_type"] == "video").count(), 1);
+}
+
+#[test]
+fn sync_under_40ms() {
+    let b = build(&case(fixture_script()));
+    let out = combined(&b);
+    let worst = check_sync(&b, &out, 30.0);
+    assert!(worst < 0.040, "worst A/V offset {worst:.3} s");
+}
+
+#[test]
+fn no_upscale() {
+    let mut c = case(short_script());
+    c.src_size = (854, 480);
+    c.cam = (1280, 720);
+    let b = build(&c);
+    let out = combined(&b);
+    let v = |p: &Path| {
+        let i = probe(&MediaSource::File(p.to_path_buf())).unwrap();
+        let s = i.streams.into_iter().find(|s| s.kind == StreamKind::Video).unwrap();
+        (s.width.unwrap(), s.height.unwrap())
+    };
+    assert_eq!(v(&out), (854, 480));
+    let r = b.dir.join("reaction.mp4");
+    let rep = export_reaction(&b.sd, &b.tl, None, &settings(), &r, &CancelToken::new()).unwrap();
+    assert_eq!(v(&r), (1280, 720));
+    assert_eq!(rep.downscaled_from, None);
+}
+
+#[test]
+fn source_untouched() {
+    let c = case(short_script());
+    let b = build(&c);
+    let before = sha256_file(&b.src).unwrap();
+    let meta_before = std::fs::metadata(&b.src).unwrap().modified().unwrap();
+    combined(&b);
+    assert_eq!(sha256_file(&b.src).unwrap(), before);
+    assert_eq!(std::fs::metadata(&b.src).unwrap().modified().unwrap(), meta_before);
+}
+
+#[test]
+fn cancel_leaves_no_output() {
+    let b = build(&case(short_script()));
+    let out = b.dir.join("combined.mp4");
+    let cancel = CancelToken::new();
+    let mut seen = 0.0f64;
+    let r = export_combined_with_progress(
+        &b.sd,
+        &b.tl,
+        &MediaSource::File(b.src.clone()),
+        None,
+        &settings(),
+        &out,
+        &cancel,
+        &mut |p| {
+            seen = seen.max(p);
+            if p >= 0.5 {
+                cancel.cancel();
+            }
+        },
+    );
+    assert!(matches!(r, Err(Error::Cancelled)), "{r:?}");
+    assert!(seen >= 0.5 && seen < 1.0, "progress {seen}");
+    assert!(!out.exists());
+    let left: Vec<_> = std::fs::read_dir(&b.dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".tmp-"))
+        .collect();
+    assert!(left.is_empty(), "temp files left: {left:?}");
+}
+
+#[test]
+fn no_audio_source() {
+    let mut c = case(short_script());
+    c.src_audio = None;
+    let b = build(&c);
+    let out = combined(&b);
+    assert_eq!(audio_streams(&out).len(), 3);
+    let (_, _, x) = decode_mono(&out, 0).unwrap();
+    assert!(x.len() > 48_000 * 5, "track 1 length {}", x.len());
+    let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    assert!(peak < 1e-4, "track 1 peak {peak}");
+}
+
+#[test]
+fn mixed_rates_in_sync() {
+    let mut c = case(script_json(
+        r#"{"end":12000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}},
+        {"t":5000000000,"ev":{"Seek":{"from":5000000000,"to":2000000000}}}]}"#,
+    ));
+    c.src_fps = (30000, 1001);
+    c.src_audio = Some((44_100, 2));
+    let b = build(&c);
+    let out = combined(&b);
+    let worst = check_sync(&b, &out, 30000.0 / 1001.0);
+    assert!(worst < 0.040, "worst A/V offset {worst:.3} s");
+    for s in audio_streams(&out) {
+        assert_eq!(s["sample_rate"].as_str(), Some("48000"));
+    }
+}
+
+#[test]
+fn tiny_and_never_played() {
+    for js in [
+        r#"{"end":800000000,"events":[{"t":0,"ev":{"Play":{"src":0}}}]}"#,
+        r#"{"end":2000000000,"events":[]}"#,
+    ] {
+        let b = build(&case(script_json(js)));
+        let out = combined(&b);
+        let info = probe(&MediaSource::File(out.clone())).unwrap();
+        assert_eq!(info.streams.iter().filter(|s| s.kind == StreamKind::Video).count(), 1);
+        assert_eq!(info.streams.iter().filter(|s| s.kind == StreamKind::Audio).count(), 3);
+        let d = info.duration.unwrap().as_secs_f64();
+        assert!((d - b.tl.duration.as_secs_f64()).abs() < 0.1, "{js}: duration {d}");
+        let f = frame_indices(&out, Rect::full(960, 540)).unwrap();
+        assert!(!f.is_empty());
+    }
+}
+
+#[test]
+fn reaction_has_one_commentary_track() {
+    let b = build(&case(short_script()));
+    let r = b.dir.join("reaction.mp4");
+    export_reaction(&b.sd, &b.tl, None, &settings(), &r, &CancelToken::new()).unwrap();
+    let a = audio_streams(&r);
+    assert_eq!(a.len(), 1);
+    assert_eq!(a[0]["tags"]["title"].as_str(), Some("Commentary"));
+    assert_eq!(a[0]["channels"].as_i64(), Some(2));
+    let v: Vec<_> = ffprobe_streams(&r).into_iter().filter(|s| s["codec_type"] == "video").collect();
+    assert_eq!(v.len(), 1);
+    assert_eq!((v[0]["width"].as_i64(), v[0]["height"].as_i64()), (Some(640), Some(360)));
+    // camera barcodes follow output time (session pause excluded): frame at 5 s shows session frame 150
+    let f = frame_indices(&r, Rect::full(640, 360)).unwrap();
+    let at5 = f.iter().rev().find(|(t, _)| *t <= 5.0005).unwrap().1;
+    assert!((at5 as i64 - 150).abs() <= 1, "{at5}");
+}
