@@ -844,6 +844,7 @@ dependencies = [
  "rs-media",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

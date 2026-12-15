@@ -31,7 +31,10 @@ pub struct CompositeTimeline {
 impl CompositeTimeline {
     /// Source position shown at output time `out` (None outside the timeline).
     pub fn source_position(&self, out: Ns) -> Option<Ns> {
-        let s = self.segments.iter().find(|s| s.out_start <= out && out < s.out_end)?;
+        let s = self
+            .segments
+            .iter()
+            .find(|s| s.out_start <= out && out < s.out_end)?;
         Some(match s.kind {
             SegKind::Play { src_start, rate } => src_start + scale(out - s.out_start, rate),
             SegKind::Freeze { src_pos } => src_pos,
@@ -69,7 +72,12 @@ fn push(session_start: Ns, len: Ns, kind: SegKind, segs: &mut Vec<Segment>, out:
         *out = *out + len;
         return;
     }
-    segs.push(Segment { out_start: *out, out_end: *out + len, session_start, kind });
+    segs.push(Segment {
+        out_start: *out,
+        out_end: *out + len,
+        session_start,
+        kind,
+    });
     *out = *out + len;
 }
 
@@ -83,13 +91,21 @@ struct State {
 
 /// Rebuild what the user watched, from the journal. `source_duration` clamps positions.
 pub fn reconstruct(entries: &[Entry], source_duration: Ns) -> Result<CompositeTimeline> {
-    let first = entries.first().ok_or_else(|| Error::InvalidInput("empty journal".into()))?;
+    let first = entries
+        .first()
+        .ok_or_else(|| Error::InvalidInput("empty journal".into()))?;
     if first.ev != Event::SessionStart {
         return Err(Error::InvalidInput("journal must begin with SessionStart".into()));
     }
     let last_pos = Ns((source_duration.0 - 1).max(0));
     let clamp = |p: Ns| Ns(p.0.clamp(0, last_pos.0));
-    let mut st = State { playing: false, anchor: Ns::ZERO, since: first.t, rate: 1.0, paused: false };
+    let mut st = State {
+        playing: false,
+        anchor: Ns::ZERO,
+        since: first.t,
+        rate: 1.0,
+        paused: false,
+    };
     let mut segs: Vec<Segment> = Vec::new();
     let mut out = Ns::ZERO;
     let mut prev_t = first.t;
@@ -105,17 +121,45 @@ pub fn reconstruct(entries: &[Entry], source_duration: Ns) -> Result<CompositeTi
             // time until the source runs out at this rate
             let remaining = Ns(((source_duration.0 - st.anchor.0).max(0) as f64 / st.rate).round() as i64);
             if remaining < len {
-                push(st.since, remaining, SegKind::Play { src_start: st.anchor, rate: st.rate }, segs, out);
-                push(st.since + remaining, len - remaining, SegKind::Freeze { src_pos: last_pos }, segs, out);
+                push(
+                    st.since,
+                    remaining,
+                    SegKind::Play {
+                        src_start: st.anchor,
+                        rate: st.rate,
+                    },
+                    segs,
+                    out,
+                );
+                push(
+                    st.since + remaining,
+                    len - remaining,
+                    SegKind::Freeze { src_pos: last_pos },
+                    segs,
+                    out,
+                );
             } else {
-                push(st.since, len, SegKind::Play { src_start: st.anchor, rate: st.rate }, segs, out);
+                push(
+                    st.since,
+                    len,
+                    SegKind::Play {
+                        src_start: st.anchor,
+                        rate: st.rate,
+                    },
+                    segs,
+                    out,
+                );
             }
         } else {
             push(st.since, len, SegKind::Freeze { src_pos: st.anchor }, segs, out);
         }
     };
     let position = |st: &State, t: Ns| {
-        if st.playing && !st.paused { clamp(st.anchor + scale(t - st.since, st.rate)) } else { st.anchor }
+        if st.playing && !st.paused {
+            clamp(st.anchor + scale(t - st.since, st.rate))
+        } else {
+            st.anchor
+        }
     };
 
     for e in &entries[1..] {
@@ -170,5 +214,8 @@ pub fn reconstruct(entries: &[Entry], source_duration: Ns) -> Result<CompositeTi
     if !stopped {
         close(&st, prev_t, &mut segs, &mut out);
     }
-    Ok(CompositeTimeline { segments: segs, duration: out })
+    Ok(CompositeTimeline {
+        segments: segs,
+        duration: out,
+    })
 }

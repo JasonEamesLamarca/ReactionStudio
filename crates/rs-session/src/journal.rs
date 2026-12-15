@@ -65,7 +65,10 @@ pub fn read_journal(path: &Path) -> Result<Vec<Entry>> {
         match serde_json::from_str::<Entry>(line) {
             Ok(e) => {
                 if out.last().is_some_and(|l| e.t < l.t) {
-                    return Err(Error::InvalidInput(format!("journal line {}: time went backwards", i + 1)));
+                    return Err(Error::InvalidInput(format!(
+                        "journal line {}: time went backwards",
+                        i + 1
+                    )));
                 }
                 out.push(e);
             }
