@@ -102,7 +102,11 @@ impl SimMic {
 
     fn value(&self, session_t: f64) -> i16 {
         let in_beep = self.beep_s > 0.0 && session_t.rem_euclid(self.period_s) < self.beep_s;
-        let mut v = if in_beep { 0.25 * (2.0 * std::f64::consts::PI * self.tone_hz * session_t).sin() } else { 0.0 };
+        let mut v = if in_beep {
+            0.25 * (2.0 * std::f64::consts::PI * self.tone_hz * session_t).sin()
+        } else {
+            0.0
+        };
         let k = ((session_t - self.clip_at.as_secs_f64()) * self.fmt.rate as f64).round();
         if k >= 0.0 && (k as usize) < self.clip.len() {
             v += self.clip[k as usize] as f64;

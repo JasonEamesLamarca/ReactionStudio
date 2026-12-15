@@ -10,7 +10,11 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "reactionstudio", version, about = "Record reactions to a video and export them")]
+#[command(
+    name = "reactionstudio",
+    version,
+    about = "Record reactions to a video and export them"
+)]
 struct Cli {
     /// Machine-readable output: JSON on stdout, JSON errors on stderr.
     #[arg(long, global = true)]
@@ -209,7 +213,11 @@ pub struct Out {
 
 impl Out {
     pub fn ok(json: Value, text: impl Into<String>) -> Out {
-        Out { json, text: text.into(), code: 0 }
+        Out {
+            json,
+            text: text.into(),
+            code: 0,
+        }
     }
 }
 
@@ -257,14 +265,26 @@ fn main() {
                 e.exit();
             }
             let msg = e.render().to_string();
-            let first = msg.lines().next().unwrap_or("usage error").trim_start_matches("error: ");
+            let first = msg
+                .lines()
+                .next()
+                .unwrap_or("usage error")
+                .trim_start_matches("error: ");
             fail(true, "usage", first, 2);
         }
     };
-    let ctx = Ctx { json: cli.json, cancel: CancelToken::new() };
+    let ctx = Ctx {
+        json: cli.json,
+        cancel: CancelToken::new(),
+    };
     let c = ctx.cancel.clone();
     if let Err(e) = ctrlc::set_handler(move || c.cancel()) {
-        fail(cli.json, "io", &format!("cannot install the interrupt handler: {e}"), 4);
+        fail(
+            cli.json,
+            "io",
+            &format!("cannot install the interrupt handler: {e}"),
+            4,
+        );
     }
     rs_media::init();
     match cmd::run(cli.cmd, &ctx) {

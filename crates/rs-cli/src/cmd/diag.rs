@@ -32,10 +32,17 @@ pub fn inspect(src: &str, allow_remote: bool) -> Result<Out> {
         "{}: {} , {}\n",
         src,
         info.container,
-        info.duration.map(|d| format!("{:.3} s", d.as_secs_f64())).unwrap_or_else(|| "unknown duration".into())
+        info.duration
+            .map(|d| format!("{:.3} s", d.as_secs_f64()))
+            .unwrap_or_else(|| "unknown duration".into())
     );
     for s in &streams {
-        text += &format!("  #{} {} {}\n", s["index"], s["kind"].as_str().unwrap_or(""), s["codec"].as_str().unwrap_or(""));
+        text += &format!(
+            "  #{} {} {}\n",
+            s["index"],
+            s["kind"].as_str().unwrap_or(""),
+            s["codec"].as_str().unwrap_or("")
+        );
     }
     Ok(Out::ok(
         json!({"container": info.container, "duration_s": info.duration.map(secs), "streams": streams}),

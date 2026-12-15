@@ -30,19 +30,33 @@ fn read_transcript(p: &Project, dir: &Path, id: Uuid) -> Result<Option<Transcrip
     Ok(Some(t))
 }
 
-pub fn transcribe(dir: &Path, session: Option<&str>, model: &str, language: &str, download: bool, ctx: &Ctx) -> Result<Out> {
+pub fn transcribe(
+    dir: &Path,
+    session: Option<&str>,
+    model: &str,
+    language: &str,
+    download: bool,
+    ctx: &Ctx,
+) -> Result<Out> {
     let p = open_project(dir)?;
     let (id, sd) = pick_session(&p, dir, session)?;
     let lang = match language {
         "auto" => None,
         l if l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase()) => Some(l.to_string()),
-        l => return Err(Error::InvalidInput(format!("language '{l}' is not 'auto' or a two-letter code"))),
+        l => {
+            return Err(Error::InvalidInput(format!(
+                "language '{l}' is not 'auto' or a two-letter code"
+            )));
+        }
     };
     let model_path = ensure_model(model, &default_model_dir()?, download)?;
     let o = TranscribeOpts {
         model: model_path,
         language: lang,
-        threads: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(4).min(8),
+        threads: std::thread::available_parallelism()
+            .map(|n| n.get() as u32)
+            .unwrap_or(4)
+            .min(8),
         word_timestamps: true,
         offset: sd.meta()?.mic_start,
     };
@@ -56,7 +70,12 @@ pub fn transcribe(dir: &Path, session: Option<&str>, model: &str, language: &str
     let bytes = serde_json::to_vec_pretty(&t).map_err(|e| Error::Media(e.to_string()))?;
     std::fs::create_dir_all(p.transcripts_dir(dir))?;
     atomic_write(&transcript_path(&p, dir, id), &bytes)?;
-    let text = t.segments.iter().map(|s| s.text.trim()).collect::<Vec<_>>().join(" ");
+    let text = t
+        .segments
+        .iter()
+        .map(|s| s.text.trim())
+        .collect::<Vec<_>>()
+        .join(" ");
     Ok(Out::ok(
         json!({"session": id, "language": t.language, "segments": t.segments.len(), "text": text,
                "path": transcript_path(&p, dir, id)}),
@@ -65,8 +84,11 @@ pub fn transcribe(dir: &Path, session: Option<&str>, model: &str, language: &str
 }
 
 fn cues(p: &Project, dir: &Path, id: Uuid, tl: &CompositeTimeline, which: TimelineArg) -> Result<Vec<Cue>> {
-    let t = read_transcript(p, dir, id)?
-        .ok_or_else(|| Error::InvalidInput(format!("session {id} has no transcript; run `reactionstudio transcribe` first")))?;
+    let t = read_transcript(p, dir, id)?.ok_or_else(|| {
+        Error::InvalidInput(format!(
+            "session {id} has no transcript; run `reactionstudio transcribe` first"
+        ))
+    })?;
     let c = cues_from_transcript(&t, &CueRules::default());
     Ok(match which {
         TimelineArg::Session => c,
@@ -82,7 +104,13 @@ fn write_text(path: &Path, text: &str) -> Result<()> {
     atomic_write(path, text.as_bytes())
 }
 
-pub fn subtitles(dir: &Path, session: Option<&str>, format: SubFormat, which: TimelineArg, out: &Path) -> Result<Out> {
+pub fn subtitles(
+    dir: &Path,
+    session: Option<&str>,
+    format: SubFormat,
+    which: TimelineArg,
+    out: &Path,
+) -> Result<Out> {
     let p = open_project(dir)?;
     let (id, sd) = pick_session(&p, dir, session)?;
     let c = cues(&p, dir, id, &timeline(&sd)?, which)?;
@@ -91,15 +119,29 @@ pub fn subtitles(dir: &Path, session: Option<&str>, format: SubFormat, which: Ti
         SubFormat::Vtt => to_vtt(&c),
     };
     write_text(out, &text)?;
-    Ok(Out::ok(json!({"session": id, "cues": c.len(), "path": out}), format!("wrote {} cues to {}", c.len(), out.display())))
+    Ok(Out::ok(
+        json!({"session": id, "cues": c.len(), "path": out}),
+        format!("wrote {} cues to {}", c.len(), out.display()),
+    ))
 }
 
 pub fn audio_mix(dir: &Path, session: Option<&str>, out: &Path, ctx: &Ctx) -> Result<Out> {
     let p = open_project(dir)?;
     let (id, sd) = pick_session(&p, dir, session)?;
     ctx.note("rendering audio tracks…");
-    let files = export_audio_tracks(&sd, &timeline(&sd)?, &p.source_media(dir)?, &p.export.mix, out, &ctx.cancel)?;
-    let text = files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join("\n");
+    let files = export_audio_tracks(
+        &sd,
+        &timeline(&sd)?,
+        &p.source_media(dir)?,
+        &p.export.mix,
+        out,
+        &ctx.cancel,
+    )?;
+    let text = files
+        .iter()
+        .map(|f| f.display().to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
     Ok(Out::ok(json!({"session": id, "files": files}), text))
 }
 
@@ -112,7 +154,17 @@ pub struct RenderOpts {
     pub no_subtitles: bool,
 }
 
-const PRESETS: [&str; 9] = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+const PRESETS: [&str; 9] = [
+    "ultrafast",
+    "superfast",
+    "veryfast",
+    "faster",
+    "fast",
+    "medium",
+    "slow",
+    "slower",
+    "veryslow",
+];
 
 /// Apply the command-line overrides to the project's saved settings.
 fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
@@ -131,7 +183,9 @@ fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
     if o.corner.is_some() || o.size.is_some() {
         if !matches!(s.layout, Layout::Pip { .. }) {
             if o.layout.is_some() {
-                return Err(Error::InvalidInput("--corner and --size apply to the pip layout".into()));
+                return Err(Error::InvalidInput(
+                    "--corner and --size apply to the pip layout".into(),
+                ));
             }
             s.layout = Layout::default();
         }
@@ -253,9 +307,16 @@ fn timeline_json(tl: &CompositeTimeline) -> serde_json::Value {
 
 /// Copy `from` to `to` through a temporary file in the destination directory.
 fn copy_atomic(from: &Path, to: &Path) -> Result<()> {
-    let parent = to.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = to
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent)?;
-    let tmp = parent.join(format!(".{}.tmp-{}", to.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(), Uuid::new_v4()));
+    let tmp = parent.join(format!(
+        ".{}.tmp-{}",
+        to.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
+        Uuid::new_v4()
+    ));
     let r = std::fs::copy(from, &tmp).and_then(|_| std::fs::rename(&tmp, to));
     if r.is_err() {
         let _ = std::fs::remove_file(&tmp);
@@ -278,12 +339,25 @@ pub fn export(dir: &Path, session: Option<&str>, asset: Asset, out: &Path) -> Re
         }
         Asset::Srt | Asset::Vtt => {
             let c = cues(&p, dir, id, &timeline(&sd)?, TimelineArg::Combined)?;
-            write_text(out, &if matches!(asset, Asset::Srt) { to_srt(&c) } else { to_vtt(&c) })?
+            write_text(
+                out,
+                &if matches!(asset, Asset::Srt) {
+                    to_srt(&c)
+                } else {
+                    to_vtt(&c)
+                },
+            )?
         }
         Asset::Timeline => {
             let v = timeline_json(&timeline(&sd)?);
-            write_text(out, &(serde_json::to_string_pretty(&v).map_err(|e| Error::Media(e.to_string()))? + "\n"))?
+            write_text(
+                out,
+                &(serde_json::to_string_pretty(&v).map_err(|e| Error::Media(e.to_string()))? + "\n"),
+            )?
         }
     }
-    Ok(Out::ok(json!({"session": id, "path": out}), format!("wrote {}", out.display())))
+    Ok(Out::ok(
+        json!({"session": id, "path": out}),
+        format!("wrote {}", out.display()),
+    ))
 }
