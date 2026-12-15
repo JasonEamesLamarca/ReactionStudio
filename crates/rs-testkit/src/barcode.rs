@@ -18,7 +18,12 @@ fn word(index: u32) -> u32 {
 fn cell(x: usize, y: usize, w: usize, h: usize, bit: usize) -> (usize, usize, usize, usize) {
     let band_h = h / 4;
     let (r, c) = (bit / COLS, bit % COLS);
-    (x + c * w / COLS, y + r * band_h / ROWS, x + (c + 1) * w / COLS, y + (r + 1) * band_h / ROWS)
+    (
+        x + c * w / COLS,
+        y + r * band_h / ROWS,
+        x + (c + 1) * w / COLS,
+        y + (r + 1) * band_h / ROWS,
+    )
 }
 
 /// Draw `index` (< 2^24) into the luma plane `y` (stride `stride`) inside region (x, y0, w, h).

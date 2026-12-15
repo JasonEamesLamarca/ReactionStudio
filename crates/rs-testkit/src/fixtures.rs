@@ -28,7 +28,11 @@ impl AudioFixture {
     pub fn sample(&self, n: u64) -> f32 {
         let t = n as f64 / self.sample_rate as f64;
         let in_beep = (t % self.beep_every_s) < self.beep_len_ms as f64 / 1000.0;
-        if in_beep { 0.25 * (2.0 * std::f64::consts::PI * self.tone_hz as f64 * t).sin() as f32 } else { 0.0 }
+        if in_beep {
+            0.25 * (2.0 * std::f64::consts::PI * self.tone_hz as f64 * t).sin() as f32
+        } else {
+            0.0
+        }
     }
 }
 
@@ -39,7 +43,15 @@ pub fn barcode_frame(width: u32, height: u32, index: u32) -> frame::Video {
     f.data_mut(0).fill(100);
     f.data_mut(1).fill(128);
     f.data_mut(2).fill(128);
-    barcode::draw(f.data_mut(0), stride, 0, 0, width as usize, height as usize, index);
+    barcode::draw(
+        f.data_mut(0),
+        stride,
+        0,
+        0,
+        width as usize,
+        height as usize,
+        index,
+    );
     f
 }
 
@@ -59,7 +71,10 @@ pub(crate) fn open_x264(
     let codec = encoder::find_by_name("libx264").ok_or_else(|| Error::Unsupported("libx264".into()))?;
     let global = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
     let mut ost = octx.add_stream(codec).map_err(fferr)?;
-    let mut enc = codec::context::Context::new_with_codec(codec).encoder().video().map_err(fferr)?;
+    let mut enc = codec::context::Context::new_with_codec(codec)
+        .encoder()
+        .video()
+        .map_err(fferr)?;
     let tb = Rational(fps.1 as i32, fps.0 as i32);
     enc.set_width(width);
     enc.set_height(height);
@@ -75,7 +90,14 @@ pub(crate) fn open_x264(
     let enc = enc.open_with(opts).map_err(fferr)?;
     ost.set_parameters(&enc);
     ost.set_time_base(tb);
-    Ok((enc, Muxed { index: ost.index(), enc_tb: tb, default_duration: 1 }))
+    Ok((
+        enc,
+        Muxed {
+            index: ost.index(),
+            enc_tb: tb,
+            default_duration: 1,
+        },
+    ))
 }
 
 pub(crate) fn open_aac(
@@ -86,7 +108,10 @@ pub(crate) fn open_aac(
     let codec = encoder::find_by_name("aac").ok_or_else(|| Error::Unsupported("aac".into()))?;
     let global = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
     let mut ost = octx.add_stream(codec).map_err(fferr)?;
-    let mut enc = codec::context::Context::new_with_codec(codec).encoder().audio().map_err(fferr)?;
+    let mut enc = codec::context::Context::new_with_codec(codec)
+        .encoder()
+        .audio()
+        .map_err(fferr)?;
     let tb = Rational(1, rate as i32);
     enc.set_rate(rate as i32);
     enc.set_channel_layout(ff::ChannelLayout::default(channels as i32));
@@ -99,7 +124,14 @@ pub(crate) fn open_aac(
     let enc = enc.open_with(ff::Dictionary::new()).map_err(fferr)?;
     ost.set_parameters(&enc);
     ost.set_time_base(tb);
-    Ok((enc, Muxed { index: ost.index(), enc_tb: tb, default_duration: 0 }))
+    Ok((
+        enc,
+        Muxed {
+            index: ost.index(),
+            enc_tb: tb,
+            default_duration: 0,
+        },
+    ))
 }
 
 /// Send `frame` (or EOF when `None`) and write every packet the encoder returns.
@@ -181,7 +213,10 @@ pub fn source_video(path: &Path, spec: &FixtureSpec) -> Result<()> {
 pub fn scale_video(src: &Path, dst: &Path, width: u32, height: u32) -> Result<()> {
     init();
     let mut ictx = format::input(src).map_err(fferr)?;
-    let ist = ictx.streams().best(ff::media::Type::Video).ok_or_else(|| Error::Media("no video".into()))?;
+    let ist = ictx
+        .streams()
+        .best(ff::media::Type::Video)
+        .ok_or_else(|| Error::Media("no video".into()))?;
     let ist_index = ist.index();
     let rate = ist.avg_frame_rate();
     let mut dec = codec::context::Context::from_parameters(ist.parameters())
