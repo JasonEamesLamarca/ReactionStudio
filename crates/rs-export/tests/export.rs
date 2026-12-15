@@ -48,6 +48,7 @@ struct Built {
     src: PathBuf,
     sd: SessionDir,
     tl: CompositeTimeline,
+    end: Ns,
 }
 
 fn build(c: &Case) -> Built {
@@ -76,7 +77,7 @@ fn build(c: &Case) -> Built {
     let sd =
         record(&c.script, &MediaSource::File(src.clone()), &dir.join("session"), Box::new(cam), Box::new(mic)).unwrap();
     let tl = reconstruct(&read_journal(&sd.journal()).unwrap(), sd.meta().unwrap().source_duration).unwrap();
-    Built { _tmp: tmp, dir, src, sd, tl }
+    Built { _tmp: tmp, dir, src, sd, tl, end: c.script.end }
 }
 
 fn settings() -> ExportSettings {
@@ -101,6 +102,11 @@ fn ffprobe_streams(p: &Path) -> Vec<serde_json::Value> {
     v["streams"].as_array().unwrap().clone()
 }
 
+/// Track title: Matroska `title`; MP4 stores it as the udta `name` atom.
+fn title(s: &serde_json::Value) -> &str {
+    s["tags"]["title"].as_str().or(s["tags"]["name"].as_str()).unwrap_or("")
+}
+
 fn audio_streams(p: &Path) -> Vec<serde_json::Value> {
     ffprobe_streams(p).into_iter().filter(|s| s["codec_type"] == "audio").collect()
 }
@@ -117,36 +123,30 @@ fn check_sync(b: &Built, out: &Path, fps: f64) -> f64 {
     assert!(py >= h / 4);
     let src = frame_indices(out, Rect::full(w, h)).unwrap();
     let beeps = beep_onsets(out, 1, 1000.0).unwrap();
-    let session_secs: Vec<i64> = (0..b.script_end_s().ceil() as i64)
+    let session_secs: Vec<i64> = (0..)
+        .take_while(|k| k * 1000 < b.end.as_millis())
         .filter(|k| session_to_output(&b.tl, Ns::from_millis(k * 1000)).is_some())
         .collect();
     assert_eq!(beeps.len(), session_secs.len(), "beeps {beeps:?}");
-    let shown = |frames: &[(f64, u32)], t: f64| frames.iter().rev().find(|(ft, _)| *ft <= t + 0.0005).map(|f| f.1);
+    let shown = |frames: &[(f64, u32)], t: f64| frames.iter().rev().find(|(ft, _)| *ft <= t + 0.0005).copied();
     let mut worst: f64 = 0.0;
     for (onset, k) in beeps.iter().zip(&session_secs) {
         let want_out = session_to_output(&b.tl, Ns::from_millis(k * 1000)).unwrap().as_secs_f64();
         worst = worst.max((onset - want_out).abs());
         // camera frame on screen at the beep = the session frame of the beep (±1)
-        let c = shown(&cam, *onset).expect("camera barcode");
+        let (_, c) = shown(&cam, *onset).expect("camera barcode");
         let want_c = (*k as f64 * 30.0).round() as i64;
         assert!((c as i64 - want_c).abs() <= 1, "beep {k}s at {onset:.3}: camera frame {c}, want {want_c}");
         worst = worst.max(((c as i64 - want_c).abs() as f64 - 0.5).max(0.0) / 30.0);
-        // source frame follows the timeline (±1)
-        let s = shown(&src, *onset).expect("source barcode");
-        let pos = b.tl.source_position(Ns::from_secs_f64(*onset)).unwrap().as_secs_f64();
+        // the source frame on screen follows the timeline at that frame's own output time (±1)
+        let (ft, s) = shown(&src, *onset).expect("source barcode");
+        let pos = b.tl.source_position(Ns::from_secs_f64(ft)).unwrap().as_secs_f64();
         let want_s = (pos * fps + 1e-6).floor() as i64;
         assert!((s as i64 - want_s).abs() <= 1, "beep {k}s at {onset:.3}: source frame {s}, want {want_s}");
     }
     worst
 }
 
-impl Built {
-    /// Session length (the recorder's final Stop entry).
-    fn script_end_s(&self) -> f64 {
-        let j = read_journal(&self.sd.journal()).unwrap();
-        j.last().unwrap().t.as_secs_f64()
-    }
-}
 
 #[test]
 fn combined_has_three_tracks() {
@@ -154,7 +154,7 @@ fn combined_has_three_tracks() {
     let out = combined(&b);
     let a = audio_streams(&out);
     assert_eq!(a.len(), 3);
-    let titles: Vec<&str> = a.iter().map(|s| s["tags"]["title"].as_str().unwrap_or("")).collect();
+    let titles: Vec<&str> = a.iter().map(title).collect();
     assert_eq!(titles, ["Original Audio", "Commentary", "Commentary + Original"]);
     let defaults: Vec<i64> = a.iter().map(|s| s["disposition"]["default"].as_i64().unwrap()).collect();
     assert_eq!(defaults, [0, 0, 1]);
@@ -290,7 +290,7 @@ fn reaction_has_one_commentary_track() {
     export_reaction(&b.sd, &b.tl, None, &settings(), &r, &CancelToken::new()).unwrap();
     let a = audio_streams(&r);
     assert_eq!(a.len(), 1);
-    assert_eq!(a[0]["tags"]["title"].as_str(), Some("Commentary"));
+    assert_eq!(title(&a[0]), "Commentary");
     assert_eq!(a[0]["channels"].as_i64(), Some(2));
     let v: Vec<_> = ffprobe_streams(&r).into_iter().filter(|s| s["codec_type"] == "video").collect();
     assert_eq!(v.len(), 1);

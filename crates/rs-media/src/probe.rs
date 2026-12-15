@@ -59,7 +59,8 @@ pub fn probe(src: &MediaSource) -> Result<MediaInfo> {
             sample_rate: None,
             channels: None,
             language: meta.get("language").map(str::to_owned),
-            title: meta.get("title").map(str::to_owned),
+            // MP4 keeps a track title in the udta `name` atom
+            title: meta.get("title").or_else(|| meta.get("name")).map(str::to_owned),
             default: st
                 .disposition()
                 .contains(ff::format::stream::Disposition::DEFAULT),
