@@ -16,7 +16,12 @@ fn lines(text: &str) -> impl Iterator<Item = &str> {
 pub fn to_srt(cues: &[Cue]) -> String {
     let mut out = String::new();
     for (i, c) in cues.iter().enumerate() {
-        out.push_str(&format!("{}\n{} --> {}\n", i + 1, stamp(c.start, ','), stamp(c.end, ',')));
+        out.push_str(&format!(
+            "{}\n{} --> {}\n",
+            i + 1,
+            stamp(c.start, ','),
+            stamp(c.end, ',')
+        ));
         for l in lines(&c.text) {
             out.push_str(l);
             out.push('\n');

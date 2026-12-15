@@ -83,7 +83,11 @@ pub fn cues_from_transcript(t: &Transcript, r: &CueRules) -> Vec<Cue> {
             } else {
                 seg.start + Ns((dur * acc as f64 / total as f64).round() as i64)
             };
-            cues.push(Cue { start, end, text: wrap(g, max_chars).join("\n") });
+            cues.push(Cue {
+                start,
+                end,
+                text: wrap(g, max_chars).join("\n"),
+            });
             start = end;
         }
     }
@@ -98,7 +102,11 @@ pub fn cues_from_transcript(t: &Transcript, r: &CueRules) -> Vec<Cue> {
         if cues[i].end - cues[i].start < r.min_dur {
             let limit = cues.get(i + 1).map(|n| n.start).unwrap_or(Ns(i64::MAX));
             let want = cues[i].start + r.min_dur;
-            cues[i].end = if want < limit { want } else { limit.max(cues[i].end) };
+            cues[i].end = if want < limit {
+                want
+            } else {
+                limit.max(cues[i].end)
+            };
         }
     }
     cues
@@ -147,7 +155,11 @@ pub fn map_to_output(cues: &[Cue], tl: &CompositeTimeline) -> Vec<Cue> {
             });
         }
         if let Some((start, end)) = span {
-            out.push(Cue { start, end, text: c.text.clone() });
+            out.push(Cue {
+                start,
+                end,
+                text: c.text.clone(),
+            });
         }
     }
     out
