@@ -8,5 +8,16 @@ rust-version.workspace = true
 
 [dependencies]
 rs-core.workspace = true
+rs-media.workspace = true
+rs-audio.workspace = true
 whisper-rs.workspace = true
 sha2.workspace = true
+serde.workspace = true
+toml.workspace = true
+ureq.workspace = true
+uuid.workspace = true
+ffmpeg-next.workspace = true
+
+[dev-dependencies]
+rs-export.workspace = true
+tempfile.workspace = true
