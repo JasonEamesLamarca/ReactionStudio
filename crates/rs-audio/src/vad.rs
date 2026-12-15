@@ -61,36 +61,81 @@ impl Biquad {
     }
 }
 
+/// Streaming per-frame voice decisions (20 ms frames).
+pub struct VadFrames {
+    p: VadParams,
+    sr: u32,
+    frame: usize,
+    hp: Biquad,
+    lp: Biquad,
+    total: f64,
+    band: f64,
+    n: usize,
+    flags: Vec<bool>,
+}
+
+impl VadFrames {
+    pub fn new(sr: u32, p: &VadParams) -> Self {
+        VadFrames {
+            p: *p,
+            sr,
+            frame: (sr / 50) as usize,
+            hp: Biquad::highpass(sr, 300.0),
+            lp: Biquad::lowpass(sr, 3400.0),
+            total: 0.0,
+            band: 0.0,
+            n: 0,
+            flags: Vec::new(),
+        }
+    }
+
+    pub fn push(&mut self, samples: &[f32]) {
+        for &x in samples {
+            let y = self.lp.run(self.hp.run(x));
+            self.total += (x as f64) * (x as f64);
+            self.band += (y as f64) * (y as f64);
+            self.n += 1;
+            if self.n == self.frame {
+                self.end_frame();
+            }
+        }
+    }
+
+    fn end_frame(&mut self) {
+        let rms_db = 10.0 * (self.total / self.n.max(1) as f64).max(1e-20).log10();
+        self.flags.push(rms_db > self.p.threshold_db as f64 && self.band > 0.5 * self.total);
+        (self.total, self.band, self.n) = (0.0, 0.0, 0);
+    }
+
+    /// Voice ranges over everything pushed (`len` = total samples pushed).
+    pub fn finish(mut self, len: usize) -> Vec<Range<usize>> {
+        if self.n > 0 {
+            self.end_frame();
+        }
+        let hang = (self.p.hangover_ms as usize * self.sr as usize / 1000).div_ceil(self.frame);
+        let min_frames = (self.p.min_speech_ms as usize * self.sr as usize / 1000).div_ceil(self.frame);
+        // runs of voiced frames, bridging gaps shorter than the hangover
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for (i, &v) in self.flags.iter().enumerate() {
+            if !v {
+                continue;
+            }
+            match runs.last_mut() {
+                Some(r) if i - r.1 <= hang => r.1 = i + 1,
+                _ => runs.push((i, i + 1)),
+            }
+        }
+        let frame = self.frame;
+        runs.into_iter()
+            .filter(|&(a, b)| b - a >= min_frames)
+            .map(|(a, b)| a * frame..((b + hang) * frame).min(len))
+            .collect()
+    }
+}
+
 /// Sample ranges containing voice (end includes the hangover, clamped to the input).
 pub fn detect_voice(samples: &[f32], sr: u32, p: &VadParams) -> Vec<Range<usize>> {
-    let frame = (sr / 50) as usize;
-    let (mut hp, mut lp) = (Biquad::highpass(sr, 300.0), Biquad::lowpass(sr, 3400.0));
-    let mut voiced = Vec::with_capacity(samples.len() / frame + 1);
-    for chunk in samples.chunks(frame) {
-        let (mut total, mut band) = (0.0f64, 0.0f64);
-        for &x in chunk {
-            let y = lp.run(hp.run(x));
-            total += (x as f64) * (x as f64);
-            band += (y as f64) * (y as f64);
-        }
-        let rms_db = 10.0 * (total / chunk.len() as f64).max(1e-20).log10();
-        voiced.push(rms_db > p.threshold_db as f64 && band > 0.5 * total);
-    }
-    let hang = (p.hangover_ms as usize * sr as usize / 1000).div_ceil(frame);
-    let min_frames = (p.min_speech_ms as usize * sr as usize / 1000).div_ceil(frame);
-    // runs of voiced frames, bridging gaps shorter than the hangover
-    let mut runs: Vec<(usize, usize)> = Vec::new();
-    for (i, &v) in voiced.iter().enumerate() {
-        if !v {
-            continue;
-        }
-        match runs.last_mut() {
-            Some(r) if i - r.1 <= hang => r.1 = i + 1,
-            _ => runs.push((i, i + 1)),
-        }
-    }
-    runs.into_iter()
-        .filter(|&(a, b)| b - a >= min_frames)
-        .map(|(a, b)| a * frame..((b + hang) * frame).min(samples.len()))
-        .collect()
+    let mut v = VadFrames::new(sr, p);
+    v.push(samples);
+    v.finish(samples.len())
 }

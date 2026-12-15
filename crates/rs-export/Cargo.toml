@@ -12,3 +12,9 @@ rs-media.workspace = true
 rs-session.workspace = true
 rs-audio.workspace = true
 serde.workspace = true
+ffmpeg-next.workspace = true
+
+[dev-dependencies]
+rs-testkit.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true

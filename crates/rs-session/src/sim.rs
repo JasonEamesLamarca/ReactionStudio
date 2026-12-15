@@ -59,6 +59,8 @@ impl VideoCapture for SimCamera {
 pub struct SimMic {
     fmt: AudioFormat,
     tone_hz: f64,
+    period_s: f64,
+    beep_s: f64,
     next: u64,
     start: Ns,
     end: Ns,
@@ -77,8 +79,15 @@ impl SimMic {
         }
     }
 
+    /// Beep for `beep_ms` at the start of every `period_s` of session time (default 1 s / 100 ms).
+    pub fn with_pattern(mut self, period_s: f64, beep_ms: u32) -> Self {
+        self.period_s = period_s;
+        self.beep_s = beep_ms as f64 / 1000.0;
+        self
+    }
+
     fn value(&self, session_t: f64) -> i16 {
-        let in_beep = session_t.rem_euclid(1.0) < 0.1;
+        let in_beep = session_t.rem_euclid(self.period_s) < self.beep_s;
         if in_beep {
             (0.25 * (2.0 * std::f64::consts::PI * self.tone_hz * session_t).sin() * 32767.0) as i16
         } else {
