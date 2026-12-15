@@ -196,7 +196,8 @@ fn open_writer(
 }
 
 fn frame_count(tl: &CompositeTimeline, fps: (u32, u32)) -> i64 {
-    let n = (tl.duration.0 as i128 * fps.0 as i128).div_ceil(1_000_000_000 * fps.1 as i128);
+    let (num, den) = (tl.duration.0.max(0) as i128 * fps.0 as i128, 1_000_000_000 * fps.1 as i128);
+    let n = (num + den - 1) / den;
     (n as i64).max(1)
 }
 
