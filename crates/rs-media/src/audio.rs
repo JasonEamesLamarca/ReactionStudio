@@ -1,0 +1,278 @@
+//! Streaming audio decoding to interleaved f32 at a fixed rate, positioned by timestamps
+//! (timestamp gaps become silence), plus pitch-preserving tempo change via libavfilter `atempo`.
+use crate::{MediaSource, fferr};
+use ff::{codec, filter, format, frame, software};
+use ffmpeg_next as ff;
+use rs_core::time::Ns;
+use rs_core::{Error, Result};
+use std::collections::VecDeque;
+
+/// Sequential reader of one audio stream, resampled to `rate` and `layout`.
+pub struct AudioReader {
+    ictx: format::context::Input,
+    stream: usize,
+    tb: f64,
+    dec: ff::decoder::Audio,
+    swr: Option<software::resampling::Context>,
+    rate: u32,
+    layout: ff::ChannelLayout,
+    ch: usize,
+    buf: VecDeque<f32>,
+    buf_start: i64, // sample index (at `rate`) of buf[0]
+    pos: i64,       // sample index of the next read
+    eof: bool,
+    drained: bool,
+}
+
+fn layout_of(f: &frame::Audio) -> ff::ChannelLayout {
+    let l = f.channel_layout();
+    if l.channels() > 0 && l.bits() != 0 { l } else { ff::ChannelLayout::default(f.channels() as i32) }
+}
+
+impl AudioReader {
+    /// Open the first audio stream of `src`. `layout` None keeps the source layout.
+    /// Returns `Ok(None)` when the source has no audio stream.
+    pub fn open(src: &MediaSource, rate: u32, layout: Option<ff::ChannelLayout>) -> Result<Option<AudioReader>> {
+        let ictx = src.open()?;
+        let Some(st) = ictx.streams().best(ff::media::Type::Audio) else {
+            return Ok(None);
+        };
+        let stream = st.index();
+        let tb = f64::from(st.time_base());
+        let dec = codec::context::Context::from_parameters(st.parameters())
+            .map_err(fferr)?
+            .decoder()
+            .audio()
+            .map_err(fferr)?;
+        let src_layout = {
+            let l = dec.channel_layout();
+            if l.channels() > 0 && l.bits() != 0 { l } else { ff::ChannelLayout::default(dec.channels() as i32) }
+        };
+        let layout = layout.unwrap_or(src_layout);
+        Ok(Some(AudioReader {
+            ictx,
+            stream,
+            tb,
+            dec,
+            swr: None,
+            rate,
+            layout,
+            ch: layout.channels() as usize,
+            buf: VecDeque::new(),
+            buf_start: 0,
+            pos: 0,
+            eof: false,
+            drained: false,
+        }))
+    }
+
+    pub fn channels(&self) -> usize {
+        self.ch
+    }
+
+    pub fn layout(&self) -> ff::ChannelLayout {
+        self.layout
+    }
+
+    /// Position the next read at media time `t`.
+    pub fn seek(&mut self, t: Ns) -> Result<()> {
+        let target = (t.0 as i128 * self.rate as i128 / 1_000_000_000) as i64;
+        if target == self.pos {
+            return Ok(());
+        }
+        let buffered_end = self.buf_start + (self.buf.len() / self.ch) as i64;
+        if target > self.pos && target <= buffered_end + self.rate as i64 && !self.drained {
+            self.pos = target; // short forward skip: just read on
+            return Ok(());
+        }
+        let us = t.0 / 1000;
+        self.ictx.seek(us, ..=us).map_err(fferr)?;
+        self.dec.flush();
+        self.swr = None;
+        self.buf.clear();
+        self.eof = false;
+        self.drained = false;
+        self.pos = target;
+        self.buf_start = target;
+        Ok(())
+    }
+
+    fn place(&mut self, f: &frame::Audio) -> Result<()> {
+        let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb;
+        if self.swr.is_none() {
+            self.swr = Some(
+                software::resampling::Context::get(
+                    f.format(),
+                    layout_of(f),
+                    f.rate(),
+                    format::Sample::F32(format::sample::Type::Packed),
+                    self.layout,
+                    self.rate,
+                )
+                .map_err(fferr)?,
+            );
+        }
+        let mut o = frame::Audio::empty();
+        self.swr.as_mut().expect("swr").run(f, &mut o).map_err(fferr)?;
+        let n = o.samples();
+        if n == 0 {
+            return Ok(());
+        }
+        let data = o.data(0);
+        let s0 = (t * self.rate as f64).round() as i64;
+        let end = self.buf_start + (self.buf.len() / self.ch) as i64;
+        if self.buf.is_empty() {
+            self.buf_start = s0;
+        } else if s0 > end + (self.rate / 500) as i64 {
+            // gap of more than 2 ms: silence
+            self.buf.extend(std::iter::repeat_n(0.0, (s0 - end) as usize * self.ch));
+        }
+        for k in 0..n * self.ch {
+            self.buf.push_back(f32::from_ne_bytes([data[4 * k], data[4 * k + 1], data[4 * k + 2], data[4 * k + 3]]));
+        }
+        Ok(())
+    }
+
+    fn decode_more(&mut self) -> Result<bool> {
+        let mut f = frame::Audio::empty();
+        loop {
+            if self.dec.receive_frame(&mut f).is_ok() {
+                self.place(&f)?;
+                return Ok(true);
+            }
+            if self.drained {
+                return Ok(false);
+            }
+            if self.eof {
+                self.dec.send_eof().map_err(fferr)?;
+                self.drained = true;
+                continue;
+            }
+            let mut got = false;
+            for (st, pkt) in self.ictx.packets() {
+                if st.index() == self.stream {
+                    self.dec.send_packet(&pkt).map_err(fferr)?;
+                    got = true;
+                    break;
+                }
+            }
+            if !got {
+                self.eof = true;
+            }
+        }
+    }
+
+    /// Read exactly `frames` frames (interleaved), silence where the stream has no data.
+    pub fn read(&mut self, frames: usize) -> Result<Vec<f32>> {
+        let want_end = self.pos + frames as i64;
+        while self.buf_start + ((self.buf.len() / self.ch) as i64) < want_end {
+            if !self.decode_more()? {
+                break;
+            }
+        }
+        let mut out = Vec::with_capacity(frames * self.ch);
+        // drop data before pos
+        if self.buf_start < self.pos {
+            let drop = ((self.pos - self.buf_start) as usize * self.ch).min(self.buf.len());
+            self.buf.drain(..drop);
+            self.buf_start += (drop / self.ch) as i64;
+            if self.buf.is_empty() {
+                self.buf_start = self.pos;
+            }
+        }
+        // silence before buffered data
+        let lead = ((self.buf_start - self.pos).max(0) as usize).min(frames);
+        out.extend(std::iter::repeat_n(0.0, lead * self.ch));
+        let take = (frames - lead).min(self.buf.len() / self.ch);
+        out.extend(self.buf.drain(..take * self.ch));
+        if take > 0 {
+            self.buf_start += take as i64;
+        }
+        out.resize(frames * self.ch, 0.0);
+        self.pos = want_end;
+        if self.buf.is_empty() {
+            self.buf_start = self.buf_start.max(self.pos);
+        }
+        Ok(out)
+    }
+}
+
+/// Pitch-preserving tempo change of interleaved f32 audio (`atempo`, chained for rates < 0.5).
+pub struct Tempo {
+    graph: filter::Graph,
+    rate: u32,
+    layout: ff::ChannelLayout,
+    ch: usize,
+    pts: i64,
+}
+
+impl Tempo {
+    pub fn new(speed: f64, rate: u32, layout: ff::ChannelLayout) -> Result<Tempo> {
+        crate::init();
+        if !(speed.is_finite() && speed > 0.0) {
+            return Err(Error::InvalidInput(format!("invalid tempo {speed}")));
+        }
+        let mut chain = Vec::new();
+        let mut s = speed;
+        while s < 0.5 {
+            chain.push("atempo=0.5".to_string());
+            s /= 0.5;
+        }
+        while s > 100.0 {
+            chain.push("atempo=100".to_string());
+            s /= 100.0;
+        }
+        chain.push(format!("atempo={s:.6}"));
+        let mut graph = filter::Graph::new();
+        let lay = if layout.bits() != 0 {
+            format!("channel_layout=0x{:x}", layout.bits())
+        } else {
+            format!("channels={}", layout.channels())
+        };
+        let args = format!("time_base=1/{rate}:sample_rate={rate}:sample_fmt=flt:{lay}");
+        let find = |n: &str| filter::find(n).ok_or_else(|| Error::Unsupported(format!("filter {n}")));
+        graph.add(&find("abuffer")?, "in", &args).map_err(fferr)?;
+        graph.add(&find("abuffersink")?, "out", "").map_err(fferr)?;
+        graph.output("in", 0).map_err(fferr)?.input("out", 0).map_err(fferr)?.parse(&chain.join(",")).map_err(fferr)?;
+        graph.validate().map_err(fferr)?;
+        Ok(Tempo { graph, rate, layout, ch: layout.channels() as usize, pts: 0 })
+    }
+
+    fn pull(&mut self, out: &mut Vec<f32>) -> Result<()> {
+        let mut f = frame::Audio::empty();
+        let mut sink = self.graph.get("out").ok_or_else(|| Error::Media("tempo sink".into()))?;
+        while sink.sink().frame(&mut f).is_ok() {
+            let n = f.samples() * self.ch;
+            let d = f.data(0);
+            out.extend((0..n).map(|k| f32::from_ne_bytes([d[4 * k], d[4 * k + 1], d[4 * k + 2], d[4 * k + 3]])));
+        }
+        Ok(())
+    }
+
+    /// Feed interleaved samples; returns whatever output is ready.
+    pub fn push(&mut self, x: &[f32]) -> Result<Vec<f32>> {
+        let n = x.len() / self.ch;
+        let mut f = frame::Audio::new(format::Sample::F32(format::sample::Type::Packed), n, self.layout);
+        f.set_rate(self.rate);
+        f.set_pts(Some(self.pts));
+        self.pts += n as i64;
+        let d = f.data_mut(0);
+        for (k, v) in x.iter().enumerate() {
+            d[4 * k..4 * k + 4].copy_from_slice(&v.to_ne_bytes());
+        }
+        let mut src = self.graph.get("in").ok_or_else(|| Error::Media("tempo source".into()))?;
+        src.source().add(&f).map_err(fferr)?;
+        let mut out = Vec::new();
+        self.pull(&mut out)?;
+        Ok(out)
+    }
+
+    /// Signal end of input and return the remaining output.
+    pub fn finish(&mut self) -> Result<Vec<f32>> {
+        let mut src = self.graph.get("in").ok_or_else(|| Error::Media("tempo source".into()))?;
+        src.source().flush().map_err(fferr)?;
+        let mut out = Vec::new();
+        self.pull(&mut out)?;
+        Ok(out)
+    }
+}
