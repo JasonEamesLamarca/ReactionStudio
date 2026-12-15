@@ -70,12 +70,32 @@ fn probe_weird_path() {
 
 #[test]
 fn reject_protocols() {
-    for s in ["concat:a.mp4|b.mp4", "file:/etc/passwd", "pipe:0", "data:,abc", "subfile:,,start,0,end,0,,:x"] {
-        assert!(matches!(MediaSource::parse(s, true), Err(Error::InvalidInput(_))), "{s}");
+    for s in [
+        "concat:a.mp4|b.mp4",
+        "file:/etc/passwd",
+        "pipe:0",
+        "data:,abc",
+        "subfile:,,start,0,end,0,,:x",
+    ] {
+        assert!(
+            matches!(MediaSource::parse(s, true), Err(Error::InvalidInput(_))),
+            "{s}"
+        );
     }
-    assert!(matches!(MediaSource::parse("http://example.com/v.mp4", false), Err(Error::InvalidInput(_))));
-    assert!(matches!(MediaSource::parse("https://example.com/v.mp4", true), Ok(MediaSource::Url(_))));
-    for s in ["http://127.0.0.1/v.mp4", "http://localhost/v.mp4", "http://[::1]/v.mp4", "http://169.254.169.254/x"] {
+    assert!(matches!(
+        MediaSource::parse("http://example.com/v.mp4", false),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(matches!(
+        MediaSource::parse("https://example.com/v.mp4", true),
+        Ok(MediaSource::Url(_))
+    ));
+    for s in [
+        "http://127.0.0.1/v.mp4",
+        "http://localhost/v.mp4",
+        "http://[::1]/v.mp4",
+        "http://169.254.169.254/x",
+    ] {
         assert!(MediaSource::parse(s, true).is_err(), "{s}");
     }
 }

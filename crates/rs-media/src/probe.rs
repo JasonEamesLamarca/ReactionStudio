@@ -60,7 +60,9 @@ pub fn probe(src: &MediaSource) -> Result<MediaInfo> {
             channels: None,
             language: meta.get("language").map(str::to_owned),
             title: meta.get("title").map(str::to_owned),
-            default: st.disposition().contains(ff::format::stream::Disposition::DEFAULT),
+            default: st
+                .disposition()
+                .contains(ff::format::stream::Disposition::DEFAULT),
         };
         let ctx = ff::codec::context::Context::from_parameters(params).map_err(fferr)?;
         match kind {
@@ -87,5 +89,9 @@ pub fn probe(src: &MediaSource) -> Result<MediaInfo> {
     }
     let d = ictx.duration();
     let duration = (d > 0).then(|| Ns(d * 1000)); // AV_TIME_BASE is microseconds
-    Ok(MediaInfo { container: ictx.format().name().to_owned(), duration, streams })
+    Ok(MediaInfo {
+        container: ictx.format().name().to_owned(),
+        duration,
+        streams,
+    })
 }
