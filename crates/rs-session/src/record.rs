@@ -181,7 +181,7 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
     let ch = fmt.channels as usize;
     let mut q = Fifo { ch, frame: frame_size, buf: Vec::new(), pts: 0 };
 
-    let mut emit = |q: &mut Fifo, n: usize, enc: &mut ff::encoder::Audio, octx: &mut format::context::Output| {
+    let emit = |q: &mut Fifo, n: usize, enc: &mut ff::encoder::Audio, octx: &mut format::context::Output| {
         let mut f = ff::frame::Audio::new(sample, n, layout);
         f.set_rate(fmt.rate);
         let d = f.data_mut(0);
@@ -209,8 +209,8 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
                 let pad = (q.frame - held % q.frame) % q.frame;
                 if pad as i64 <= gap {
                     q.buf.resize(q.buf.len() + pad * ch, 0);
-                    while q.buf.len() >= q.frame * ch {
-                        emit(&mut q, q.frame, &mut enc, &mut octx)?;
+                    while q.buf.len() >= frame_size * ch {
+                        emit(&mut q, frame_size, &mut enc, &mut octx)?;
                     }
                     q.pts = pts;
                 } else {
@@ -221,8 +221,8 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
         let n = ca.frame.samples();
         let d = ca.frame.data(0);
         q.buf.extend((0..n * ch).map(|k| i16::from_ne_bytes([d[2 * k], d[2 * k + 1]])));
-        while q.buf.len() >= q.frame * ch {
-            emit(&mut q, q.frame, &mut enc, &mut octx)?;
+        while q.buf.len() >= frame_size * ch {
+            emit(&mut q, frame_size, &mut enc, &mut octx)?;
         }
     }
     let rest = q.buf.len() / ch;
@@ -232,6 +232,10 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
     encode::encode(&mut enc, &os, None, &mut octx)?;
     octx.write_trailer().map_err(|e| Error::Media(e.to_string()))?;
     Ok(first)
+}
+
+fn joined<T>(r: std::thread::Result<Result<T>>) -> Result<T> {
+    r.map_err(|_| Error::Media("capture thread panicked".into()))?
 }
 
 /// Record a scripted session into `dir` (created; must not already hold a session).
@@ -290,10 +294,9 @@ pub fn record(
         });
         let vw = s.spawn(move || write_camera(vrx, &cam_path, vfmt));
         let aw = s.spawn(move || write_mic(arx, &mic_path, afmt));
-        let join = |r: std::thread::Result<Result<_>>| r.map_err(|_| Error::Media("capture thread panicked".into()))?;
-        join(vprod.join())?;
-        join(aprod.join())?;
-        Ok((join(vw.join())?, join(aw.join())?))
+        joined(vprod.join())?;
+        joined(aprod.join())?;
+        Ok((joined(vw.join())?, joined(aw.join())?))
     })?;
 
     let meta = SessionMeta {
