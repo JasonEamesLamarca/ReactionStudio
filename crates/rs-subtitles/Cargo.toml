@@ -8,3 +8,6 @@ rust-version.workspace = true
 
 [dependencies]
 rs-core.workspace = true
+rs-session.workspace = true
+rs-transcribe.workspace = true
+serde.workspace = true
