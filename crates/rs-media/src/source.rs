@@ -19,7 +19,9 @@ fn has_scheme(s: &str) -> bool {
         Some(i) if i >= 2 => {
             let scheme = &s[..i];
             scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-                && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+                && scheme
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
         }
         _ => false,
     }
@@ -31,7 +33,9 @@ fn forbidden_host(h: &Host<&str>) -> bool {
         IpAddr::V6(v) => v.is_loopback() || v.is_unspecified() || (v.segments()[0] & 0xffc0) == 0xfe80,
     };
     match h {
-        Host::Domain(d) => d.eq_ignore_ascii_case("localhost") || d.to_ascii_lowercase().ends_with(".localhost"),
+        Host::Domain(d) => {
+            d.eq_ignore_ascii_case("localhost") || d.to_ascii_lowercase().ends_with(".localhost")
+        }
         Host::Ipv4(v) => ip_bad(IpAddr::V4(*v)),
         Host::Ipv6(v) => ip_bad(IpAddr::V6(*v)),
     }
@@ -47,7 +51,10 @@ impl MediaSource {
         }
         let url = Url::parse(s).map_err(|e| Error::InvalidInput(format!("bad URL: {e}")))?;
         if !matches!(url.scheme(), "http" | "https") {
-            return Err(Error::InvalidInput(format!("unsupported scheme '{}'", url.scheme())));
+            return Err(Error::InvalidInput(format!(
+                "unsupported scheme '{}'",
+                url.scheme()
+            )));
         }
         if !allow_remote {
             return Err(Error::InvalidInput("remote sources need --allow-remote".into()));
@@ -67,7 +74,11 @@ impl MediaSource {
                 opts.set("protocol_whitelist", "file");
                 // "file:" prefix so names like "concat:x" or "-x" are never read as protocols/options
                 let abs = std::path::absolute(p)?;
-                format!("file:{}", abs.to_str().ok_or_else(|| Error::InvalidInput("non-UTF-8 path".into()))?)
+                format!(
+                    "file:{}",
+                    abs.to_str()
+                        .ok_or_else(|| Error::InvalidInput("non-UTF-8 path".into()))?
+                )
             }
             MediaSource::Url(u) => {
                 opts.set("protocol_whitelist", "http,https,tcp,tls");

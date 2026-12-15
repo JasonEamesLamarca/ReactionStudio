@@ -819,6 +819,8 @@ version = "0.1.0"
 dependencies = [
  "ffmpeg-next",
  "rs-core",
+ "rs-testkit",
+ "tempfile",
  "url",
 ]
 
