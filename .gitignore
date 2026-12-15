@@ -1,0 +1,22 @@
+/target/
+**/target/
+node_modules/
+dist/
+*.docx
+# private media, models, secrets
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.wav
+*.bin
+*.gguf
+models/
+recordings/
+.env
+.env.*
+*.key
+*.pem
+# test machine inventories contain serial numbers
+TestMachines/
+.superpowers/
