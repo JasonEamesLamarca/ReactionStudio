@@ -61,6 +61,9 @@ pub struct SimMic {
     tone_hz: f64,
     period_s: f64,
     beep_s: f64,
+    /// Mono samples at the mic rate, mixed in starting at `clip_at` (session time).
+    clip: Vec<f32>,
+    clip_at: Ns,
     next: u64,
     start: Ns,
     end: Ns,
@@ -75,6 +78,8 @@ impl SimMic {
             tone_hz: tone_hz as f64,
             period_s: 1.0,
             beep_s: 0.1,
+            clip: Vec::new(),
+            clip_at: Ns::ZERO,
             next: 0,
             start,
             end,
@@ -88,13 +93,21 @@ impl SimMic {
         self
     }
 
+    /// Mix `clip` (mono, at the mic rate, -1..1) in at session time `at`, e.g. recorded speech.
+    pub fn with_clip(mut self, clip: Vec<f32>, at: Ns) -> Self {
+        self.clip = clip;
+        self.clip_at = at;
+        self
+    }
+
     fn value(&self, session_t: f64) -> i16 {
-        let in_beep = session_t.rem_euclid(self.period_s) < self.beep_s;
-        if in_beep {
-            (0.25 * (2.0 * std::f64::consts::PI * self.tone_hz * session_t).sin() * 32767.0) as i16
-        } else {
-            0
+        let in_beep = self.beep_s > 0.0 && session_t.rem_euclid(self.period_s) < self.beep_s;
+        let mut v = if in_beep { 0.25 * (2.0 * std::f64::consts::PI * self.tone_hz * session_t).sin() } else { 0.0 };
+        let k = ((session_t - self.clip_at.as_secs_f64()) * self.fmt.rate as f64).round();
+        if k >= 0.0 && (k as usize) < self.clip.len() {
+            v += self.clip[k as usize] as f64;
         }
+        (v.clamp(-1.0, 1.0) * 32767.0) as i16
     }
 }
 

@@ -1,4 +1,288 @@
-//! `reactionstudio` command-line interface.
+//! `reactionstudio` command-line interface (spec §17).
+//!
+//! `--json`: results as JSON on stdout, errors as `{"error":{"code","message"}}` on stderr.
+//! Exit codes: 0 ok, 2 usage, 3 invalid input, 4 processing error, 5 cancelled.
+mod cmd;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use rs_core::{CancelToken, Error};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "reactionstudio", version, about = "Record reactions to a video and export them")]
+struct Cli {
+    /// Machine-readable output: JSON on stdout, JSON errors on stderr.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Inspect a media file or URL.
+    Media {
+        #[command(subcommand)]
+        cmd: MediaCmd,
+    },
+    /// Create, validate or list projects.
+    Project {
+        #[command(subcommand)]
+        cmd: ProjectCmd,
+    },
+    /// Record sessions.
+    Session {
+        #[command(subcommand)]
+        cmd: SessionCmd,
+    },
+    /// Transcribe a session's commentary locally (Whisper).
+    Transcribe {
+        project: PathBuf,
+        /// Session id (default: the latest session).
+        #[arg(long)]
+        session: Option<String>,
+        /// Model name from the catalogue (tiny, base, small, with .en variants).
+        #[arg(long, default_value = "base")]
+        model: String,
+        /// `auto` or an ISO 639-1 code.
+        #[arg(long, default_value = "auto")]
+        language: String,
+        /// Allow downloading the model if it is not installed.
+        #[arg(long)]
+        download_model: bool,
+    },
+    /// Subtitle files from a transcript.
+    Subtitles {
+        #[command(subcommand)]
+        cmd: SubtitlesCmd,
+    },
+    /// Audio tracks.
+    Audio {
+        #[command(subcommand)]
+        cmd: AudioCmd,
+    },
+    /// Render `exports/reaction.mp4` and `exports/combined.mp4`.
+    Render {
+        project: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long, value_enum)]
+        layout: Option<LayoutArg>,
+        /// Picture-in-picture corner.
+        #[arg(long, value_enum)]
+        corner: Option<CornerArg>,
+        /// Picture-in-picture width as a fraction of the output width (0.05..=1).
+        #[arg(long)]
+        size: Option<f32>,
+        /// x264 preset (ultrafast … veryslow).
+        #[arg(long)]
+        preset: Option<String>,
+        #[arg(long)]
+        crf: Option<u8>,
+        /// Do not add a subtitle track even if a transcript exists.
+        #[arg(long)]
+        no_subtitles: bool,
+    },
+    /// Copy one project asset to a file.
+    Export {
+        project: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long, value_enum)]
+        asset: Asset,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+    },
+    /// FFmpeg build, encoders, CPU, memory and disk.
+    Diagnostics,
+}
+
+#[derive(Subcommand)]
+enum MediaCmd {
+    Inspect {
+        src: String,
+        #[arg(long)]
+        allow_remote: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ProjectCmd {
+    Create {
+        dir: PathBuf,
+        #[arg(long)]
+        source: String,
+        #[arg(long)]
+        name: String,
+    },
+    Validate {
+        dir: PathBuf,
+    },
+    /// Projects in the index, most recent first.
+    List,
+}
+
+#[derive(Subcommand)]
+enum SessionCmd {
+    Record {
+        project: PathBuf,
+        /// Simulated devices driven by a script file (real devices come in Plan 2).
+        #[arg(long)]
+        simulate: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum SubtitlesCmd {
+    Export {
+        project: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long, value_enum, default_value = "srt")]
+        format: SubFormat,
+        #[arg(long, value_enum, default_value = "combined")]
+        timeline: TimelineArg,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum AudioCmd {
+    /// Write the three tracks as `.m4a` files.
+    Mix {
+        project: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum LayoutArg {
+    Pip,
+    SideBySide,
+    ReactionOnly,
+    OriginalOnly,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum CornerArg {
+    Tl,
+    Tr,
+    Bl,
+    Br,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum SubFormat {
+    Srt,
+    Vtt,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum TimelineArg {
+    /// Session clock (pauses included).
+    Session,
+    Reaction,
+    Combined,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Asset {
+    Mic,
+    Camera,
+    Transcript,
+    Srt,
+    Vtt,
+    Timeline,
+}
+
+/// A command's result: JSON for `--json`, text otherwise, and the exit code.
+pub struct Out {
+    pub json: Value,
+    pub text: String,
+    pub code: i32,
+}
+
+impl Out {
+    pub fn ok(json: Value, text: impl Into<String>) -> Out {
+        Out { json, text: text.into(), code: 0 }
+    }
+}
+
+/// Context every command gets.
+pub struct Ctx {
+    pub json: bool,
+    pub cancel: CancelToken,
+}
+
+impl Ctx {
+    /// Human progress on stderr (silent with `--json`).
+    pub fn note(&self, msg: &str) {
+        if !self.json {
+            eprintln!("{msg}");
+        }
+    }
+}
+
+fn error_code(e: &Error) -> (&'static str, i32) {
+    match e {
+        Error::InvalidInput(_) => ("invalid_input", 3),
+        Error::Unsupported(_) => ("unsupported", 3),
+        Error::Io(_) => ("io", 4),
+        Error::Media(_) => ("processing", 4),
+        Error::Cancelled => ("cancelled", 5),
+    }
+}
+
+fn fail(json: bool, code: &str, message: &str, exit: i32) -> ! {
+    if json {
+        eprintln!("{}", json!({"error": {"code": code, "message": message}}));
+    } else {
+        eprintln!("error: {message}");
+    }
+    std::process::exit(exit)
+}
+
 fn main() {
-    println!("reactionstudio {}", env!("CARGO_PKG_VERSION"));
+    let json_flag = std::env::args().any(|a| a == "--json");
+    let cli = match Cli::try_parse() {
+        Ok(c) => c,
+        Err(e) => {
+            use clap::error::ErrorKind;
+            if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) || !json_flag {
+                e.exit();
+            }
+            let msg = e.render().to_string();
+            let first = msg.lines().next().unwrap_or("usage error").trim_start_matches("error: ");
+            fail(true, "usage", first, 2);
+        }
+    };
+    let ctx = Ctx { json: cli.json, cancel: CancelToken::new() };
+    let c = ctx.cancel.clone();
+    if let Err(e) = ctrlc::set_handler(move || c.cancel()) {
+        fail(cli.json, "io", &format!("cannot install the interrupt handler: {e}"), 4);
+    }
+    rs_media::init();
+    match cmd::run(cli.cmd, &ctx) {
+        Ok(out) => {
+            if cli.json {
+                println!("{}", out.json);
+            } else if !out.text.is_empty() {
+                println!("{}", out.text);
+            }
+            std::process::exit(out.code)
+        }
+        Err(e) => {
+            let (code, exit) = error_code(&e);
+            let msg = match &e {
+                Error::InvalidInput(m) | Error::Media(m) | Error::Unsupported(m) => m.clone(),
+                other => other.to_string(),
+            };
+            fail(cli.json, code, &msg, exit)
+        }
+    }
 }
