@@ -3,6 +3,7 @@ pub mod audio;
 pub mod layout;
 pub mod mux;
 pub mod pcm;
+pub mod subs;
 pub mod video;
 
 use audio::{MixSettings, RATE, render_commentary, render_tracks};
@@ -156,6 +157,7 @@ struct Writer {
     vos: encode::OutStream,
     fps: (u32, u32),
     audio: Vec<AudioOut>,
+    subs: Option<subs::SubtitleOut>,
     frames_out: i64,
 }
 
@@ -169,6 +171,10 @@ impl Writer {
         for a in &mut self.audio {
             a.write_until(upto, &mut self.octx)?;
         }
+        if let Some(sub) = &mut self.subs {
+            let ms = frame_time(self.frames_out, self.fps).0 / 1_000_000;
+            sub.write_until(ms, &mut self.octx)?;
+        }
         Ok(())
     }
 
@@ -176,6 +182,9 @@ impl Writer {
         encode::encode(&mut self.venc, &self.vos, None, &mut self.octx)?;
         for a in &mut self.audio {
             a.finish(&mut self.octx)?;
+        }
+        if let Some(sub) = &mut self.subs {
+            sub.finish(&mut self.octx)?;
         }
         self.octx.write_trailer().map_err(|e| Error::Media(e.to_string()))
     }
@@ -188,6 +197,7 @@ fn open_writer(
     fps: (u32, u32),
     tracks: &[(&Path, &str, bool)],
     total_samples: i64,
+    subtitles: Option<&Path>,
 ) -> Result<Writer> {
     let container = s.container.format_name();
     let mut octx = open_output(tmp, container)?;
@@ -206,6 +216,9 @@ fn open_writer(
     for (p, title, default) in tracks {
         audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default)?);
     }
+    let subs = subtitles
+        .map(|p| subs::SubtitleOut::new(&mut octx, p, container))
+        .transpose()?;
     write_header(&mut octx, container)?;
     Ok(Writer {
         octx,
@@ -213,6 +226,7 @@ fn open_writer(
         vos,
         fps,
         audio,
+        subs,
         frames_out: 0,
     })
 }
@@ -226,17 +240,9 @@ fn frame_count(tl: &CompositeTimeline, fps: (u32, u32)) -> i64 {
     (n as i64).max(1)
 }
 
-fn no_subs(subs: Option<&Path>) -> Result<()> {
-    match subs {
-        None => Ok(()),
-        Some(_) => Err(Error::Unsupported(
-            "subtitle tracks are added by the transcription step (Task 10)".into(),
-        )),
-    }
-}
-
 /// `reaction.mp4`: the camera video (output time = timeline, session pauses removed) and the
-/// commentary track.
+/// commentary track. `subs`: an SRT file on the output timeline, muxed as a subtitle track
+/// (`mov_text` in MP4, `subrip` in Matroska).
 pub fn export_reaction(
     session: &SessionDir,
     tl: &CompositeTimeline,
@@ -246,7 +252,6 @@ pub fn export_reaction(
     cancel: &CancelToken,
 ) -> Result<ExportReport> {
     rs_media::init();
-    no_subs(subs)?;
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
     let commentary = stage.dir.join("commentary.mkv");
@@ -263,6 +268,7 @@ pub fn export_reaction(
         fps,
         &[(&commentary, "Commentary", true)],
         total,
+        subs,
     )?;
     let spec = format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]");
     let mut comp: Option<Compositor> = None;
@@ -314,7 +320,7 @@ fn report(s: &ExportSettings, downscaled_from: Option<(u32, u32)>) -> ExportRepo
 }
 
 /// `combined.mp4`: source video following the timeline, camera composited per `s.layout`, and the
-/// three audio tracks (track 3 default).
+/// three audio tracks (track 3 default), plus `subs` (SRT, output timeline) as a subtitle track.
 pub fn export_combined(
     session: &SessionDir,
     tl: &CompositeTimeline,
@@ -340,7 +346,6 @@ pub fn export_combined_with_progress(
     progress: &mut dyn FnMut(f64),
 ) -> Result<ExportReport> {
     rs_media::init();
-    no_subs(subs)?;
     if matches!(s.layout, Layout::SideBySide) {
         return Err(Error::Unsupported(
             "side-by-side layout is not implemented yet".into(),
@@ -402,7 +407,7 @@ pub fn export_combined_with_progress(
         (tracks.commentary.as_path(), "Commentary", false),
         (tracks.mixed.as_path(), "Commentary + Original", true),
     ];
-    let mut wr = open_writer(&stage.tmp, s, (w, h), fps, &track_list, total)?;
+    let mut wr = open_writer(&stage.tmp, s, (w, h), fps, &track_list, total, subs)?;
     let mut comp: Option<Compositor> = None;
     let n = frame_count(tl, fps);
     let last_src = tl.duration;
@@ -453,4 +458,41 @@ pub fn export_combined_with_progress(
     stage.commit()?;
     progress(1.0);
     Ok(report(s, down.then_some((base_w, base_h))))
+}
+
+/// The three audio tracks as separate AAC `.m4a` files in `out_dir`: `original.m4a`,
+/// `commentary.m4a` and `commentary_original.m4a` (track 3, ducked mix). Returns their paths.
+pub fn export_audio_tracks(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    source: &MediaSource,
+    mix: &MixSettings,
+    out_dir: &Path,
+    cancel: &CancelToken,
+) -> Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(out_dir)?;
+    let outs = [
+        (out_dir.join("original.m4a"), "Original Audio"),
+        (out_dir.join("commentary.m4a"), "Commentary"),
+        (out_dir.join("commentary_original.m4a"), "Commentary + Original"),
+    ];
+    let stages = outs
+        .iter()
+        .map(|(p, _)| Staging::new(p))
+        .collect::<Result<Vec<_>>>()?;
+    let tracks = render_tracks(tl, session, source, mix, &stages[0].dir, cancel)?;
+    let pcm = [&tracks.original, &tracks.commentary, &tracks.mixed];
+    let total = at(tl.duration);
+    for ((stage, (_, title)), pcm) in stages.iter().zip(&outs).zip(pcm) {
+        cancel.check()?;
+        let mut octx = open_output(&stage.tmp, "mp4")?;
+        let mut a = AudioOut::new(&mut octx, pcm, RATE, total, title, true)?;
+        write_header(&mut octx, "mp4")?;
+        a.finish(&mut octx)?;
+        octx.write_trailer().map_err(|e| Error::Media(e.to_string()))?;
+    }
+    for s in stages {
+        s.commit()?;
+    }
+    Ok(outs.into_iter().map(|(p, _)| p).collect())
 }
