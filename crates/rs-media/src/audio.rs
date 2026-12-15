@@ -26,13 +26,21 @@ pub struct AudioReader {
 
 fn layout_of(f: &frame::Audio) -> ff::ChannelLayout {
     let l = f.channel_layout();
-    if l.channels() > 0 && l.bits() != 0 { l } else { ff::ChannelLayout::default(f.channels() as i32) }
+    if l.channels() > 0 && l.bits() != 0 {
+        l
+    } else {
+        ff::ChannelLayout::default(f.channels() as i32)
+    }
 }
 
 impl AudioReader {
     /// Open the first audio stream of `src`. `layout` None keeps the source layout.
     /// Returns `Ok(None)` when the source has no audio stream.
-    pub fn open(src: &MediaSource, rate: u32, layout: Option<ff::ChannelLayout>) -> Result<Option<AudioReader>> {
+    pub fn open(
+        src: &MediaSource,
+        rate: u32,
+        layout: Option<ff::ChannelLayout>,
+    ) -> Result<Option<AudioReader>> {
         let ictx = src.open()?;
         let Some(st) = ictx.streams().best(ff::media::Type::Audio) else {
             return Ok(None);
@@ -46,7 +54,11 @@ impl AudioReader {
             .map_err(fferr)?;
         let src_layout = {
             let l = dec.channel_layout();
-            if l.channels() > 0 && l.bits() != 0 { l } else { ff::ChannelLayout::default(dec.channels() as i32) }
+            if l.channels() > 0 && l.bits() != 0 {
+                l
+            } else {
+                ff::ChannelLayout::default(dec.channels() as i32)
+            }
         };
         let layout = layout.unwrap_or(src_layout);
         Ok(Some(AudioReader {
@@ -130,10 +142,16 @@ impl AudioReader {
             self.buf_start = s0;
         } else if s0 > end + (self.rate / 500) as i64 {
             // gap of more than 2 ms: silence
-            self.buf.extend(std::iter::repeat_n(0.0, (s0 - end) as usize * self.ch));
+            self.buf
+                .extend(std::iter::repeat_n(0.0, (s0 - end) as usize * self.ch));
         }
         for k in 0..n * self.ch {
-            self.buf.push_back(f32::from_ne_bytes([data[4 * k], data[4 * k + 1], data[4 * k + 2], data[4 * k + 3]]));
+            self.buf.push_back(f32::from_ne_bytes([
+                data[4 * k],
+                data[4 * k + 1],
+                data[4 * k + 2],
+                data[4 * k + 3],
+            ]));
         }
         Ok(())
     }
@@ -238,18 +256,35 @@ impl Tempo {
         let find = |n: &str| filter::find(n).ok_or_else(|| Error::Unsupported(format!("filter {n}")));
         graph.add(&find("abuffer")?, "in", &args).map_err(fferr)?;
         graph.add(&find("abuffersink")?, "out", "").map_err(fferr)?;
-        graph.output("in", 0).map_err(fferr)?.input("out", 0).map_err(fferr)?.parse(&chain.join(",")).map_err(fferr)?;
+        graph
+            .output("in", 0)
+            .map_err(fferr)?
+            .input("out", 0)
+            .map_err(fferr)?
+            .parse(&chain.join(","))
+            .map_err(fferr)?;
         graph.validate().map_err(fferr)?;
-        Ok(Tempo { graph, rate, layout, ch: layout.channels() as usize, pts: 0 })
+        Ok(Tempo {
+            graph,
+            rate,
+            layout,
+            ch: layout.channels() as usize,
+            pts: 0,
+        })
     }
 
     fn pull(&mut self, out: &mut Vec<f32>) -> Result<()> {
         let mut f = frame::Audio::empty();
-        let mut sink = self.graph.get("out").ok_or_else(|| Error::Media("tempo sink".into()))?;
+        let mut sink = self
+            .graph
+            .get("out")
+            .ok_or_else(|| Error::Media("tempo sink".into()))?;
         while sink.sink().frame(&mut f).is_ok() {
             let n = f.samples() * self.ch;
             let d = f.data(0);
-            out.extend((0..n).map(|k| f32::from_ne_bytes([d[4 * k], d[4 * k + 1], d[4 * k + 2], d[4 * k + 3]])));
+            out.extend(
+                (0..n).map(|k| f32::from_ne_bytes([d[4 * k], d[4 * k + 1], d[4 * k + 2], d[4 * k + 3]])),
+            );
         }
         Ok(())
     }
@@ -265,7 +300,10 @@ impl Tempo {
         for (k, v) in x.iter().enumerate() {
             d[4 * k..4 * k + 4].copy_from_slice(&v.to_ne_bytes());
         }
-        let mut src = self.graph.get("in").ok_or_else(|| Error::Media("tempo source".into()))?;
+        let mut src = self
+            .graph
+            .get("in")
+            .ok_or_else(|| Error::Media("tempo source".into()))?;
         src.source().add(&f).map_err(fferr)?;
         let mut out = Vec::new();
         self.pull(&mut out)?;
@@ -274,7 +312,10 @@ impl Tempo {
 
     /// Signal end of input and return the remaining output.
     pub fn finish(&mut self) -> Result<Vec<f32>> {
-        let mut src = self.graph.get("in").ok_or_else(|| Error::Media("tempo source".into()))?;
+        let mut src = self
+            .graph
+            .get("in")
+            .ok_or_else(|| Error::Media("tempo source".into()))?;
         src.source().flush().map_err(fferr)?;
         let mut out = Vec::new();
         self.pull(&mut out)?;

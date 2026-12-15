@@ -103,7 +103,8 @@ impl VadFrames {
 
     fn end_frame(&mut self) {
         let rms_db = 10.0 * (self.total / self.n.max(1) as f64).max(1e-20).log10();
-        self.flags.push(rms_db > self.p.threshold_db as f64 && self.band > 0.5 * self.total);
+        self.flags
+            .push(rms_db > self.p.threshold_db as f64 && self.band > 0.5 * self.total);
         (self.total, self.band, self.n) = (0.0, 0.0, 0);
     }
 
