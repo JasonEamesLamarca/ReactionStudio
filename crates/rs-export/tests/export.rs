@@ -125,7 +125,7 @@ fn check_sync(b: &Built, out: &Path, fps: f64) -> f64 {
     let beeps = beep_onsets(out, 1, 1000.0).unwrap();
     let session_secs: Vec<i64> = (0..)
         .take_while(|k| k * 1000 < b.end.as_millis())
-        .filter(|k| session_to_output(&b.tl, Ns::from_millis(k * 1000)).is_some())
+        .filter(|k| session_to_output(&b.tl, Ns::from_millis(k * 1000 + 50)).is_some()) // beep middle recorded
         .collect();
     assert_eq!(beeps.len(), session_secs.len(), "beeps {beeps:?}");
     let shown = |frames: &[(f64, u32)], t: f64| frames.iter().rev().find(|(ft, _)| *ft <= t + 0.0005).copied();
