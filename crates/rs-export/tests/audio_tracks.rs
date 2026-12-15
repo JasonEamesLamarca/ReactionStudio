@@ -98,8 +98,9 @@ fn mixed_ducks_original() {
     let (src, sd) = setup(tmp.path(), 2, (4.0, 400));
     let (t, _) = render(tmp.path(), &src, &sd);
     let (_, r, mixed) = decode_mono(&t.mixed, 0).unwrap();
-    // beeps at 0, 4, 8 s (output time; playing, no pause before 10 s)
-    for k in [4.0, 8.0] {
+    // beeps every 4 s of session time; 4 s and 16 s have output == session time and the source
+    // playing through k + 3.9 s (the scripted pause freezes output 10..15 s, so 8 s is unusable)
+    for k in [4.0, 16.0] {
         let ducked = window_db(&mixed, r, k + 0.3, k + 0.4, 440.0);
         let open = window_db(&mixed, r, k + 3.5, k + 3.9, 440.0);
         assert!(open - ducked >= 12.0, "at {k}s: open {open:.1} dB, ducked {ducked:.1} dB");
