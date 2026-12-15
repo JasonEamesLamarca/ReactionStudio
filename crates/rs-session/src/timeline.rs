@@ -103,7 +103,7 @@ pub fn reconstruct(entries: &[Entry], source_duration: Ns) -> Result<CompositeTi
         let len = t - st.since;
         if st.playing {
             // time until the source runs out at this rate
-            let remaining = Ns(((last_pos.0 - st.anchor.0).max(0) as f64 / st.rate).round() as i64);
+            let remaining = Ns(((source_duration.0 - st.anchor.0).max(0) as f64 / st.rate).round() as i64);
             if remaining < len {
                 push(st.since, remaining, SegKind::Play { src_start: st.anchor, rate: st.rate }, segs, out);
                 push(st.since + remaining, len - remaining, SegKind::Freeze { src_pos: last_pos }, segs, out);
