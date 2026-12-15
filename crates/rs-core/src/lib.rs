@@ -37,6 +37,10 @@ impl CancelToken {
     }
     /// `Err(Error::Cancelled)` once cancelled; call at loop boundaries.
     pub fn check(&self) -> Result<()> {
-        if self.is_cancelled() { Err(Error::Cancelled) } else { Ok(()) }
+        if self.is_cancelled() {
+            Err(Error::Cancelled)
+        } else {
+            Ok(())
+        }
     }
 }
