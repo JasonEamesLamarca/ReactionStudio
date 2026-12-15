@@ -9,11 +9,12 @@ use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 const SR: u32 = 16_000;
 /// Context added around each voiced span.
-const PAD: usize = SR as usize / 4;
+const PAD: usize = SR as usize / 2;
 /// Voiced spans closer than this are transcribed together.
 const JOIN: usize = SR as usize;
 
@@ -90,6 +91,11 @@ fn voiced_spans(mic: &Path) -> Result<(Vec<Range<usize>>, usize)> {
     Ok((spans, total))
 }
 
+unsafe extern "C" fn abort_cb(user_data: *mut std::ffi::c_void) -> bool {
+    // SAFETY: set to a live `&AtomicBool` in `transcribe` for the duration of `full`.
+    unsafe { (*(user_data as *const AtomicBool)).load(Ordering::Relaxed) }
+}
+
 fn install_logging() {
     static ONCE: Once = Once::new();
     // routes whisper.cpp/ggml logging into the `log` facade instead of stderr
@@ -132,8 +138,14 @@ pub fn transcribe(
         p.set_print_realtime(false);
         p.set_print_timestamps(false);
         p.set_token_timestamps(o.word_timestamps);
-        let c = cancel.clone();
-        p.set_abort_callback_safe(move || c.is_cancelled());
+        // whisper-rs 0.16 `set_abort_callback_safe` registers a trampoline for `F` but passes a
+        // `Box<Box<dyn FnMut>>`, so it is not used. The raw callback polls the token's flag.
+        // SAFETY: the pointer is to the AtomicBool inside `cancel`, which outlives `state.full`
+        // (synchronous); `abort_cb` only loads it.
+        unsafe {
+            p.set_abort_callback(Some(abort_cb));
+            p.set_abort_callback_user_data(cancel.flag() as *const AtomicBool as *mut std::ffi::c_void);
+        }
         let r = state.full(p, &pcm);
         cancel.check()?;
         r.map_err(werr)?;

@@ -35,6 +35,10 @@ impl CancelToken {
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
+    /// The shared flag, for C callbacks that poll it (valid while this token lives).
+    pub fn flag(&self) -> &AtomicBool {
+        &self.0
+    }
     /// `Err(Error::Cancelled)` once cancelled; call at loop boundaries.
     pub fn check(&self) -> Result<()> {
         if self.is_cancelled() {
