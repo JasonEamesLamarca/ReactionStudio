@@ -26,7 +26,15 @@ impl PcmWriter {
         let sample = format::Sample::F32(format::sample::Type::Packed);
         let (enc, os) = encode::audio_encoder(&mut octx, "pcm_f32le", rate, layout, sample, None)?;
         octx.write_header().map_err(me)?;
-        Ok(PcmWriter { octx, enc, os, layout, rate, ch: layout.channels() as usize, pts: 0 })
+        Ok(PcmWriter {
+            octx,
+            enc,
+            os,
+            layout,
+            rate,
+            ch: layout.channels() as usize,
+            pts: 0,
+        })
     }
 
     pub fn channels(&self) -> usize {
@@ -37,7 +45,8 @@ impl PcmWriter {
     pub fn write(&mut self, x: &[f32]) -> Result<()> {
         for chunk in x.chunks(4096 * self.ch) {
             let n = chunk.len() / self.ch;
-            let mut f = ff::frame::Audio::new(format::Sample::F32(format::sample::Type::Packed), n, self.layout);
+            let mut f =
+                ff::frame::Audio::new(format::Sample::F32(format::sample::Type::Packed), n, self.layout);
             f.set_rate(self.rate);
             f.set_pts(Some(self.pts));
             let d = f.data_mut(0);

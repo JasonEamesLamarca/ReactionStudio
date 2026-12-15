@@ -806,11 +806,15 @@ dependencies = [
 name = "rs-export"
 version = "0.1.0"
 dependencies = [
+ "ffmpeg-next",
  "rs-audio",
  "rs-core",
  "rs-media",
  "rs-session",
+ "rs-testkit",
  "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

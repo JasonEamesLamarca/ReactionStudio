@@ -38,17 +38,38 @@ fn setup(tmp: &Path, src_channels: u16, mic_pattern: (f64, u32)) -> (PathBuf, Se
     let s = script();
     let cam = SimCamera::new(160, 90, (30, 1), Ns::ZERO, s.end);
     let mic = SimMic::new(48_000, 1, 1000.0, Ns::ZERO, s.end).with_pattern(mic_pattern.0, mic_pattern.1);
-    let sd = record(&s, &MediaSource::File(src.clone()), &tmp.join("session"), Box::new(cam), Box::new(mic)).unwrap();
+    let sd = record(
+        &s,
+        &MediaSource::File(src.clone()),
+        &tmp.join("session"),
+        Box::new(cam),
+        Box::new(mic),
+    )
+    .unwrap();
     (src, sd)
 }
 
-fn render(tmp: &Path, src: &Path, sd: &SessionDir) -> (rs_export::audio::AudioTracks, rs_session::timeline::CompositeTimeline) {
+fn render(
+    tmp: &Path,
+    src: &Path,
+    sd: &SessionDir,
+) -> (
+    rs_export::audio::AudioTracks,
+    rs_session::timeline::CompositeTimeline,
+) {
     let meta = sd.meta().unwrap();
     let tl = reconstruct(&read_journal(&sd.journal()).unwrap(), meta.source_duration).unwrap();
     let out = tmp.join("tracks");
     std::fs::create_dir_all(&out).unwrap();
-    let t = render_tracks(&tl, sd, &MediaSource::File(src.to_path_buf()), &MixSettings::default(), &out, &CancelToken::new())
-        .unwrap();
+    let t = render_tracks(
+        &tl,
+        sd,
+        &MediaSource::File(src.to_path_buf()),
+        &MixSettings::default(),
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
     (t, tl)
 }
 
@@ -79,7 +100,11 @@ fn tracks_are_separate_and_mapped_to_output_time() {
     let on = beep_onsets(&t.commentary, 0, 1000.0).unwrap();
     let want: Vec<f64> = (0..60)
         .filter(|k| !(40..45).contains(k))
-        .map(|k| session_to_output(&tl, Ns::from_millis(k * 1000)).unwrap().as_secs_f64())
+        .map(|k| {
+            session_to_output(&tl, Ns::from_millis(k * 1000))
+                .unwrap()
+                .as_secs_f64()
+        })
         .collect();
     assert_eq!(on.len(), want.len(), "{on:?}");
     for (a, b) in on.iter().zip(&want) {
@@ -87,7 +112,11 @@ fn tracks_are_separate_and_mapped_to_output_time() {
     }
     // all three tracks last exactly the output duration
     for p in [&t.original, &t.commentary, &t.mixed] {
-        let d = probe(&MediaSource::File(p.clone())).unwrap().duration.unwrap().as_secs_f64();
+        let d = probe(&MediaSource::File(p.clone()))
+            .unwrap()
+            .duration
+            .unwrap()
+            .as_secs_f64();
         assert!((d - tl.duration.as_secs_f64()).abs() < 0.05, "{p:?}: {d}");
     }
 }
@@ -103,7 +132,10 @@ fn mixed_ducks_original() {
     for k in [4.0, 16.0] {
         let ducked = window_db(&mixed, r, k + 0.3, k + 0.4, 440.0);
         let open = window_db(&mixed, r, k + 3.5, k + 3.9, 440.0);
-        assert!(open - ducked >= 12.0, "at {k}s: open {open:.1} dB, ducked {ducked:.1} dB");
+        assert!(
+            open - ducked >= 12.0,
+            "at {k}s: open {open:.1} dB, ducked {ducked:.1} dB"
+        );
     }
     assert!(t.loudness.gain_db.is_finite());
 }
@@ -115,7 +147,13 @@ fn channel_layouts() {
         let (src, sd) = setup(tmp.path(), ch, (1.0, 100));
         let (t, _) = render(tmp.path(), &src, &sd);
         let chans = |p: &PathBuf| {
-            probe(&MediaSource::File(p.clone())).unwrap().streams.iter().find(|s| s.kind == StreamKind::Audio).unwrap().channels
+            probe(&MediaSource::File(p.clone()))
+                .unwrap()
+                .streams
+                .iter()
+                .find(|s| s.kind == StreamKind::Audio)
+                .unwrap()
+                .channels
         };
         assert_eq!(chans(&t.original), Some(want), "original for {ch}-channel source");
         assert_eq!(chans(&t.commentary), Some(2));

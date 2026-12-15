@@ -71,7 +71,10 @@ fn original_track(
     cancel: &CancelToken,
 ) -> Result<u16> {
     let mut reader = AudioReader::open(source, RATE, None)?;
-    let layout = reader.as_ref().map(|r| r.layout()).unwrap_or(ff::ChannelLayout::STEREO);
+    let layout = reader
+        .as_ref()
+        .map(|r| r.layout())
+        .unwrap_or(ff::ChannelLayout::STEREO);
     let mut w = PcmWriter::create(path, RATE, layout)?;
     let ch = w.channels();
     for seg in &tl.segments {
@@ -126,8 +129,12 @@ fn commentary_track(
     cancel: &CancelToken,
 ) -> Result<Vec<Range<usize>>> {
     let meta = session.meta()?;
-    let mut mic = AudioReader::open(&MediaSource::File(session.mic()), RATE, Some(ff::ChannelLayout::STEREO))?
-        .ok_or_else(|| Error::Media("mic.mkv has no audio".into()))?;
+    let mut mic = AudioReader::open(
+        &MediaSource::File(session.mic()),
+        RATE,
+        Some(ff::ChannelLayout::STEREO),
+    )?
+    .ok_or_else(|| Error::Media("mic.mkv has no audio".into()))?;
     let mut w = PcmWriter::create(path, RATE, ff::ChannelLayout::STEREO)?;
     let mut vad = VadFrames::new(RATE, &s.vad);
     let mut total = 0usize;
@@ -212,7 +219,11 @@ pub fn render_tracks(
     let input = meter.result()?;
 
     // loudness gain + true-peak limiter
-    let gain_db = if input.integrated_lufs.is_finite() { s.loudness.lufs - input.integrated_lufs } else { 0.0 };
+    let gain_db = if input.integrated_lufs.is_finite() {
+        s.loudness.lufs - input.integrated_lufs
+    } else {
+        0.0
+    };
     let g = 10f64.powf(gain_db / 20.0) as f32;
     let mut r = open(&pre)?;
     let mut lim = Limiter::new(2, RATE, s.loudness.true_peak_dbtp - 0.2);
