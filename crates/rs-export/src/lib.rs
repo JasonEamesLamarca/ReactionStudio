@@ -1,3 +1,384 @@
 //! Exports: the three audio tracks, `reaction.mp4` and `combined.mp4`.
 pub mod audio;
+pub mod layout;
+pub mod mux;
 pub mod pcm;
+pub mod video;
+
+use audio::{MixSettings, RATE, render_commentary, render_tracks};
+use ff::Rational;
+use ffmpeg_next as ff;
+use layout::{Layout, fit, pip_rect};
+use mux::{AudioOut, open_output, tag_stream, write_header};
+use rs_core::time::Ns;
+use rs_core::{CancelToken, Error, Result};
+use rs_media::MediaSource;
+use rs_media::encode;
+use rs_session::record::SessionDir;
+use rs_session::timeline::CompositeTimeline;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use video::{Compositor, VideoCursor};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Container {
+    Mp4,
+    Mkv,
+}
+
+impl Container {
+    fn format_name(self) -> &'static str {
+        match self {
+            Container::Mp4 => "mp4",
+            Container::Mkv => "matroska",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExportSettings {
+    pub container: Container,
+    pub crf: u8,
+    pub preset: String,
+    pub max_height: Option<u32>,
+    pub layout: Layout,
+    pub mix: MixSettings,
+}
+
+impl Default for ExportSettings {
+    fn default() -> Self {
+        ExportSettings {
+            container: Container::Mp4,
+            crf: 20,
+            preset: "medium".into(),
+            max_height: None,
+            layout: Layout::default(),
+            mix: MixSettings::default(),
+        }
+    }
+}
+
+/// What the user must be told about the export (spec §13).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExportReport {
+    pub reencoded: bool,
+    pub downscaled_from: Option<(u32, u32)>,
+    pub warnings: Vec<String>,
+}
+
+/// Temp output `<out>.tmp-<uuid>` plus a scratch directory; both removed unless committed.
+struct Staging {
+    tmp: PathBuf,
+    dir: PathBuf,
+    out: PathBuf,
+    done: bool,
+}
+
+impl Staging {
+    fn new(out: &Path) -> Result<Staging> {
+        let name = out
+            .file_name()
+            .ok_or_else(|| Error::InvalidInput(format!("output path {} has no file name", out.display())))?
+            .to_string_lossy()
+            .into_owned();
+        let id = uuid::Uuid::new_v4();
+        let parent = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let tmp = parent.join(format!("{name}.tmp-{id}"));
+        let dir = parent.join(format!("{name}.tmp-{id}.d"));
+        std::fs::create_dir(&dir)?;
+        Ok(Staging { tmp, dir, out: out.to_path_buf(), done: false })
+    }
+
+    fn commit(mut self) -> Result<()> {
+        std::fs::rename(&self.tmp, &self.out)?;
+        self.done = true;
+        let _ = std::fs::remove_dir_all(&self.dir);
+        Ok(())
+    }
+}
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        if !self.done {
+            let _ = std::fs::remove_file(&self.tmp);
+        }
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn at(t: Ns) -> i64 {
+    (t.0 as i128 * RATE as i128 / 1_000_000_000) as i64
+}
+
+/// Session time shown at output time `t`.
+fn output_to_session(tl: &CompositeTimeline, t: Ns) -> Ns {
+    let seg = tl
+        .segments
+        .iter()
+        .find(|s| s.out_start <= t && t < s.out_end)
+        .or(tl.segments.last());
+    match seg {
+        Some(s) => s.session_start + (t - s.out_start),
+        None => t,
+    }
+}
+
+fn sane_fps(f: Option<(u32, u32)>) -> (u32, u32) {
+    match f {
+        Some((n, d)) if d > 0 && n > 0 && (n as f64 / d as f64) <= 120.0 => (n, d),
+        _ => (30, 1),
+    }
+}
+
+fn frame_time(k: i64, fps: (u32, u32)) -> Ns {
+    Ns((k as i128 * 1_000_000_000 * fps.1 as i128 / fps.0 as i128) as i64)
+}
+
+fn x264_opts(s: &ExportSettings) -> ff::Dictionary<'static> {
+    let mut d = ff::Dictionary::new();
+    d.set("crf", &s.crf.to_string());
+    d.set("preset", &s.preset);
+    d
+}
+
+/// Drives the video encoder and the audio tracks in output order.
+struct Writer {
+    octx: ff::format::context::Output,
+    venc: ff::encoder::Video,
+    vos: encode::OutStream,
+    fps: (u32, u32),
+    audio: Vec<AudioOut>,
+    frames_out: i64,
+}
+
+impl Writer {
+    fn put(&mut self, mut f: ff::frame::Video) -> Result<()> {
+        f.set_pts(Some(self.frames_out));
+        f.set_kind(ff::picture::Type::None);
+        encode::encode(&mut self.venc, &self.vos, Some(&f), &mut self.octx)?;
+        self.frames_out += 1;
+        let upto = at(frame_time(self.frames_out, self.fps));
+        for a in &mut self.audio {
+            a.write_until(upto, &mut self.octx)?;
+        }
+        Ok(())
+    }
+
+    fn finish(mut self) -> Result<()> {
+        encode::encode(&mut self.venc, &self.vos, None, &mut self.octx)?;
+        for a in &mut self.audio {
+            a.finish(&mut self.octx)?;
+        }
+        self.octx.write_trailer().map_err(|e| Error::Media(e.to_string()))
+    }
+}
+
+fn open_writer(
+    tmp: &Path,
+    s: &ExportSettings,
+    size: (u32, u32),
+    fps: (u32, u32),
+    tracks: &[(&Path, &str, bool)],
+    total_samples: i64,
+) -> Result<Writer> {
+    let container = s.container.format_name();
+    let mut octx = open_output(tmp, container)?;
+    let tb = Rational(fps.1 as i32, fps.0 as i32);
+    let (venc, vos) =
+        encode::video_encoder(&mut octx, "libx264", size.0, size.1, tb, tb.invert(), x264_opts(s))?;
+    tag_stream(&mut octx, vos.index, "Video", true)?;
+    let mut audio = Vec::new();
+    for (p, title, default) in tracks {
+        audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default)?);
+    }
+    write_header(&mut octx, container)?;
+    Ok(Writer { octx, venc, vos, fps, audio, frames_out: 0 })
+}
+
+fn frame_count(tl: &CompositeTimeline, fps: (u32, u32)) -> i64 {
+    let n = (tl.duration.0 as i128 * fps.0 as i128).div_ceil(1_000_000_000 * fps.1 as i128);
+    (n as i64).max(1)
+}
+
+fn no_subs(subs: Option<&Path>) -> Result<()> {
+    match subs {
+        None => Ok(()),
+        Some(_) => Err(Error::Unsupported("subtitle tracks are added by the transcription step (Task 10)".into())),
+    }
+}
+
+/// `reaction.mp4`: the camera video (output time = timeline, session pauses removed) and the
+/// commentary track.
+pub fn export_reaction(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    subs: Option<&Path>,
+    s: &ExportSettings,
+    out: &Path,
+    cancel: &CancelToken,
+) -> Result<ExportReport> {
+    rs_media::init();
+    no_subs(subs)?;
+    let meta = session.meta()?;
+    let stage = Staging::new(out)?;
+    let commentary = stage.dir.join("commentary.mkv");
+    render_commentary(tl, session, &s.mix, &commentary, cancel)?;
+
+    let mut cam = VideoCursor::open(&MediaSource::File(session.camera()))?;
+    let (w, h, down) = fit(cam.width, cam.height, s.max_height);
+    let fps = sane_fps(Some((meta.camera.2, meta.camera.3)));
+    let total = at(tl.duration);
+    let mut wr = open_writer(&stage.tmp, s, (w, h), fps, &[(&commentary, "Commentary", true)], total)?;
+    let spec = format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]");
+    let mut comp: Option<Compositor> = None;
+    let n = frame_count(tl, fps);
+    for k in 0..n {
+        cancel.check()?;
+        let t = frame_time(k, fps);
+        let ct = (output_to_session(tl, t) - meta.camera_start).as_secs_f64();
+        let f = cam.frame_at(ct)?.ok_or_else(|| Error::Media("camera recording has no frames".into()))?;
+        if comp.is_none() {
+            comp = Some(Compositor::new(&[("cam", f)], fps_tb(fps), &spec)?);
+        }
+        let c = comp.as_mut().expect("compositor");
+        c.push(&mut [f], k)?;
+        while let Some(o) = c.pull()? {
+            wr.put(o)?;
+        }
+    }
+    if let Some(c) = comp.as_mut() {
+        c.finish()?;
+        while let Some(o) = c.pull()? {
+            wr.put(o)?;
+        }
+    }
+    wr.finish()?;
+    stage.commit()?;
+    Ok(report(s, down.then_some((cam.width, cam.height))))
+}
+
+fn fps_tb(fps: (u32, u32)) -> (u32, u32) {
+    (fps.1, fps.0)
+}
+
+fn report(s: &ExportSettings, downscaled_from: Option<(u32, u32)>) -> ExportReport {
+    let mut warnings = vec![format!("video is re-encoded (H.264, CRF {}, preset {})", s.crf, s.preset)];
+    if let Some((w, h)) = downscaled_from {
+        warnings.push(format!("video downscaled from {w}x{h}"));
+    }
+    ExportReport { reencoded: true, downscaled_from, warnings }
+}
+
+/// `combined.mp4`: source video following the timeline, camera composited per `s.layout`, and the
+/// three audio tracks (track 3 default).
+pub fn export_combined(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    source: &MediaSource,
+    subs: Option<&Path>,
+    s: &ExportSettings,
+    out: &Path,
+    cancel: &CancelToken,
+) -> Result<ExportReport> {
+    export_combined_with_progress(session, tl, source, subs, s, out, cancel, &mut |_| {})
+}
+
+/// As [`export_combined`], reporting video progress in 0..1.
+#[allow(clippy::too_many_arguments)]
+pub fn export_combined_with_progress(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    source: &MediaSource,
+    subs: Option<&Path>,
+    s: &ExportSettings,
+    out: &Path,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(f64),
+) -> Result<ExportReport> {
+    rs_media::init();
+    no_subs(subs)?;
+    if matches!(s.layout, Layout::SideBySide) {
+        return Err(Error::Unsupported("side-by-side layout is not implemented yet".into()));
+    }
+    let meta = session.meta()?;
+    let stage = Staging::new(out)?;
+    let tracks = render_tracks(tl, session, source, &s.mix, &stage.dir, cancel)?;
+
+    let mut src = VideoCursor::open(source)?;
+    let mut cam = VideoCursor::open(&MediaSource::File(session.camera()))?;
+    let reaction_only = matches!(s.layout, Layout::ReactionOnly);
+    let (base_w, base_h) = if reaction_only { (cam.width, cam.height) } else { (src.width, src.height) };
+    let (w, h, down) = fit(base_w, base_h, s.max_height);
+    let fps = if reaction_only { sane_fps(Some((meta.camera.2, meta.camera.3))) } else { sane_fps(src.fps) };
+
+    let (spec, labels): (String, Vec<&'static str>) = match s.layout {
+        Layout::Pip { opacity, .. } => {
+            let (x, y, pw, ph) = pip_rect(w, h, cam.width, cam.height, &s.layout).expect("pip layout");
+            let alpha = if opacity < 1.0 {
+                format!(",format=yuva420p,colorchannelmixer=aa={:.3}", opacity.clamp(0.0, 1.0))
+            } else {
+                String::new()
+            };
+            (
+                format!(
+                    "[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[b];\
+                     [cam]scale={pw}:{ph}:flags=bicubic,format=yuv420p{alpha}[p];\
+                     [b][p]overlay=x={x}:y={y}:format=yuv420,format=yuv420p[out]"
+                ),
+                vec!["bg", "cam"],
+            )
+        }
+        Layout::OriginalOnly => (format!("[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"), vec!["bg"]),
+        Layout::ReactionOnly => (format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"), vec!["cam"]),
+        Layout::SideBySide => unreachable!("rejected above"),
+    };
+
+    let total = at(tl.duration);
+    let track_list = [
+        (tracks.original.as_path(), "Original Audio", false),
+        (tracks.commentary.as_path(), "Commentary", false),
+        (tracks.mixed.as_path(), "Commentary + Original", true),
+    ];
+    let mut wr = open_writer(&stage.tmp, s, (w, h), fps, &track_list, total)?;
+    let mut comp: Option<Compositor> = None;
+    let n = frame_count(tl, fps);
+    let last_src = tl.duration;
+    for k in 0..n {
+        cancel.check()?;
+        progress(k as f64 / n as f64);
+        let t = frame_time(k, fps);
+        let sp = tl.source_position(t).or_else(|| tl.source_position(last_src - Ns(1))).unwrap_or(Ns::ZERO);
+        let ct = (output_to_session(tl, t) - meta.camera_start).as_secs_f64();
+        let bg = if labels.contains(&"bg") {
+            Some(src.frame_at(sp.as_secs_f64())?.ok_or_else(|| Error::Media("source has no video frames".into()))?)
+        } else {
+            None
+        };
+        let cf = if labels.contains(&"cam") {
+            Some(cam.frame_at(ct)?.ok_or_else(|| Error::Media("camera recording has no frames".into()))?)
+        } else {
+            None
+        };
+        let mut frames: Vec<&mut ff::frame::Video> = bg.into_iter().chain(cf).collect();
+        if comp.is_none() {
+            let inputs: Vec<(&'static str, &ff::frame::Video)> =
+                labels.iter().copied().zip(frames.iter().map(|f| &**f)).collect();
+            comp = Some(Compositor::new(&inputs, fps_tb(fps), &spec)?);
+        }
+        let c = comp.as_mut().expect("compositor");
+        c.push(&mut frames, k)?;
+        while let Some(o) = c.pull()? {
+            wr.put(o)?;
+        }
+    }
+    if let Some(c) = comp.as_mut() {
+        c.finish()?;
+        while let Some(o) = c.pull()? {
+            wr.put(o)?;
+        }
+    }
+    wr.finish()?;
+    stage.commit()?;
+    progress(1.0);
+    Ok(report(s, down.then_some((base_w, base_h))))
+}
