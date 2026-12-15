@@ -13,7 +13,13 @@ fn tone_source(dir: &std::path::Path, rate: u32) -> std::path::PathBuf {
             width: 64,
             height: 36,
             // beep_len == period: a continuous 440 Hz tone
-            audio: Some(AudioFixture { sample_rate: rate, channels: 1, tone_hz: 440.0, beep_every_s: 1.0, beep_len_ms: 1000 }),
+            audio: Some(AudioFixture {
+                sample_rate: rate,
+                channels: 1,
+                tone_hz: 440.0,
+                beep_every_s: 1.0,
+                beep_len_ms: 1000,
+            }),
         },
     )
     .unwrap();
@@ -26,7 +32,9 @@ fn upsampling_is_continuous() {
     let tmp = tempfile::tempdir().unwrap();
     for rate in [22_050u32, 44_100] {
         let src = tone_source(tmp.path(), rate);
-        let mut r = AudioReader::open(&MediaSource::File(src), 48_000, Some(ff::ChannelLayout::MONO)).unwrap().unwrap();
+        let mut r = AudioReader::open(&MediaSource::File(src), 48_000, Some(ff::ChannelLayout::MONO))
+            .unwrap()
+            .unwrap();
         let x = r.read(48_000 * 3).unwrap();
         // inside the tone (skip encoder priming and the tail), no run of near-silence longer than 1 ms
         let body = &x[4_800..48_000 * 3 - 9_600];
@@ -36,10 +44,16 @@ fn upsampling_is_continuous() {
             run = if v.abs() < 1e-3 { run + 1 } else { 0 };
             worst = worst.max(run);
         }
-        assert!(worst < 48, "{rate} Hz: silent run of {worst} samples inside the tone");
+        assert!(
+            worst < 48,
+            "{rate} Hz: silent run of {worst} samples inside the tone"
+        );
         // zero crossings give the frequency: time is not stretched
         let crossings = body.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f64;
         let hz = crossings / (body.len() as f64 / 48_000.0);
-        assert!((hz - 440.0).abs() < 2.0, "{rate} Hz source read at 48 kHz: tone measures {hz:.1} Hz");
+        assert!(
+            (hz - 440.0).abs() < 2.0,
+            "{rate} Hz source read at 48 kHz: tone measures {hz:.1} Hz"
+        );
     }
 }
