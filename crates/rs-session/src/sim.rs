@@ -30,7 +30,8 @@ impl VideoCapture for SimCamera {
             return Ok(None);
         }
         // barcode = session frame index (time-based, so it survives start offsets)
-        let index = ((t.0 as i128 * n as i128) / (d as i128 * 1_000_000_000)) as u32;
+        let den = d as i128 * 1_000_000_000;
+        let index = ((t.0 as i128 * n as i128 + den / 2) / den) as u32; // rounded: t is truncated to ns
         let mut f = ff::frame::Video::new(ff::format::Pixel::YUV420P, self.fmt.width, self.fmt.height);
         let stride = f.stride(0);
         f.data_mut(0).fill(60);
