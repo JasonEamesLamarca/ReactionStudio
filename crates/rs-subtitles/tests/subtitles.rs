@@ -44,7 +44,7 @@ fn vtt_golden() {
 
 #[test]
 fn line_wrapping() {
-    let text = "The quick brown fox jumps over the lazy dog while the reaction keeps on rolling";
+    let text = "The quick brown fox jumps over the lazy dog while the reaction keeps on rolling!";
     assert_eq!(text.len(), 80);
     let cues = cues_from_transcript(&transcript(1.0, 5.0, text), &CueRules::default());
     assert_eq!(cues.len(), 1, "{cues:?}");
