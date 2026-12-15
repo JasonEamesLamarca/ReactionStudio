@@ -31,3 +31,7 @@ path = "src/main.rs"
 [dev-dependencies]
 rs-testkit.workspace = true
 tempfile.workspace = true
+
+[[bench]]
+name = "render"
+harness = false
