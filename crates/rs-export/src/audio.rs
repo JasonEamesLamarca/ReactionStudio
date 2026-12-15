@@ -166,6 +166,17 @@ fn commentary_track(
     Ok(vad.finish(total))
 }
 
+/// Render only the commentary track (stereo, 48 kHz) to `path`, for `reaction.mp4`.
+pub fn render_commentary(
+    tl: &CompositeTimeline,
+    session: &SessionDir,
+    s: &MixSettings,
+    path: &Path,
+    cancel: &CancelToken,
+) -> Result<()> {
+    commentary_track(tl, session, s, path, cancel).map(|_| ())
+}
+
 /// Render the three tracks into `tmp`.
 pub fn render_tracks(
     tl: &CompositeTimeline,
