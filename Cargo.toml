@@ -36,6 +36,7 @@ toml = "1"
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 tempfile = "3"
 ebur128 = "0.1"
+cpal = "0.18"
 url = "2"
 
 [profile.dev.package."*"]

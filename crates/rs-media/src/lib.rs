@@ -1,6 +1,7 @@
 //! Media sources and safe inspection of untrusted media.
 pub mod audio;
 pub mod barcode;
+pub mod cursor;
 pub mod display;
 pub mod encode;
 pub mod probe;

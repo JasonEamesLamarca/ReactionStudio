@@ -13,6 +13,7 @@ rs-core.workspace = true
 rs-media.workspace = true
 rs-session.workspace = true
 ffmpeg-next.workspace = true
+cpal.workspace = true
 
 [dev-dependencies]
 rs-testkit.workspace = true
