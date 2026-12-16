@@ -379,3 +379,40 @@ pub(crate) fn unix_now() -> u64 {
         .map(|d| d.as_secs())
         .unwrap_or(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(t_ms: i64, n: usize) -> CapturedAudio {
+        let mut frame = ff::frame::Audio::new(
+            format::Sample::I16(format::sample::Type::Packed),
+            n,
+            ff::ChannelLayout::MONO,
+        );
+        frame.set_rate(48_000);
+        frame.data_mut(0).fill(0);
+        CapturedAudio {
+            t: Ns::from_millis(t_ms),
+            frame,
+        }
+    }
+
+    /// A device that delivers faster than real time makes the mapper move chunk times backwards
+    /// (lab: ALSA `null`); the mic file must still be written.
+    #[test]
+    fn mic_chunk_times_going_backwards_are_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        // whole FLAC frames, so the writer's buffer is empty when the next chunk arrives
+        for t in [0, 96, 50, 60, 200] {
+            tx.send(chunk(t, 4608)).unwrap();
+        }
+        drop(tx);
+        let path = dir.path().join("mic.mkv");
+        let first = write_mic(rx, &path, AudioFormat { rate: 48_000, channels: 1 }, &mut |_| {})
+            .unwrap();
+        assert_eq!(first, Some(Ns(0)));
+        assert!(std::fs::metadata(&path).unwrap().len() > 0);
+    }
+}

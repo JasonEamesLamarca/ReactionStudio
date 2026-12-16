@@ -105,6 +105,12 @@ fn lists_test_mic() {
         unusable.is_empty(),
         "listed without any capture format: {unusable:?}"
     );
+    // ALSA's `null` pcm ("discard all samples or generate zero samples") is no microphone either:
+    // it delivers silence faster than real time
+    assert!(
+        !mics.iter().any(|d| d.id == "alsa:null"),
+        "null pcm listed as a microphone"
+    );
 }
 
 #[test]
