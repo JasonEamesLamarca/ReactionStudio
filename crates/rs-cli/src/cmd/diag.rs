@@ -25,6 +25,7 @@ pub fn inspect(src: &str, allow_remote: bool) -> Result<Out> {
                 "fps": s.fps.map(|(n, d)| n as f64 / d.max(1) as f64),
                 "sample_rate": s.sample_rate, "channels": s.channels,
                 "language": s.language, "title": s.title, "default": s.default,
+                "rotation": s.rotation, "sar": [s.sar.0, s.sar.1],
             })
         })
         .collect();
