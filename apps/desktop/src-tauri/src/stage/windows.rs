@@ -217,7 +217,7 @@ unsafe fn tick(st: &mut State) {
     #[cfg(feature = "selftest")]
     {
         st.ticks += 1;
-        if st.ticks % 30 == 0 {
+        if st.ticks.is_multiple_of(30) {
             *st.stage.center_rgb.lock().unwrap() = unsafe { read_center(st.child) };
             *st.stage.webview_y.lock().unwrap() = unsafe { webview_top(st) };
         }
