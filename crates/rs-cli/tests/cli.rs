@@ -947,3 +947,55 @@ fn export_uses_edited_cues() {
     let s = streams(&ffprobe(&combined, &[]), "subtitle")[0].clone();
     assert_eq!(s["tags"]["language"], "cat", "{s}");
 }
+
+// ---- Plan 4 Task 4: duplicate, archive, restore ----------------------------------------------
+
+#[test]
+fn project_duplicate_archive_restore_roundtrip() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let (proj, sid) = project_with_transcript(h);
+    let p = proj.to_str().unwrap();
+    let orig = ok_json(h, &["project", "validate", p, "--json"]);
+    assert_eq!(orig["valid"], true, "{orig}");
+    let original_id = std::fs::read_to_string(proj.join("project.json")).unwrap();
+    let original_id: Value = serde_json::from_str(&original_id).unwrap();
+
+    let copy = h.join("copy");
+    let d = ok_json(
+        h,
+        &["project", "duplicate", p, copy.to_str().unwrap(), "--name", "Copy", "--json"],
+    );
+    assert_eq!(d["name"], "Copy");
+    assert_ne!(d["id"], original_id["id"]);
+    assert!(copy.join("sessions").join(&sid).is_dir());
+
+    let zip = h.join("archives").join("subs project.zip");
+    let a = ok_json(
+        h,
+        &["project", "archive", p, "-o", zip.to_str().unwrap(), "--include-source", "--json"],
+    );
+    assert!(a["files"].as_u64().unwrap() >= 4, "{a}");
+    assert_eq!(a["bytes"].as_u64().unwrap(), std::fs::metadata(&zip).unwrap().len());
+
+    let restored = h.join("restored");
+    let r = ok_json(
+        h,
+        &["project", "restore", zip.to_str().unwrap(), restored.to_str().unwrap(), "--json"],
+    );
+    // the original is in the index, so the restored copy gets a new id
+    assert_ne!(r["id"], original_id["id"]);
+    let v = ok_json(h, &["project", "validate", restored.to_str().unwrap(), "--json"]);
+    assert_eq!(v["valid"], true, "{v}");
+    let list = ok_json(h, &["project", "list", "--json"]);
+    let ids: Vec<&Value> = list["projects"].as_array().unwrap().iter().map(|e| &e["id"]).collect();
+    for id in [&original_id["id"], &d["id"], &r["id"]] {
+        assert!(ids.contains(&id), "{id} not in {list}");
+    }
+    // restoring into a non-empty folder is refused with exit 3
+    let o = run(
+        h,
+        &["project", "restore", zip.to_str().unwrap(), restored.to_str().unwrap(), "--json"],
+    );
+    assert_eq!(o.status.code(), Some(3));
+}
