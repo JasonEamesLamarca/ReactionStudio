@@ -659,6 +659,38 @@ fn live_record_test_devices() {
     assert_eq!(streams(&c, "audio").len(), 3);
 }
 
+/// The barcode test camera (`test-barcode`): every camera frame in the reaction export carries its
+/// session frame index, so `rs-sync-check` can check sync after a CLI recording (soak test).
+#[test]
+fn live_record_barcode_camera() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let proj = live_project(h);
+    let p = proj.to_str().unwrap();
+    let script = h.join("events.json");
+    let s = |x: f64| (x * 1e9) as i64;
+    let v = serde_json::json!({"end": s(4.0), "events": [
+        {"t": 0, "ev": {"Play": {"src": 0}}},
+        {"t": s(1.5), "ev": {"Pause": {"src": s(1.5)}}},
+        {"t": s(2.5), "ev": {"Play": {"src": s(1.5)}}}
+    ]});
+    std::fs::write(&script, v.to_string()).unwrap();
+    let r = ok_json(
+        h,
+        &[
+            "session", "record", p, "--live", "--duration", "4", "--camera", "test-barcode",
+            "--mic", rs_capture::TEST_MIC, "--script", script.to_str().unwrap(), "--json",
+        ],
+    );
+    assert!(r["camera_frames"].as_u64().unwrap() >= 100, "{r}");
+    assert_eq!(r["dropped_frames"], 0, "{r}");
+    ok_json(h, &["render", p, "--json"]);
+    let reaction = proj.join("exports").join("reaction.mp4");
+    let codes = rs_testkit::analyze::frame_indices(&reaction, rs_testkit::analyze::Rect::full(640, 360)).unwrap();
+    assert!(codes.len() >= 100, "{} readable camera barcodes", codes.len());
+    assert!(codes.windows(2).all(|w| w[1].1 > w[0].1), "camera barcodes not increasing");
+}
+
 // SIGINT and the PulseAudio test mic are Linux-only
 #[cfg(target_os = "linux")]
 #[test]
