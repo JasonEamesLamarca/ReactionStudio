@@ -1,0 +1,22 @@
+[package]
+name = "rs-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rs-core.workspace = true
+rs-media.workspace = true
+rs-session.workspace = true
+rs-audio.workspace = true
+serde.workspace = true
+ffmpeg-next.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rs-testkit.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,38 @@
+[package]
+name = "rs-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rs-core.workspace = true
+rs-media.workspace = true
+rs-session.workspace = true
+rs-export.workspace = true
+rs-transcribe.workspace = true
+rs-subtitles.workspace = true
+rs-project.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+uuid.workspace = true
+ffmpeg-next.workspace = true
+ctrlc.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[[bin]]
+name = "reactionstudio"
+path = "src/main.rs"
+
+[dev-dependencies]
+rs-testkit.workspace = true
+tempfile.workspace = true
+
+[[bench]]
+name = "render"
+harness = false
