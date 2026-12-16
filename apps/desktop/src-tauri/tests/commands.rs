@@ -225,11 +225,7 @@ fn record_session_with_test_devices() {
     let a = app();
     let d = devices::devices_list(&a.st).unwrap();
     assert!(d.mics.iter().any(|m| m.id.contains("rs_test")), "{d:?}");
-    assert_eq!(
-        d.cameras.last().map(|c| c.id.as_str()),
-        Some("test"),
-        "test devices on: {d:?}"
-    );
+    assert!(d.cameras.iter().any(|c| c.id == "test"), "test devices on: {d:?}");
     let p = new_project(&a);
     let id = record_session(&a, &p);
     a.ev.wait("record://status", 1.0, |v| {

@@ -117,5 +117,6 @@
   "banner.diskLow": "Disco casi lleno: grabación detenida y guardada",
   "banner.freeSpace": "Libera espacio en disco",
   "banner.recordFailed": "La grabación ha fallado",
-  "banner.retry": "Reintentar"
+  "banner.retry": "Reintentar",
+  "projects.videoFile": "Archivo de vídeo"
 }

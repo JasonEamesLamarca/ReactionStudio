@@ -117,5 +117,6 @@
   "banner.diskLow": "Disc gairebé ple: enregistrament aturat i desat",
   "banner.freeSpace": "Allibera espai al disc",
   "banner.recordFailed": "L'enregistrament ha fallat",
-  "banner.retry": "Torna-ho a provar"
+  "banner.retry": "Torna-ho a provar",
+  "projects.videoFile": "Fitxer de vídeo"
 }

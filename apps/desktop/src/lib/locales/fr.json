@@ -117,5 +117,6 @@
   "banner.diskLow": "Disque presque plein : enregistrement arrêté et sauvegardé",
   "banner.freeSpace": "Libérez de l'espace disque",
   "banner.recordFailed": "L'enregistrement a échoué",
-  "banner.retry": "Réessayer"
+  "banner.retry": "Réessayer",
+  "projects.videoFile": "Fichier vidéo"
 }

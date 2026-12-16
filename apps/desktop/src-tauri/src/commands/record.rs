@@ -4,6 +4,9 @@
 use super::project::touch_index;
 use crate::state::{ApiError, ApiResult, AppState, Inner, Recording, lock};
 use rs_capture::{CameraCapture, Meter, MicCapture, MicSpec, camera_spec};
+use rs_core::time::Ns;
+use rs_media::slot::FrameSlot;
+use rs_session::sim::{Paced, SimCamera};
 use rs_project::store::{load, save};
 use rs_session::capture::{AudioCapture, AudioFormat, VideoCapture};
 use rs_session::live::{LiveOptions, LiveSession};
@@ -81,9 +84,16 @@ impl<T> Drain<T> {
 
 type Key = (Option<String>, Option<String>, u32);
 
+type Camera = Box<dyn VideoCapture>;
+
+/// Camera id of the barcode test camera (test devices only): each frame shows its session frame
+/// index, so end-to-end tests can check sync.
+pub const BARCODE_CAMERA: &str = "test-barcode";
+
 pub(crate) struct Preview {
     key: Key,
-    cam: Drain<CameraCapture>,
+    cam: Drain<Camera>,
+    slot: Option<Arc<FrameSlot>>,
     mic: Drain<MicCapture>,
     meter: Arc<Meter>,
 }
@@ -109,15 +119,25 @@ fn key(camera: &Option<String>, mic: &Option<String>, gain_db: f32) -> Key {
     (camera.clone(), mic, gain_db.to_bits())
 }
 
-fn open_devices(inner: &Inner, k: &Key) -> ApiResult<(CameraCapture, MicCapture)> {
+fn open_devices(inner: &Inner, k: &Key) -> ApiResult<(Camera, Option<Arc<FrameSlot>>, MicCapture)> {
     let gain_db = f32::from_bits(k.2);
     if !(-30.0..=30.0).contains(&gain_db) {
         return Err(ApiError::invalid(format!(
             "gain {gain_db} dB is outside -30–30 dB"
         )));
     }
-    let cam = CameraCapture::open(&camera_spec(k.0.as_deref())?, inner.clock.clone())
-        .map_err(|e| ApiError::from(e).prefixed("camera"))?;
+    let (cam, slot): (Camera, _) = if k.0.as_deref() == Some(BARCODE_CAMERA) {
+        if !inner.cfg.test_devices {
+            return Err(ApiError::invalid("the barcode test camera needs RS_TEST_DEVICES=1"));
+        }
+        let sim = SimCamera::new(640, 360, (30, 1), inner.clock.now(), Ns(i64::MAX));
+        (Box::new(Paced { inner: sim, clock: inner.clock.clone() }), None)
+    } else {
+        let c = CameraCapture::open(&camera_spec(k.0.as_deref())?, inner.clock.clone())
+            .map_err(|e| ApiError::from(e).prefixed("camera"))?;
+        let slot = c.preview();
+        (Box::new(c), Some(slot))
+    };
     let mic = MicCapture::open(
         &MicSpec {
             device: k.1.clone(),
@@ -130,7 +150,7 @@ fn open_devices(inner: &Inner, k: &Key) -> ApiResult<(CameraCapture, MicCapture)
         inner.clock.clone(),
     )
     .map_err(|e| ApiError::from(e).prefixed("microphone"))?;
-    Ok((cam, mic))
+    Ok((cam, slot, mic))
 }
 
 /// Stop previewing (the devices are closed).
@@ -158,15 +178,15 @@ pub fn preview_start(st: &AppState, a: DeviceArgs) -> ApiResult<()> {
         return Ok(());
     }
     stop_preview(inner);
-    let (cam, mic) = open_devices(inner, &k)?;
-    let slot = cam.preview();
+    let (cam, slot, mic) = open_devices(inner, &k)?;
     let meter = mic.meter();
     let cam = drain("camera", cam, |c| Ok(c.next_frame()?.is_some()))?;
     let mic = drain("mic", mic, |m| Ok(m.next_chunk()?.is_some()))?;
-    *lock(&inner.cam_slot) = Some(slot);
+    *lock(&inner.cam_slot) = slot.clone();
     *lock(&inner.preview) = Some(Preview {
         key: k,
         cam,
+        slot,
         mic,
         meter,
     });
@@ -206,10 +226,13 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
     };
     let k = key(&a.camera, &a.mic, a.gain_db);
     let handed = match lock(&inner.preview).take() {
-        Some(p) if p.key == k => match (p.cam.take(), p.mic.take()) {
-            (Some(c), Some(m)) => Some((c, m)),
-            _ => None,
-        },
+        Some(p) if p.key == k => {
+            let slot = p.slot;
+            match (p.cam.take(), p.mic.take()) {
+                (Some(c), Some(m)) => Some((c, slot, m)),
+                _ => None,
+            }
+        }
         Some(p) => {
             p.cam.stop.store(true, Ordering::Relaxed);
             p.mic.stop.store(true, Ordering::Relaxed);
@@ -218,21 +241,20 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
         }
         None => None,
     };
-    let (cam, mic) = match handed {
+    let (cam, slot, mic) = match handed {
         Some(d) => d,
         None => open_devices(inner, &k)?,
     };
-    let slot = cam.preview();
     let session = LiveSession::start(
         &path,
         &src,
-        Box::new(cam) as Box<dyn VideoCapture>,
+        cam,
         Box::new(mic) as Box<dyn AudioCapture>,
         inner.clock.clone(),
         LiveOptions::default(),
     )?;
     inner.mirror.store(a.mirror, Ordering::Relaxed);
-    *lock(&inner.cam_slot) = Some(slot);
+    *lock(&inner.cam_slot) = slot;
     *lock(&inner.rec) = Some(Recording { id, dir });
     *lock(&inner.live) = Some(Arc::new(session));
     Ok(id.to_string())

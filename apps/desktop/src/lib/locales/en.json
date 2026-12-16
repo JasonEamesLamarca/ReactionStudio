@@ -117,5 +117,6 @@
   "banner.diskLow": "Disk almost full: recording stopped and saved",
   "banner.freeSpace": "Free some disk space",
   "banner.recordFailed": "Recording failed",
-  "banner.retry": "Try again"
+  "banner.retry": "Try again",
+  "projects.videoFile": "Video file"
 }

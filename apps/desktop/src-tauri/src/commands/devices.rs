@@ -57,6 +57,15 @@ pub fn devices_list(st: &AppState) -> ApiResult<DevicesDto> {
         .collect();
     if st.inner.cfg.test_devices {
         cameras.push(test_camera());
+        cameras.push(CameraDto {
+            id: super::record::BARCODE_CAMERA.into(),
+            name: "Test barcode (sync tests)".into(),
+            formats: vec![CameraFormat {
+                width: 640,
+                height: 360,
+                fps: 30.0,
+            }],
+        });
     }
     let mics = rs_capture::list_mics()
         .unwrap_or_else(|e| {

@@ -52,8 +52,10 @@
   <div class="row">
     <label for="pname">{$t("projects.name")}</label>
     <input id="pname" bind:value={name} />
+    <label for="psource">{$t("projects.videoFile")}</label>
+    <input id="psource" class="path-input" value={source ?? ""} placeholder={$t("projects.dropHint")}
+      onchange={(e) => { const v = (e.currentTarget as HTMLInputElement).value.trim(); if (v) pick(v); else source = null; }} />
     <button type="button" onclick={choose}>{$t("projects.chooseVideo")}</button>
-    <span>{source ?? $t("projects.dropHint")}</span>
     <button type="button" disabled={!source} onclick={create}>{$t("projects.create")}</button>
   </div>
 </section>
@@ -91,6 +93,9 @@
   }
   .pname {
     font-weight: 600;
+  }
+  .path-input {
+    min-width: 20rem;
   }
   .path {
     font-size: 0.85em;
