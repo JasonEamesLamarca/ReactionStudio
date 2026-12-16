@@ -118,9 +118,12 @@ impl DisplayTransform {
     }
 }
 
+/// Input format and size plus output size the cached scaler was built for.
+type ScalerKey = (format::Pixel, u32, u32, u32, u32);
+
 pub struct Transformer {
     tf: DisplayTransform,
-    scaler: Option<(software::scaling::Context, (format::Pixel, u32, u32, u32, u32))>,
+    scaler: Option<(software::scaling::Context, ScalerKey)>,
 }
 
 impl Transformer {
