@@ -11,13 +11,19 @@ pub fn fit(frame: (u32, u32), area: (i32, i32)) -> (i32, i32, i32, i32) {
         return (0, 0, 0, 0);
     }
     let k = (aw as f64 / fw).min(ah as f64 / fh);
-    let (w, h) = (((fw * k).round() as i32).min(aw), ((fh * k).round() as i32).min(ah));
+    let (w, h) = (
+        ((fw * k).round() as i32).min(aw),
+        ((fh * k).round() as i32).min(ah),
+    );
     ((aw - w) / 2, (ah - h) / 2, w, h)
 }
 
 /// A size in logical (CSS) pixels as physical pixels at display `scale` (1.5 at 150 %).
 pub fn area_px(logical: (f64, f64), scale: f64) -> (i32, i32) {
-    ((logical.0 * scale).round() as i32, (logical.1 * scale).round() as i32)
+    (
+        (logical.0 * scale).round() as i32,
+        (logical.1 * scale).round() as i32,
+    )
 }
 
 #[cfg(test)]

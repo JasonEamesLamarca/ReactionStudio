@@ -32,6 +32,8 @@ fn dshow_spec_keeps_the_device_name() {
     let s = camera_spec(Some("dshow:Integrated Camera (Front)")).expect("dshow ids are accepted");
     assert_eq!(
         s.backend,
-        rs_capture::CameraBackend::Dshow { name: "Integrated Camera (Front)".into() }
+        rs_capture::CameraBackend::Dshow {
+            name: "Integrated Camera (Front)".into()
+        }
     );
 }

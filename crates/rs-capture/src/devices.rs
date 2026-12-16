@@ -53,7 +53,9 @@ pub fn list_cameras() -> Result<Vec<CameraInfo>> {
     }
     let mut list: *mut ffi::AVDeviceInfoList = std::ptr::null_mut();
     // SAFETY: fmt is a valid input format; FFmpeg allocates `list`, freed below.
-    let r = unsafe { ffi::avdevice_list_input_sources(fmt as _, std::ptr::null(), std::ptr::null_mut(), &mut list) };
+    let r = unsafe {
+        ffi::avdevice_list_input_sources(fmt as _, std::ptr::null(), std::ptr::null_mut(), &mut list)
+    };
     let mut out = Vec::new();
     if r >= 0 && !list.is_null() {
         // SAFETY: FFmpeg filled `list` with nb_devices valid entries.
@@ -66,8 +68,14 @@ pub fn list_cameras() -> Result<Vec<CameraInfo>> {
                 if !video || d.device_description.is_null() {
                     continue;
                 }
-                let n = std::ffi::CStr::from_ptr(d.device_description).to_string_lossy().into_owned();
-                out.push(CameraInfo { id: format!("dshow:{n}"), name: n, formats: Vec::new() });
+                let n = std::ffi::CStr::from_ptr(d.device_description)
+                    .to_string_lossy()
+                    .into_owned();
+                out.push(CameraInfo {
+                    id: format!("dshow:{n}"),
+                    name: n,
+                    formats: Vec::new(),
+                });
             }
         }
     }
@@ -362,7 +370,9 @@ pub fn camera_spec(id: Option<&str>) -> Result<CameraSpec> {
             },
         }),
         Some(dev) if dev.starts_with("dshow:") => Ok(CameraSpec {
-            backend: CameraBackend::Dshow { name: dev["dshow:".len()..].into() },
+            backend: CameraBackend::Dshow {
+                name: dev["dshow:".len()..].into(),
+            },
             want: camera_format(&[]),
         }),
         Some(dev) => {
