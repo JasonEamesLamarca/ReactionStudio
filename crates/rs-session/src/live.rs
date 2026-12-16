@@ -11,7 +11,9 @@
 use crate::capture::{AudioCapture, AudioFormat, CapturedAudio, CapturedFrame, VideoCapture, VideoFormat};
 use crate::clock::Clock;
 use crate::journal::{Entry, Event, JournalWriter};
-use crate::record::{SessionDir, SessionMeta, joined, sha256_file, unix_now, write_camera, write_meta, write_mic};
+use crate::record::{
+    SessionDir, SessionMeta, joined, sha256_file, unix_now, write_camera, write_meta, write_mic,
+};
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
 use rs_media::{MediaSource, probe};
@@ -300,7 +302,11 @@ impl LiveSession {
         if free < opts.min_free_bytes {
             return Err(Error::Io(std::io::Error::new(
                 std::io::ErrorKind::StorageFull,
-                format!("disk space low: {} MiB free, {} MiB needed", free / MIB, opts.min_free_bytes / MIB),
+                format!(
+                    "disk space low: {} MiB free, {} MiB needed",
+                    free / MIB,
+                    opts.min_free_bytes / MIB
+                ),
             )));
         }
         let (vfmt, afmt): (VideoFormat, AudioFormat) = (camera.format(), mic.format());

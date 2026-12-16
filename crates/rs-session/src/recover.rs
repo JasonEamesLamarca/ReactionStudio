@@ -18,7 +18,9 @@ fn last_packet_end(path: &Path) -> Result<Ns> {
         let Some(pts) = p.pts().or(p.dts()) else { continue };
         let tb = tbs[s.index()];
         let ticks = pts + p.duration().max(0);
-        let t = Ns((ticks as i128 * tb.numerator() as i128 * 1_000_000_000 / tb.denominator().max(1) as i128) as i64);
+        let t = Ns(
+            (ticks as i128 * tb.numerator() as i128 * 1_000_000_000 / tb.denominator().max(1) as i128) as i64,
+        );
         if t > end {
             end = t;
         }
@@ -34,23 +36,24 @@ pub fn recover(dir: &Path) -> Result<SessionDir> {
         root: dir.to_path_buf(),
     };
     if !sd.journal().is_file() {
-        return Err(Error::InvalidInput(format!("{} holds no session journal", dir.display())));
+        return Err(Error::InvalidInput(format!(
+            "{} holds no session journal",
+            dir.display()
+        )));
     }
     let entries = read_journal(&sd.journal())?;
     if entries.first().map(|e| e.ev) != Some(Event::SessionStart) {
-        return Err(Error::InvalidInput("journal does not begin with SessionStart".into()));
+        return Err(Error::InvalidInput(
+            "journal does not begin with SessionStart".into(),
+        ));
     }
     let stopped = entries.last().is_some_and(|e| e.ev == Event::Stop);
     if stopped && sd.meta_path().is_file() {
         sd.meta()?;
         return Ok(sd);
     }
-    let text = std::fs::read_to_string(sd.root.join(PARTIAL)).map_err(|e| {
-        Error::InvalidInput(format!(
-            "cannot recover {}: no {PARTIAL} ({e})",
-            dir.display()
-        ))
-    })?;
+    let text = std::fs::read_to_string(sd.root.join(PARTIAL))
+        .map_err(|e| Error::InvalidInput(format!("cannot recover {}: no {PARTIAL} ({e})", dir.display())))?;
     let partial: Partial =
         serde_json::from_str(&text).map_err(|e| Error::InvalidInput(format!("{PARTIAL}: {e}")))?;
     let meta = partial.meta(None)?;

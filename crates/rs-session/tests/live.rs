@@ -3,12 +3,14 @@ use rs_core::time::Ns;
 use rs_core::{CancelToken, Error, Result};
 use rs_export::{ExportSettings, export_combined, export_reaction};
 use rs_media::MediaSource;
-use rs_session::capture::{AudioCapture, AudioFormat, CapturedAudio, CapturedFrame, VideoCapture, VideoFormat};
+use rs_session::capture::{
+    AudioCapture, AudioFormat, CapturedAudio, CapturedFrame, VideoCapture, VideoFormat,
+};
 use rs_session::clock::{Clock, MonotonicClock};
 use rs_session::journal::{Event, read_journal};
 use rs_session::live::{LiveOptions, LiveSession, LiveState};
-use rs_session::recover::recover;
 use rs_session::record::SessionDir;
+use rs_session::recover::recover;
 use rs_session::sim::{SimCamera, SimMic};
 use rs_session::timeline::reconstruct;
 use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
@@ -119,7 +121,13 @@ fn make_source(src: &Path) {
     .unwrap();
 }
 
-fn start_session(dir: &Path, src: &Path, clock: Arc<dyn Clock>, cam_fail: Option<Ns>, opts: LiveOptions) -> LiveSession {
+fn start_session(
+    dir: &Path,
+    src: &Path,
+    clock: Arc<dyn Clock>,
+    cam_fail: Option<Ns>,
+    opts: LiveOptions,
+) -> LiveSession {
     let end = secs(120.0);
     let cam = Paced {
         inner: SimCamera::new(320, 180, (30, 1), Ns::ZERO, end),
@@ -156,14 +164,26 @@ fn ffprobe(args: &[&str], p: &Path) -> String {
         .arg(p)
         .output()
         .expect("ffprobe on PATH");
-    assert!(o.status.success(), "{}: {}", p.display(), String::from_utf8_lossy(&o.stderr));
+    assert!(
+        o.status.success(),
+        "{}: {}",
+        p.display(),
+        String::from_utf8_lossy(&o.stderr)
+    );
     String::from_utf8_lossy(&o.stdout).into_owned()
 }
 
 /// Sorted packet times (s) of the first stream of `kind` ("v" or "a").
 fn packet_times(p: &Path, kind: &str) -> Vec<f64> {
     let out = ffprobe(
-        &["-select_streams", &format!("{kind}:0"), "-show_entries", "packet=pts_time", "-of", "csv=p=0"],
+        &[
+            "-select_streams",
+            &format!("{kind}:0"),
+            "-show_entries",
+            "packet=pts_time",
+            "-of",
+            "csv=p=0",
+        ],
         p,
     );
     let mut v: Vec<f64> = out.lines().filter_map(|l| l.trim().parse().ok()).collect();
@@ -179,10 +199,20 @@ fn duration_s(p: &Path) -> f64 {
 }
 
 fn audio_stream_count(p: &Path) -> usize {
-    ffprobe(&["-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0"], p)
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .count()
+    ffprobe(
+        &[
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+        ],
+        p,
+    )
+    .lines()
+    .filter(|l| !l.trim().is_empty())
+    .count()
 }
 
 fn timeline_of(sd: &SessionDir) -> rs_session::timeline::CompositeTimeline {
@@ -200,7 +230,11 @@ fn live_records_and_exports() {
     r.at(t0, 1.5);
     s.event(Event::Pause { src: secs(1.0) }).unwrap();
     r.at(t0, 2.0);
-    s.event(Event::Seek { from: secs(1.0), to: secs(10.0) }).unwrap();
+    s.event(Event::Seek {
+        from: secs(1.0),
+        to: secs(10.0),
+    })
+    .unwrap();
     r.at(t0, 2.2);
     s.event(Event::Play { src: secs(10.0) }).unwrap();
     r.at(t0, 4.0);
@@ -223,10 +257,23 @@ fn live_records_and_exports() {
     assert!(near(pos(1.8), 1.0), "paused at 1.0: {}", pos(1.8));
     assert!(near(pos(2.1), 10.0), "seeked to 10 while paused: {}", pos(2.1));
     assert!(near(pos(3.2), 11.0), "playing from 10 at 2.2 s: {}", pos(3.2));
-    assert!((tl.duration.as_secs_f64() - 4.0).abs() <= 0.1, "duration {:?}", tl.duration);
+    assert!(
+        (tl.duration.as_secs_f64() - 4.0).abs() <= 0.1,
+        "duration {:?}",
+        tl.duration
+    );
 
     let out = r.tmp.path().join("combined.mp4");
-    export_combined(&sd, &tl, &MediaSource::File(r.src.clone()), None, &settings(), &out, &CancelToken::new()).unwrap();
+    export_combined(
+        &sd,
+        &tl,
+        &MediaSource::File(r.src.clone()),
+        None,
+        &settings(),
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
     assert_eq!(audio_stream_count(&out), 3);
 }
 
@@ -243,7 +290,11 @@ fn pause_resume_gap() {
     r.at(t0, 3.0);
     let sd = s.stop().unwrap();
     let tl = timeline_of(&sd);
-    assert!((tl.duration.as_secs_f64() - 2.0).abs() <= 0.1, "output {:?}", tl.duration);
+    assert!(
+        (tl.duration.as_secs_f64() - 2.0).abs() <= 0.1,
+        "output {:?}",
+        tl.duration
+    );
     let ts = packet_times(&sd.camera(), "v");
     let gap = ts.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
     assert!((gap - 1.0).abs() <= 0.1, "largest camera gap {gap} s");
@@ -308,11 +359,18 @@ fn low_disk_stops() {
     );
     let frames = s.status().camera_frames;
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(s.status().camera_frames, frames, "still recording after the low-disk stop");
+    assert_eq!(
+        s.status().camera_frames,
+        frames,
+        "still recording after the low-disk stop"
+    );
     let sd = s.stop().unwrap();
     assert!(duration_s(&sd.camera()) > 1.0);
     assert!(duration_s(&sd.mic()) > 1.0);
-    assert_eq!(read_journal(&sd.journal()).unwrap().last().unwrap().ev, Event::Stop);
+    assert_eq!(
+        read_journal(&sd.journal()).unwrap().last().unwrap().ev,
+        Event::Stop
+    );
     assert!(sd.meta().is_ok());
 }
 
@@ -326,7 +384,11 @@ fn rapid_events_ordered() {
             std::thread::spawn(move || {
                 for i in 0..25 {
                     let src = secs((k * 25 + i) as f64 * 0.1);
-                    let ev = if i % 2 == 0 { Event::Play { src } } else { Event::Pause { src } };
+                    let ev = if i % 2 == 0 {
+                        Event::Play { src }
+                    } else {
+                        Event::Pause { src }
+                    };
                     s.event(ev).unwrap();
                 }
             })
@@ -354,8 +416,16 @@ fn cancel_removes_dir() {
 fn event_rejects_session_markers() {
     let r = Rig::new();
     let s = r.start(None, LiveOptions::default());
-    for ev in [Event::SessionStart, Event::Stop, Event::SessionPause, Event::SessionResume] {
-        assert!(matches!(s.event(ev), Err(Error::InvalidInput(_))), "{ev:?} accepted");
+    for ev in [
+        Event::SessionStart,
+        Event::Stop,
+        Event::SessionPause,
+        Event::SessionResume,
+    ] {
+        assert!(
+            matches!(s.event(ev), Err(Error::InvalidInput(_))),
+            "{ev:?} accepted"
+        );
     }
     s.cancel().unwrap();
 }
@@ -394,7 +464,10 @@ fn recover_after_kill() {
     std::thread::sleep(Duration::from_millis(2500));
     child.kill().unwrap(); // SIGKILL
     child.wait().unwrap();
-    assert!(!dir.join("session.json").exists(), "a killed session has no session.json");
+    assert!(
+        !dir.join("session.json").exists(),
+        "a killed session has no session.json"
+    );
 
     let sd = recover(&dir).unwrap();
     let entries = read_journal(&sd.journal()).unwrap();
