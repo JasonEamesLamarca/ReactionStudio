@@ -32,7 +32,8 @@ struct NullInner {
 impl NullInner {
     fn advance(&mut self) {
         let now = self.clock.now();
-        let ideal = self.base + ((now.0 - self.anchor.0).max(0) as u128 * self.rate as u128 / 1_000_000_000) as u64;
+        let ideal =
+            self.base + ((now.0 - self.anchor.0).max(0) as u128 * self.rate as u128 / 1_000_000_000) as u64;
         if ideal >= self.written {
             self.consumed = self.written;
             self.base = self.written;
@@ -138,7 +139,9 @@ impl CpalOutput {
             .name("rs-audio-out".into())
             .spawn(move || {
                 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-                let err = |e: &dyn std::fmt::Display| Error::Io(std::io::Error::other(format!("audio output: {e}")));
+                let err = |e: &dyn std::fmt::Display| {
+                    Error::Io(std::io::Error::other(format!("audio output: {e}")))
+                };
                 let build = || -> Result<(cpal::Stream, u32, u16)> {
                     let host = cpal::default_host();
                     let dev = host
@@ -184,7 +187,14 @@ impl CpalOutput {
         let (rate, ch) = ready_rx
             .recv()
             .map_err(|_| Error::Media("audio output thread died".into()))??;
-        Ok(CpalOutput { rate, ch, queue, consumed, latency_frames: latency, stop: Some(stop_tx) })
+        Ok(CpalOutput {
+            rate,
+            ch,
+            queue,
+            consumed,
+            latency_frames: latency,
+            stop: Some(stop_tx),
+        })
     }
 }
 
@@ -196,7 +206,10 @@ impl AudioOutput for CpalOutput {
         self.ch
     }
     fn write(&mut self, x: &[f32]) -> Result<()> {
-        self.queue.lock().unwrap_or_else(|e| e.into_inner()).extend(x.iter().copied());
+        self.queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(x.iter().copied());
         Ok(())
     }
     fn played(&self) -> u64 {

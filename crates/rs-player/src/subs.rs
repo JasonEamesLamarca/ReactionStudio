@@ -69,7 +69,11 @@ pub fn load(src: &MediaSource, stream: usize) -> Result<Vec<Cue>> {
         }
         let text = text.join("\n");
         if !text.is_empty() && end > begin {
-            cues.push(Cue { start: begin, end, text });
+            cues.push(Cue {
+                start: begin,
+                end,
+                text,
+            });
         }
     }
     cues.sort_by(|a, b| a.start.total_cmp(&b.start));

@@ -1,9 +1,9 @@
 //! Time-addressed video decoding: the frame on screen at a media time, upright and with square
 //! pixels (display transform applied). Used by export and by the player.
+use crate::MediaSource;
 use ff::{codec, format, frame};
 use ffmpeg_next as ff;
 use rs_core::{Error, Result};
-use crate::MediaSource;
 
 fn me(e: ff::Error) -> Error {
     Error::Media(e.to_string())
@@ -154,4 +154,3 @@ impl VideoCursor {
         }
     }
 }
-

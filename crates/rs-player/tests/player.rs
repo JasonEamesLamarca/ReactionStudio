@@ -37,7 +37,11 @@ fn fixture(dir: &Path, name: &str, secs: f64, tone: Option<f32>) -> PathBuf {
 }
 
 fn ffmpeg(args: &[&str]) {
-    let st = Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).status().unwrap();
+    let st = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(args)
+        .status()
+        .unwrap();
     assert!(st.success(), "ffmpeg {args:?}");
 }
 
@@ -62,7 +66,12 @@ fn rig(src: &Path) -> Rig {
     let ev = events.clone();
     player.set_listener(Box::new(move |e| ev.lock().unwrap().push(e)));
     player.sync();
-    Rig { clock, out, player, events }
+    Rig {
+        clock,
+        out,
+        player,
+        events,
+    }
 }
 
 impl Rig {
@@ -78,7 +87,7 @@ impl Rig {
             *last = Some(f);
         }
         let f = last.as_ref().expect("a frame was presented");
-        let luma: Vec<u8> = f.data.chunks_exact(4).map(|p| p[1]).collect();
+        let luma: Vec<u8> = f.data.as_chunks::<4>().0.iter().map(|p| p[1]).collect();
         rs_media::barcode::read(&luma, f.width as usize, 0, 0, f.width as usize, f.height as usize)
             .expect("barcode readable")
     }
@@ -100,7 +109,11 @@ fn plays_in_sync() {
     r.run(3.0);
     let f = r.frame(&mut last);
     assert!((89..=91).contains(&f), "frame {f}");
-    assert!((secs(r.player.position()) - 3.0).abs() < 0.04, "pos {:?}", r.player.position());
+    assert!(
+        (secs(r.player.position()) - 3.0).abs() < 0.04,
+        "pos {:?}",
+        r.player.position()
+    );
     assert_eq!(r.evs(), vec![Event::Play { src: Ns::ZERO }]);
     // the audio output got the source tone
     assert!(tone_amplitude(&r.out.recent(4800), RATE, 1000.0) > 0.1);
@@ -170,7 +183,11 @@ fn rate_2x() {
     r.player.set_rate(2.0);
     r.player.play();
     r.run(2.0);
-    assert!((secs(r.player.position()) - 4.0).abs() < 0.04, "{:?}", r.player.position());
+    assert!(
+        (secs(r.player.position()) - 4.0).abs() < 0.04,
+        "{:?}",
+        r.player.position()
+    );
     assert!(r.evs().contains(&Event::Rate { rate: 2.0 }));
 }
 
@@ -209,10 +226,26 @@ fn audio_track_switch() {
     let v = fixture(d.path(), "v.mp4", 10.0, None);
     let two = d.path().join("two.mkv");
     ffmpeg(&[
-        "-i", v.to_str().unwrap(),
-        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=10",
-        "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=10",
-        "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "copy", "-c:a", "flac",
+        "-i",
+        v.to_str().unwrap(),
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:sample_rate=48000:duration=10",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=880:sample_rate=48000:duration=10",
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-map",
+        "2:a",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "flac",
         two.to_str().unwrap(),
     ]);
     let r = rig(&two);
@@ -235,7 +268,21 @@ fn source_subtitles() {
     let srt = d.path().join("s.srt");
     std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,000\nhello\n\n").unwrap();
     let mkv = d.path().join("subs.mkv");
-    ffmpeg(&["-i", v.to_str().unwrap(), "-i", srt.to_str().unwrap(), "-map", "0", "-map", "1", "-c", "copy", "-c:s", "srt", mkv.to_str().unwrap()]);
+    ffmpeg(&[
+        "-i",
+        v.to_str().unwrap(),
+        "-i",
+        srt.to_str().unwrap(),
+        "-map",
+        "0",
+        "-map",
+        "1",
+        "-c",
+        "copy",
+        "-c:s",
+        "srt",
+        mkv.to_str().unwrap(),
+    ]);
     let r = rig(&mkv);
     let subs = r.player.subtitle_tracks();
     assert_eq!(subs.len(), 1);
@@ -255,7 +302,9 @@ fn rapid_commands() {
     let mut x: u64 = 12345;
     let mut last_cmd = 0;
     for _ in 0..50 {
-        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        x = x
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         last_cmd = (x >> 33) % 3;
         match last_cmd {
             0 => r.player.play(),
@@ -287,7 +336,11 @@ fn bounded_memory() {
         assert!(s.video_frames_held <= 8, "{s:?}");
         assert!(s.audio_buffered_s <= 1.0, "{s:?}");
     }
-    assert!((secs(r.player.position()) - 120.0).abs() < 0.1, "{:?}", r.player.position());
+    assert!(
+        (secs(r.player.position()) - 120.0).abs() < 0.1,
+        "{:?}",
+        r.player.position()
+    );
 }
 
 #[test]

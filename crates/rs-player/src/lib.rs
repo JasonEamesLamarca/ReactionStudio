@@ -140,20 +140,28 @@ impl Player {
         let (src2, slot2, shared2, info2) = (src.clone(), slot.clone(), shared.clone(), info.clone());
         let worker = std::thread::Builder::new()
             .name("rs-player".into())
-            .spawn(move || match Worker::new(src2, out, clock, opts, slot2, shared2, &info2) {
-                Ok(mut w) => {
-                    let _ = ready_tx.send(Ok(()));
-                    w.run(rx);
-                }
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e));
-                }
-            })
+            .spawn(
+                move || match Worker::new(src2, out, clock, opts, slot2, shared2, &info2) {
+                    Ok(mut w) => {
+                        let _ = ready_tx.send(Ok(()));
+                        w.run(rx);
+                    }
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e));
+                    }
+                },
+            )
             .map_err(Error::Io)?;
         ready_rx
             .recv()
             .map_err(|_| Error::Media("player thread died".into()))??;
-        Ok(Player { tx: Some(tx), shared, slot, info, worker: Some(worker) })
+        Ok(Player {
+            tx: Some(tx),
+            shared,
+            slot,
+            info,
+            worker: Some(worker),
+        })
     }
 
     fn send(&self, c: Cmd) {
@@ -225,7 +233,12 @@ impl Player {
     }
     /// Container indices of the audio streams.
     pub fn audio_tracks(&self) -> Vec<usize> {
-        self.info.streams.iter().filter(|s| s.kind == StreamKind::Audio).map(|s| s.index).collect()
+        self.info
+            .streams
+            .iter()
+            .filter(|s| s.kind == StreamKind::Audio)
+            .map(|s| s.index)
+            .collect()
     }
     /// Container indices of the text subtitle streams.
     pub fn subtitle_tracks(&self) -> Vec<usize> {
@@ -239,7 +252,10 @@ impl Player {
 }
 
 fn is_text_subtitle(codec: &str) -> bool {
-    matches!(codec, "subrip" | "srt" | "ass" | "ssa" | "mov_text" | "webvtt" | "text")
+    matches!(
+        codec,
+        "subrip" | "srt" | "ass" | "ssa" | "mov_text" | "webvtt" | "text"
+    )
 }
 
 impl Drop for Player {
@@ -285,7 +301,11 @@ fn fit_box(w: u32, h: u32, max: Option<(u32, u32)>) -> (u32, u32) {
     let Some((mw, mh)) = max else { return (w, h) };
     let k = (mw as f64 / w as f64).min(mh as f64 / h as f64).min(1.0);
     let even = |v: f64| ((v / 2.0).floor() as u32 * 2).max(2);
-    if k >= 1.0 { (w, h) } else { (even(w as f64 * k), even(h as f64 * k)) }
+    if k >= 1.0 {
+        (w, h)
+    } else {
+        (even(w as f64 * k), even(h as f64 * k))
+    }
 }
 
 impl Worker {
@@ -299,7 +319,11 @@ impl Worker {
         info: &MediaInfo,
     ) -> Result<Worker> {
         let has_video = info.streams.iter().any(|s| s.kind == StreamKind::Video);
-        let video = if has_video { Some(VideoCursor::open(&src)?) } else { None };
+        let video = if has_video {
+            Some(VideoCursor::open(&src)?)
+        } else {
+            None
+        };
         let fps = video
             .as_ref()
             .and_then(|v| v.fps)
@@ -447,10 +471,17 @@ impl Worker {
                 let to = secs(to).clamp(0.0, self.duration);
                 self.ended = false;
                 self.reanchor(to)?;
-                self.emit(Event::Seek { from: ns(from), to: ns(to) });
+                self.emit(Event::Seek {
+                    from: ns(from),
+                    to: ns(to),
+                });
             }
             Cmd::Rate(r) => {
-                let r = if r.is_finite() { r.clamp(MIN_RATE, MAX_RATE) } else { 1.0 };
+                let r = if r.is_finite() {
+                    r.clamp(MIN_RATE, MAX_RATE)
+                } else {
+                    1.0
+                };
                 let pos = self.position();
                 self.rate = r;
                 self.reanchor(pos)?;
@@ -465,7 +496,10 @@ impl Worker {
                 let to = (base + n as f64 / self.fps).clamp(0.0, self.duration);
                 self.ended = false;
                 self.reanchor(to)?;
-                self.emit(Event::Seek { from: ns(from), to: ns(to) });
+                self.emit(Event::Seek {
+                    from: ns(from),
+                    to: ns(to),
+                });
             }
             Cmd::Volume(v) => self.volume = if v.is_finite() { v.clamp(0.0, 2.0) } else { 1.0 },
             Cmd::Audio(t) => {
@@ -488,7 +522,9 @@ impl Worker {
     }
 
     fn fill_audio(&mut self) -> Result<()> {
-        let Some(a) = self.audio.as_mut() else { return Ok(()) };
+        let Some(a) = self.audio.as_mut() else {
+            return Ok(());
+        };
         let (rate, ch) = (self.out.rate() as f64, a.channels());
         let lead = (AUDIO_LEAD_S * rate) as u64;
         for _ in 0..64 {
@@ -515,7 +551,9 @@ impl Worker {
 
     /// Put the picture for `pos` in the slot if it changed.
     fn present(&mut self, pos: f64) -> Result<()> {
-        let Some(v) = self.video.as_mut() else { return Ok(()) };
+        let Some(v) = self.video.as_mut() else {
+            return Ok(());
+        };
         if v.frame_at(pos)?.is_none() {
             return Ok(());
         }
@@ -568,7 +606,11 @@ impl Worker {
         self.finish_subs(false);
         let text = subs::text_at(&self.cues, pos);
         let played = self.out.played().saturating_sub(self.anchor_played);
-        let buffered = if self.playing { self.written.saturating_sub(played) } else { 0 };
+        let buffered = if self.playing {
+            self.written.saturating_sub(played)
+        } else {
+            0
+        };
         let mut sh = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         sh.state = PlayerState {
             playing: self.playing,
