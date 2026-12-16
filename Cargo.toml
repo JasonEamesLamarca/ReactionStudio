@@ -19,6 +19,7 @@ rs-export = { path = "crates/rs-export" }
 rs-transcribe = { path = "crates/rs-transcribe" }
 rs-subtitles = { path = "crates/rs-subtitles" }
 rs-project = { path = "crates/rs-project" }
+rs-player = { path = "crates/rs-player" }
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format", "filter", "software-resampling", "software-scaling"] }
 whisper-rs = "0.16"
 rusqlite = { version = "0.44", features = ["bundled"] }
