@@ -88,8 +88,9 @@ Register-ScheduledTask -TaskName $task -Action $action -User "$env:COMPUTERNAME\
 Remove-Variable pw, cred
 Start-ScheduledTask -TaskName $task
 $deadline = (Get-Date).AddMinutes(10)
-do { Start-Sleep 2; $t = Get-ScheduledTask -TaskName $task } while ($t.State -eq 'Running' -or ((Get-Date) -lt $deadline -and $t.State -eq 'Queued'))
-$code = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult
+# 0x41303: the task has not run yet; 0x41301: it is running
+do { Start-Sleep 2; $code = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult }
+while ($code -in 0x41303, 0x41301 -and (Get-Date) -lt $deadline)
 Unregister-ScheduledTask -TaskName $task -Confirm:$false
 Result $(if ($code -eq 0) { 'PASS' } else { 'FAIL' }) 'run-as-user' "exit $code"
 
