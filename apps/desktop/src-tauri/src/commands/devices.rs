@@ -31,9 +31,9 @@ pub struct DevicesDto {
     pub warnings: Vec<String>,
 }
 
-/// The cameras found, then a test pattern (id `test`) that works without a camera; the
-/// microphones found.
-pub fn devices_list(_st: &AppState) -> ApiResult<DevicesDto> {
+/// The cameras and microphones found; with test devices on (`RS_TEST_DEVICES=1`), a test pattern
+/// camera (id `test`) after the real ones.
+pub fn devices_list(st: &AppState) -> ApiResult<DevicesDto> {
     let mut warnings = Vec::new();
     let mut cameras: Vec<CameraDto> = rs_capture::list_cameras()
         .unwrap_or_else(|e| {
@@ -55,15 +55,9 @@ pub fn devices_list(_st: &AppState) -> ApiResult<DevicesDto> {
                 .collect(),
         })
         .collect();
-    cameras.push(CameraDto {
-        id: "test".into(),
-        name: "Test pattern".into(),
-        formats: vec![CameraFormat {
-            width: 640,
-            height: 360,
-            fps: 30.0,
-        }],
-    });
+    if st.inner.cfg.test_devices {
+        cameras.push(test_camera());
+    }
     let mics = rs_capture::list_mics()
         .unwrap_or_else(|e| {
             warnings.push(format!("microphones not listed: {e}"));
@@ -81,4 +75,16 @@ pub fn devices_list(_st: &AppState) -> ApiResult<DevicesDto> {
         mics,
         warnings,
     })
+}
+
+fn test_camera() -> CameraDto {
+    CameraDto {
+        id: "test".into(),
+        name: "Test pattern".into(),
+        formats: vec![CameraFormat {
+            width: 640,
+            height: 360,
+            fps: 30.0,
+        }],
+    }
 }
