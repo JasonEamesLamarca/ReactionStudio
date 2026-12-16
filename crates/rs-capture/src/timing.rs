@@ -7,7 +7,9 @@
 //! - an observation *earlier* than its mapped time is impossible, so the mapping is late: it
 //!   re-anchors at once when that error passes 20 ms;
 //! - otherwise it looks at the smallest lateness over each 1 s of device time, and re-anchors when
-//!   even that exceeds 20 ms (the device clock runs slow, or data was lost).
+//!   even that exceeds 20 ms (the device clock runs slow, or data was lost), or when it is below
+//!   -2 ms (the anchor itself was late: a delayed first callback would otherwise stamp the whole
+//!   session up to 20 ms in the future).
 //!
 //! Between re-anchors mapped times advance exactly with the device clock, so audio chunk times
 //! stay continuous. The drift estimate compares the smallest lateness of the first and the latest
@@ -16,6 +18,8 @@ use rs_core::time::Ns;
 
 const THRESHOLD_NS: i64 = 20_000_000;
 const WINDOW_NS: i64 = 1_000_000_000;
+/// A window whose smallest lateness is below this shows that the anchor was late.
+const EARLY_NS: i64 = -2_000_000;
 
 #[derive(Debug, Default, Clone)]
 pub struct Mapper {
@@ -54,7 +58,7 @@ impl Mapper {
         self.win_min = self.win_min.min(err);
         if dev - self.win_start >= WINDOW_NS {
             let m = self.win_min;
-            if m > THRESHOLD_NS {
+            if m > THRESHOLD_NS || m < EARLY_NS {
                 self.offset = Some(off + m);
                 self.reanchors += 1;
             }
