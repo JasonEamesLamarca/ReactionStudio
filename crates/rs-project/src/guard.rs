@@ -37,7 +37,9 @@ fn resolve(path: &Path) -> Result<std::path::PathBuf> {
 
 /// Refuse an output path that is the project's original media or lies inside `sessions/`
 /// (spec §14: originals and captures are never modified).
+/// Network outputs are refused like network sources ([`rs_core::paths::check_local`]).
 pub fn guard_output(p: &Project, dir: &Path, out: &Path) -> Result<()> {
+    rs_core::paths::check_local(out)?;
     let target = resolve(out)?;
     let src = resolve(&p.source_path(dir)?)?;
     let sessions = resolve(&dir.join("sessions"))?;

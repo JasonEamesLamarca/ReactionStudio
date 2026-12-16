@@ -54,6 +54,10 @@ pub enum CameraBackend {
     V4l2 {
         device: String,
     },
+    /// DirectShow device by friendly name (Windows).
+    Dshow {
+        name: String,
+    },
     /// lavfi `testsrc2`: a moving test picture at the wanted size and rate.
     TestPattern,
 }
@@ -130,10 +134,18 @@ fn open_input(spec: &CameraSpec) -> Result<ff::format::context::Input> {
             let mut d = ff::Dictionary::new();
             d.set("video_size", &format!("{}x{}", w.width, w.height));
             d.set("framerate", &format!("{}/{}", w.fps.0, w.fps.1));
+            #[cfg(target_os = "linux")]
             if let Some(pf) = crate::devices::v4l2_input_format(device, w) {
                 d.set("input_format", pf);
             }
             ("video4linux2", device.clone(), d)
+        }
+        CameraBackend::Dshow { name } => {
+            let w = &spec.want;
+            let mut d = ff::Dictionary::new();
+            d.set("video_size", &format!("{}x{}", w.width, w.height));
+            d.set("framerate", &format!("{}/{}", w.fps.0, w.fps.1));
+            ("dshow", format!("video={name}"), d)
         }
     };
     opts.set("thread_queue_size", "16");
@@ -147,8 +159,18 @@ fn open_input(spec: &CameraSpec) -> Result<ff::format::context::Input> {
     }
     // SAFETY: non-null static AVInputFormat.
     let fmt = unsafe { ff::format::format::Input::wrap(ptr as *mut _) };
-    let ctx = ff::format::open_with(&url, &ff::format::format::Format::Input(fmt), opts)
-        .map_err(|e| ff_err(&format!("open camera {url}"), e))?;
+    let ctx = match ff::format::open_with(&url, &ff::format::format::Format::Input(fmt), opts) {
+        // a DirectShow camera that does not offer the wanted size or rate: its default
+        Err(_) if matches!(spec.backend, CameraBackend::Dshow { .. }) => {
+            let mut d = ff::Dictionary::new();
+            d.set("thread_queue_size", "16");
+            // SAFETY: the same non-null static AVInputFormat as above.
+            let again = unsafe { ff::format::format::Input::wrap(ptr as *mut _) };
+            ff::format::open_with(&url, &ff::format::format::Format::Input(again), d)
+        }
+        r => r,
+    }
+    .map_err(|e| ff_err(&format!("open camera {url}"), e))?;
     Ok(ctx.input())
 }
 

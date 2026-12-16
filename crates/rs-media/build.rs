@@ -29,6 +29,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
     println!("cargo:rerun-if-env-changed=PKG_CONFIG_PATH");
     let Some(inc) = include_dir() else { return };
+    // re-run when the headers appear or change, also after a build that found none
+    println!("cargo:rerun-if-changed={}", inc.display());
     let mut majors = Vec::new();
     for (dir, prefix) in LIBS {
         // most libraries keep the major in version_major.h; libavutil keeps it in version.h

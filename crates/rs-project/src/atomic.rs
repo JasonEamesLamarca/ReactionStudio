@@ -31,13 +31,57 @@ pub fn atomic_write_with(
         f.sync_all()?;
         drop(f);
         before_rename()?;
-        std::fs::rename(&tmp, path)?;
+        replace(&tmp, path)?;
         sync_dir(dir)
     })();
     if r.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
     r
+}
+
+#[cfg(not(windows))]
+fn replace(tmp: &Path, path: &Path) -> Result<()> {
+    Ok(std::fs::rename(tmp, path)?)
+}
+
+/// `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`, retried for up to 1 s while another program
+/// (an antivirus scanner, the search indexer) holds `path` open without delete sharing.
+#[cfg(windows)]
+fn replace(tmp: &Path, path: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const ERROR_LOCK_VIOLATION: i32 = 33;
+    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let (from, to) = (wide(tmp), wide(path));
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        // SAFETY: both are NUL-terminated UTF-16 strings that outlive the call.
+        if unsafe {
+            MoveFileExW(
+                from.as_ptr(),
+                to.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        } != 0
+        {
+            return Ok(());
+        }
+        let e = std::io::Error::last_os_error();
+        let busy = matches!(
+            e.raw_os_error(),
+            Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+        );
+        if !busy || Instant::now() >= deadline {
+            return Err(e.into());
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
 }
 
 #[cfg(unix)]

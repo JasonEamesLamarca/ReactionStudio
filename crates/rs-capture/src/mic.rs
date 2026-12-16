@@ -191,6 +191,36 @@ impl Producer {
     }
 }
 
+/// Device id of the software test microphone: a paced 1 kHz tone at -12 dBFS, delivered through
+/// the same path as a real device (rings, timestamps, gain, meter). For tests on machines without
+/// a sound device; never listed by `list_mics`.
+pub const TEST_MIC: &str = "test";
+
+/// Feed `p` a 1 kHz tone in 10 ms buffers, paced to real time, until `stop` says so.
+fn run_test_tone(p: &mut Producer, rate: u32, stop: &std::sync::mpsc::Receiver<()>) {
+    let per = (rate / 100) as usize;
+    let step = std::f32::consts::TAU * 1000.0 / rate as f32;
+    let (start, mut phase, mut sent) = (std::time::Instant::now(), 0f32, 0u64);
+    let mut buf = vec![0f32; per];
+    loop {
+        // the next buffer is due when its last sample has "been recorded"
+        let due = start + Duration::from_secs_f64((sent + per as u64) as f64 / rate as f64);
+        // sleep, not recv_timeout: on Windows only sleep uses a high-resolution timer, and a
+        // 15.6 ms wake-up jitter would deliver the tone in bursts, unlike a real device
+        std::thread::sleep(due.saturating_duration_since(std::time::Instant::now()));
+        match stop.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            _ => return,
+        }
+        for s in &mut buf {
+            *s = 0.25 * phase.sin();
+            phase = (phase + step) % std::f32::consts::TAU;
+        }
+        p.push(&buf);
+        sent += per as u64;
+    }
+}
+
 impl MicCapture {
     pub fn open(spec: &MicSpec, clock: Arc<dyn Clock>) -> Result<MicCapture> {
         rs_media::init();
@@ -210,6 +240,23 @@ impl MicCapture {
             .name("rs-mic".into())
             .spawn(move || {
                 use cpal::traits::{DeviceTrait, StreamTrait};
+                if sp.device.as_deref() == Some(TEST_MIC) {
+                    let rate = 48000;
+                    let (sp_tx, sc_rx) = rtrb::RingBuffer::<f32>::new(rate as usize * 4);
+                    let (mp_tx, mc_rx) = rtrb::RingBuffer::<(u64, i64)>::new(4096);
+                    let mut p = Producer {
+                        samples: sp_tx,
+                        marks: mp_tx,
+                        frames: 0,
+                        ch: 1,
+                        clock,
+                        status: st.clone(),
+                    };
+                    let _ = ready_tx.send(Ok((rate, 1, sc_rx, mc_rx)));
+                    run_test_tone(&mut p, rate, &stop_rx);
+                    st.closed.store(true, Ordering::SeqCst);
+                    return;
+                }
                 let build = || -> Result<_> {
                     let host = cpal::default_host();
                     let dev = find_device(&host, sp.device.as_deref())?;

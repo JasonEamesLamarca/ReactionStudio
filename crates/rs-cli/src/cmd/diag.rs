@@ -55,38 +55,16 @@ fn version(v: u32) -> String {
     format!("{}.{}.{}", v >> 16, (v >> 8) & 0xff, v & 0xff)
 }
 
-/// `/proc/meminfo` values in bytes (Linux only).
+/// Physical memory in bytes (Linux and Windows; null elsewhere).
 fn memory() -> Value {
-    let Ok(m) = std::fs::read_to_string("/proc/meminfo") else {
-        return Value::Null;
-    };
-    let get = |k: &str| {
-        m.lines()
-            .find(|l| l.starts_with(k))
-            .and_then(|l| l.split_whitespace().nth(1))
-            .and_then(|v| v.parse::<u64>().ok())
-            .map(|kb| kb * 1024)
-    };
-    json!({"total_bytes": get("MemTotal:"), "available_bytes": get("MemAvailable:")})
-}
-
-#[cfg(unix)]
-fn disk_free(path: &std::path::Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: valid NUL-terminated path and a zeroed out-struct of the right type.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
+    match rs_core::sys::memory() {
+        Some(m) => json!({"total_bytes": m.total, "available_bytes": m.available}),
+        None => Value::Null,
     }
-    #[allow(clippy::unnecessary_cast)] // field widths differ between platforms
-    Some(st.f_bavail as u64 * st.f_frsize as u64)
 }
 
-/// Not implemented off Unix yet (Plan 3 adds Windows).
-#[cfg(not(unix))]
-fn disk_free(_path: &std::path::Path) -> Option<u64> {
-    None
+fn disk_free(path: &std::path::Path) -> Option<u64> {
+    rs_core::sys::free_bytes(path).ok()
 }
 
 pub fn diagnostics() -> Result<Out> {

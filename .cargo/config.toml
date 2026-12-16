@@ -1,0 +1,8 @@
+# Windows: link the MSVC C/C++ runtime statically, in Rust and in the C/C++ dependencies built by
+# the cc and cmake crates (whisper.cpp builds with /MT). The packages then need no Visual C++
+# Redistributable (VCRUNTIME140.dll, MSVCP140.dll). Tests build the same way as the packages.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

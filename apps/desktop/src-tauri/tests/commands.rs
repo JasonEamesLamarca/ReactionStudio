@@ -1,16 +1,21 @@
 //! The app backend without a window: commands are plain functions over `AppState`, events go to
-//! an in-memory sink. Recording uses the test-pattern camera and the virtual mic `rs_test`
-//! (see `rs_testkit::mic`).
+//! an in-memory sink. Recording uses the test-pattern camera and the software test microphone
+//! (`rs_capture::TEST_MIC`), which needs no sound device; the Linux PulseAudio mic `rs_test`
+//! (`rs_testkit::mic`) is only checked for being listed.
 use rs_app::commands::{devices, export, player, project, record, settings};
 use rs_app::state::{AppConfig, AppState, EventSink};
+use rs_capture::TEST_MIC;
 use rs_media::slot::FrameSlot;
 use rs_media::{MediaSource, StreamKind, probe};
 use rs_session::journal::{Event, read_journal};
 use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
+#[cfg(target_os = "linux")]
 use rs_testkit::mic::TestMic;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+#[cfg(target_os = "linux")]
+use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -100,16 +105,22 @@ fn new_project(a: &App) -> project::ProjectDto {
     project::project_create(&a.st, src, "Test".into()).unwrap()
 }
 
-static MIC: OnceLock<TestMic> = OnceLock::new();
 static SERIAL: Mutex<()> = Mutex::new(());
 
-/// The virtual mic; tests that record take turns on it.
+/// Tests that record take turns (one recording at a time, as in the app).
 fn mic() -> MutexGuard<'static, ()> {
-    let g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The Linux virtual PulseAudio mic `rs_test`, for the listing test.
+#[cfg(target_os = "linux")]
+fn pulse_mic() -> MutexGuard<'static, ()> {
+    static MIC: OnceLock<TestMic> = OnceLock::new();
+    let g = mic();
     MIC.get_or_init(|| {
         let m = TestMic::start().expect("virtual test mic (pulseaudio, pacat, ALSA pulse plugin)");
-        // SAFETY: set once, under SERIAL, before the first ALSA call in this process; tests that
-        // do not record never touch ALSA.
+        // SAFETY: set once, under SERIAL, before the first ALSA call in this process; the other
+        // tests use the software test mic and never touch ALSA.
         unsafe { std::env::set_var("ALSA_CONFIG_PATH", m.alsa_config()) };
         m
     });
@@ -134,7 +145,7 @@ fn record_session(a: &App, p: &project::ProjectDto) -> String {
         &a.st,
         record::DeviceArgs {
             camera: Some("test".into()),
-            mic: Some("rs_test".into()),
+            mic: Some(TEST_MIC.into()),
             gain_db: 0.0,
         },
     )
@@ -144,7 +155,7 @@ fn record_session(a: &App, p: &project::ProjectDto) -> String {
         &a.st,
         record::RecordArgs {
             camera: Some("test".into()),
-            mic: Some("rs_test".into()),
+            mic: Some(TEST_MIC.into()),
             gain_db: 0.0,
             mirror: true,
         },
@@ -224,7 +235,7 @@ fn record_session_with_test_devices() {
     let _m = mic();
     let a = app();
     let d = devices::devices_list(&a.st).unwrap();
-    assert!(d.mics.iter().any(|m| m.id.contains("rs_test")), "{d:?}");
+    assert!(d.mics.iter().any(|m| m.id == TEST_MIC), "test mic listed: {d:?}");
     assert!(d.cameras.iter().any(|c| c.id == "test"), "test devices on: {d:?}");
     let p = new_project(&a);
     let id = record_session(&a, &p);
@@ -260,7 +271,7 @@ fn record_start_twice_is_busy() {
     player::player_open(&a.st, p.path.clone()).unwrap();
     let args = || record::RecordArgs {
         camera: Some("test".into()),
-        mic: Some("rs_test".into()),
+        mic: Some(TEST_MIC.into()),
         gain_db: 0.0,
         mirror: false,
     };
@@ -562,7 +573,7 @@ fn barcode_test_camera_frames_carry_their_session_time() {
         &a.st,
         record::DeviceArgs {
             camera: Some("test-barcode".into()),
-            mic: Some("rs_test".into()),
+            mic: Some(TEST_MIC.into()),
             gain_db: 0.0,
         },
     )
@@ -572,7 +583,7 @@ fn barcode_test_camera_frames_carry_their_session_time() {
         &a.st,
         record::RecordArgs {
             camera: Some("test-barcode".into()),
-            mic: Some("rs_test".into()),
+            mic: Some(TEST_MIC.into()),
             gain_db: 0.0,
             mirror: false,
         },
@@ -617,7 +628,7 @@ fn barcode_test_camera_needs_test_devices() {
         &st,
         record::DeviceArgs {
             camera: Some("test-barcode".into()),
-            mic: Some("rs_test".into()),
+            mic: Some(TEST_MIC.into()),
             gain_db: 0.0,
         },
     )
@@ -628,7 +639,7 @@ fn barcode_test_camera_needs_test_devices() {
 fn devices_args() -> record::RecordArgs {
     record::RecordArgs {
         camera: Some("test".into()),
-        mic: Some("rs_test".into()),
+        mic: Some(TEST_MIC.into()),
         gain_db: 0.0,
         mirror: false,
     }
@@ -749,4 +760,163 @@ fn crashed_session_is_recovered_on_open() {
     assert!(sdir.join("session.json").is_file());
     let j = read_journal(&sdir.join("journal.jsonl")).unwrap();
     assert!(matches!(j.last().map(|e| e.ev), Some(Event::Stop)));
+}
+
+/// The PulseAudio mic of the Linux lab is listed by the real device listing.
+#[cfg(target_os = "linux")]
+#[test]
+fn pulse_mic_is_listed() {
+    let _m = pulse_mic();
+    let a = app();
+    let d = devices::devices_list(&a.st).unwrap();
+    assert!(d.mics.iter().any(|m| m.id.contains("rs_test")), "{d:?}");
+}
+
+#[test]
+fn test_mic_needs_test_devices() {
+    let _m = mic();
+    let tmp = tempfile::tempdir().unwrap();
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: Arc::new(Events::default()),
+        audio: rs_app::state::null_audio(),
+        stage: Arc::new(FrameSlot::new()),
+        test_devices: false,
+    })
+    .unwrap();
+    let d = devices::devices_list(&st).unwrap();
+    assert!(
+        d.mics.iter().all(|m| m.id != TEST_MIC),
+        "test mic listed while off: {d:?}"
+    );
+    let e = record::preview_start(
+        &st,
+        record::DeviceArgs {
+            camera: Some("test".into()),
+            mic: Some(TEST_MIC.into()),
+            gain_db: 0.0,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+    assert!(e.message.contains("RS_TEST_DEVICES"), "{e:?}");
+}
+
+/// The first `job://done` or `job://failed` event of `job`.
+fn job_end(a: &App, job: &str, secs: f64) -> (String, Value) {
+    let end = Instant::now() + Duration::from_secs_f64(secs);
+    loop {
+        if let Some((n, v)) =
+            a.ev.0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(n, v)| (n == "job://done" || n == "job://failed") && v["id"] == job)
+        {
+            return (n.clone(), v.clone());
+        }
+        assert!(Instant::now() < end, "job {job} did not end within {secs} s");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Review Focus 1: accented and non-Latin folder names for the source, the project and the
+/// exports.
+#[test]
+fn unicode_paths_round_trip() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("José Ñ").join("Vídeos");
+    std::fs::create_dir_all(&root).unwrap();
+    let ev = Arc::new(Events::default());
+    let stage = Arc::new(FrameSlot::new());
+    let st = AppState::new(AppConfig {
+        config_dir: root.join("config"),
+        data_dir: root.join("data"),
+        projects_dir: root.join("Proyectos ñandú"),
+        events: ev.clone(),
+        audio: rs_app::state::null_audio(),
+        stage: stage.clone(),
+        test_devices: true,
+    })
+    .unwrap();
+    let a = App { st, ev, stage, tmp };
+    let src = source(&root);
+    let p = project::project_create(&a.st, src, "Reacción 日本".into()).unwrap();
+    assert!(Path::new(&p.path).starts_with(&root), "{p:?}");
+    let _m = mic();
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let out = root.join("Exportación");
+    for kind in [export::ExportKind::Reaction, export::ExportKind::Combined] {
+        let job = export::export_start(&a.st, kind, sid.clone(), out.clone(), None).unwrap();
+        let (n, v) = job_end(&a, &job, 180.0);
+        assert_eq!(n, "job://done", "{v}");
+        let outputs: Vec<PathBuf> = serde_json::from_value(v["outputs"].clone()).unwrap();
+        for o in &outputs {
+            assert!(o.starts_with(&out) && o.is_file(), "{o:?}");
+        }
+    }
+    assert!(out.join("reaction.mp4").is_file() && out.join("combined.mp4").is_file());
+}
+
+/// Windows network paths are refused with the same message wherever a path comes in.
+#[cfg(windows)]
+#[test]
+fn network_source_is_refused() {
+    use rs_core::paths::NETWORK_PATH_MESSAGE;
+    let a = app();
+    let unc = PathBuf::from(r"\\server\share\video.mp4");
+    for e in [
+        project::project_create(&a.st, unc.clone(), "Net".into()).unwrap_err(),
+        project::project_open(&a.st, PathBuf::from(r"\\server\share\project")).unwrap_err(),
+        project::media_inspect(&a.st, unc.clone()).unwrap_err(),
+    ] {
+        assert_eq!(e.code, "invalid", "{e:?}");
+        assert!(e.message.contains(NETWORK_PATH_MESSAGE), "{e:?}");
+    }
+    // exports into a network folder are refused too
+    let p = new_project(&a);
+    let _m = mic();
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let e = export::export_start(
+        &a.st,
+        export::ExportKind::Reaction,
+        sid,
+        PathBuf::from(r"\\server\share\out"),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+    assert!(e.message.contains(NETWORK_PATH_MESSAGE), "{e:?}");
+}
+
+/// Review Focus 5: an export path longer than 260 characters either works or fails cleanly
+/// (`invalid` or `io`), never with a panic or a hang.
+#[test]
+fn export_into_long_path() {
+    let a = app();
+    let p = new_project(&a);
+    let _m = mic();
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let mut out = a.tmp.path().to_path_buf();
+    while out.as_os_str().len() < 300 {
+        out = out.join("a-rather-long-folder-name-for-exports");
+    }
+    match export::export_start(&a.st, export::ExportKind::Reaction, sid, out.clone(), None) {
+        Ok(job) => {
+            let (n, v) = job_end(&a, &job, 180.0);
+            if n == "job://done" {
+                let outputs: Vec<PathBuf> = serde_json::from_value(v["outputs"].clone()).unwrap();
+                assert!(outputs.iter().all(|o| o.is_file()), "{v}");
+            } else {
+                let code = v["error"]["code"].as_str().unwrap_or_default().to_string();
+                assert!(code == "invalid" || code == "io", "{v}");
+            }
+        }
+        Err(e) => assert!(e.code == "invalid" || e.code == "io", "{e:?}"),
+    }
 }

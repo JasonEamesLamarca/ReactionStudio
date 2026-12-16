@@ -2,8 +2,13 @@
 use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::process::{Command, Output};
+// only the SIGINT tests (Linux) drive a child process by hand
+#[cfg(target_os = "linux")]
+use std::{
+    process::Stdio,
+    time::{Duration, Instant},
+};
 
 fn bin(home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_reactionstudio"));
@@ -359,9 +364,9 @@ fn diagnostics_reports_gpl_x264() {
     assert!(v["disk"]["free_bytes"].as_u64().is_some(), "{v}");
 }
 
+/// The file's full contents: comparing them proves the file is unchanged, on every platform.
 fn sha(p: &Path) -> Vec<u8> {
-    let o = Command::new("sha256sum").arg(p).output().unwrap();
-    o.stdout
+    std::fs::read(p).unwrap()
 }
 
 /// `-o` must never replace the original video or a session's captures (spec §14).
@@ -491,7 +496,13 @@ fn journal(proj: &Path, session: &Value) -> Vec<Value> {
 fn live_record_test_devices() {
     let tmp = tempfile::tempdir().unwrap();
     let h = tmp.path();
+    // Linux records the virtual ALSA mic (real cpal path); elsewhere the software test mic
+    #[cfg(target_os = "linux")]
     let mic = rs_testkit::mic::TestMic::start().unwrap();
+    #[cfg(target_os = "linux")]
+    let mic_id = "rs_test";
+    #[cfg(not(target_os = "linux"))]
+    let mic_id = rs_capture::TEST_MIC;
     let proj = live_project(h);
     let p = proj.to_str().unwrap();
     let script = h.join("events.json");
@@ -512,16 +523,15 @@ fn live_record_test_devices() {
         "--camera",
         "test",
         "--mic",
-        "rs_test",
+        mic_id,
         "--script",
         script.to_str().unwrap(),
         "--json",
     ];
-    let o = bin(h)
-        .env("ALSA_CONFIG_PATH", mic.alsa_config())
-        .args(args)
-        .output()
-        .unwrap();
+    let mut cmd = bin(h);
+    #[cfg(target_os = "linux")]
+    cmd.env("ALSA_CONFIG_PATH", mic.alsa_config());
+    let o = cmd.args(args).output().unwrap();
     eprintln!(
         "stdout: {}\nstderr: {}",
         String::from_utf8_lossy(&o.stdout),
@@ -564,7 +574,8 @@ fn live_record_test_devices() {
     assert_eq!(streams(&c, "audio").len(), 3);
 }
 
-#[cfg(unix)]
+// SIGINT and the PulseAudio test mic are Linux-only
+#[cfg(target_os = "linux")]
 #[test]
 fn live_record_sigint_stops() {
     let tmp = tempfile::tempdir().unwrap();
@@ -635,4 +646,48 @@ fn benchmark_small() {
     if cfg!(target_os = "linux") {
         assert!(v["peak_rss_mib"].as_f64().unwrap() > 0.0, "{v}");
     }
+}
+
+/// Review finding I2: `-o` outputs get the same network-path refusal as sources and projects.
+#[cfg(windows)]
+#[test]
+fn network_output_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let proj = live_project(h);
+    let p = proj.to_str().unwrap();
+    ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--live",
+            "--duration",
+            "1",
+            "--camera",
+            "test",
+            "--mic",
+            rs_capture::TEST_MIC,
+            "--json",
+        ],
+    );
+    let o = run(
+        h,
+        &[
+            "export",
+            p,
+            "--asset",
+            "timeline",
+            "-o",
+            r"\\server\share\timeline.json",
+            "--json",
+        ],
+    );
+    assert_ne!(o.status.code(), Some(0));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains(rs_core::paths::NETWORK_PATH_MESSAGE),
+        "stderr: {err}"
+    );
 }

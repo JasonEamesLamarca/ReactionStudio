@@ -36,6 +36,24 @@ timestamped frames and chunks, and must report device loss as an error rather th
 - cpal on Linux uses ALSA directly; on PulseAudio or PipeWire systems it goes through their ALSA
   plugins. The probe of ALSA and JACK devices prints noise on stderr on machines without sound cards.
 
+## Windows (Plan 3, as built)
+- **Camera:** libavdevice `dshow`. Devices are listed with `avdevice_list_input_sources`; ids are
+  `dshow:<friendly name>`. Opening asks for 1280x720 at 30 fps and falls back to the device's default
+  format; dshow picks the matching pin. No Media Foundation format enumeration: a camera without
+  720p30 records at whatever its default is, and two cameras with the same friendly name cannot be
+  told apart.
+- **Microphone:** cpal's WASAPI host (the default on Windows); ids are cpal's device ids (`devices list`
+  prints them with the device name; `--mic` accepts either).
+- **Test devices:** the camera test pattern as on Linux, and a software test microphone (`test`,
+  a paced synthetic tone through the same chunking, stamping and gain as a device) instead of the
+  Linux PulseAudio null sink. Both are listed only with `RS_TEST_DEVICES=1` (or `--camera test` /
+  `--mic test` in the CLI).
+- Evidence: Windows 11 x64 VM, which has no camera and no audio endpoint: the workspace tests, app
+  command tests and the WebDriver end-to-end run (3 of 3, camera timing error at most 19.9 ms) all use
+  the test devices. dshow and WASAPI on real hardware: not tested yet; the first run is the
+  winarm-laptop checklist (`docs/testing/hardware-test-windows.md`). The Media Foundation fallback
+  stays the plan if dshow proves unreliable there.
+
 ## Evidence
 Lab only (no camera in the lab): `crates/rs-capture/tests/` (test pattern, virtual microphone through
 a private PulseAudio null sink), `apps/desktop/src-tauri/tests/commands.rs`, and the WebDriver

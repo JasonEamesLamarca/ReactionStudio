@@ -94,3 +94,18 @@ latency/AEC on hardware, hardware encoders, iOS on device, macOS runtime. These 
   - Both resolve over Tailscale, but port 22 was closed on both (checked 2026-12-15). Hardware runs need SSH
     enabled, or the owner runs the provided test scripts and returns the reports.
 - **D5 — open:** no Mac; macOS/iOS limited to CI compile until a Mac and Apple account are available.
+
+## 6. Implementation plans (as executed)
+
+The phases above were cut into implementation plans under `docs/superpowers/plans/`:
+
+| Plan | File | Scope | State |
+|---|---|---|---|
+| 1 | `2026-12-15-engine-and-cli.md` | Rust engine and `reactionstudio` CLI (P0, T1.1–T1.7) | merged to `main` (PR #1) |
+| 2 | `2026-12-16-linux-desktop-app.md` | Linux desktop app: native stage, live capture, UI, `.deb`/AppImage, linux-laptop kit (T1.8) | merged to `main` (PR #2); linux-laptop hardware test pending |
+| 3 | `2026-12-16-windows-desktop-app.md` | Windows desktop app, x64 and ARM64: FFmpeg cross-build, dshow camera, Win32 stage, NSIS installer and portable ZIP, winarm-laptop kit | branch `plan3-windows-desktop`; winarm-laptop hardware test pending |
+| 4 | not written | spec §14 editors (subtitles, PiP on export), hardware encoder probing, 2-hour soak test (P2) | — |
+| 5 | not written | macOS, Android, iOS, CI, release and publication (P3, P4) | — |
+
+Plan 1's own roadmap called its later plans "Plan 3 — project features and reliability" and
+"Plan 4 — platforms"; Plan 2 moved Windows into Plan 3, so those became Plans 4 and 5.

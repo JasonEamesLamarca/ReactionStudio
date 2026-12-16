@@ -27,6 +27,8 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 clap = { version = "4.6", features = ["derive"] }
 ctrlc = "3.5"
 libc = "0.2"
+# Win32 calls (free space, memory, devices, stage); 0.61 is already in the lockfile through Tauri
+windows-sys = "0.61"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
@@ -43,4 +45,10 @@ rtrb = "0.3"
 url = "2"
 
 [profile.dev.package."*"]
+opt-level = 2
+
+# Build scripts and their dependencies (bindgen for ffmpeg-sys-next) optimised in release too, as
+# the dev profile's package."*" already does: unoptimised bindgen overflows the 1 MB main-thread
+# stack of a Windows build script on the FFmpeg headers.
+[profile.release.build-override]
 opt-level = 2
