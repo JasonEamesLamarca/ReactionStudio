@@ -14,14 +14,5 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 # The cmake crate passes its own CMAKE_CXX_FLAGS, which drops CMake's MSVC default /EHsc;
 # whisper.cpp uses C++ exceptions.
 string(APPEND CMAKE_CXX_FLAGS " /EHsc")
-# The Rust side links the C runtime statically (.cargo/config.toml, +crt-static). whisper.cpp asks
-# for CMake 3.5, which leaves CMP0091 OLD, so CMake ignores CMAKE_MSVC_RUNTIME_LIBRARY and puts /MD
-# in CMAKE_<LANG>_FLAGS_<CONFIG>, after the cmake crate's -MT; the link then fails. A policy default
-# set here comes too late (cmake_minimum_required has already run), so the per-config flags are
-# seeded with the static runtime: CMake's own defaults never replace an existing cache entry.
-foreach(lang C CXX)
-  set(CMAKE_${lang}_FLAGS_RELEASE "/MT /O2 /Ob2 /DNDEBUG" CACHE STRING "" FORCE)
-  set(CMAKE_${lang}_FLAGS_MINSIZEREL "/MT /O1 /Ob1 /DNDEBUG" CACHE STRING "" FORCE)
-  set(CMAKE_${lang}_FLAGS_RELWITHDEBINFO "/MT /Zi /O2 /Ob1 /DNDEBUG" CACHE STRING "" FORCE)
-  set(CMAKE_${lang}_FLAGS_DEBUG "/MTd /Zi /Ob0 /Od" CACHE STRING "" FORCE)
-endforeach()
+# The C runtime (static, to match Rust's +crt-static) is chosen in env.ps1 through
+# CMAKE_POLICY_DEFAULT_CMP0091 and CMAKE_MSVC_RUNTIME_LIBRARY, for both architectures.
