@@ -28,6 +28,7 @@ Last updated: 2026-12-16 (Plan 3, Windows desktop app, branch `plan3-windows-des
 | Plan 3, Task 5 (NSIS per-user installer, portable ZIP, static VC runtime) | PASS in the lab: x64 and ARM64 package checks; x64 installed, run and uninstalled as a standard user (`test-install.ps1`, 7/7) |
 | Plan 3, Task 6 (WebDriver end-to-end on Windows) | PASS in the lab: 3 of 3 runs as a standard user; camera timing error ≤ 19.9 ms |
 | Plan 3, Task 7 (jasonyoga hardware test kit) | PASS in the lab: `hw-test-windows.ps1 -TestDevices` from the x64 portable folder: 8 PASS, 2 NOT EXECUTED (ffprobe not installed; A/V sync is manual); stub test reports a failed capture as FAIL, exit 1 |
+| Plan 3 final review fix pass (fresh reviewer; I1–I4) | PASS in the lab at `a887ef6`: mapped drives, `\\.\UNC` and `-o` network outputs refused; mapper acquisition window (no chunk stamped after it was seen); Windows replace waits out a sharing lock; stage layout after a window resize checked (did not reproduce). Each with a test that failed first, except the resize check (it passed on the old code). I5 (dshow buffer and ids) deferred to the hardware test |
 | Windows ARM64 | cross-built only; never run (no ARM64 Windows in the lab) |
 | Windows hardware test (jasonyoga) | NOT EXECUTED: needs the owner's go-ahead (`docs/testing/hardware-test-jasonyoga.md`) |
 | macOS, mobile | NOT EXECUTED (Plan 5) |
@@ -47,15 +48,29 @@ They are lab artefacts, not published. Simulated devices only: no real camera or
 
 | File | Bytes | SHA-256 |
 |---|---|---|
-| `ReactionStudio_0.1.0_x64-setup.exe` | 16447145 | `7e2b3bff84b53fc4c4f763f1c8152b781be620fc863abd6d6dff09ec1efef889` |
-| `ReactionStudio_0.1.0_x64-portable.zip` | 22398261 | `dee6952da4f0ef025a010b61c71c285b656451f67274803d1a063107bf92abeb` |
-| `ReactionStudio_0.1.0_arm64-setup.exe` | 14499540 | `1f663353b2eea0089cc5d5b304741b810d44b8c2b1ece8080d00d03ac678fe20` |
-| `ReactionStudio_0.1.0_arm64-portable.zip` | 20759104 | `4d321a16f84b5e7b5a5ca70e7867fd6469f32df9678b892a635289f4fcd5ea35` |
+| `ReactionStudio_0.1.0_x64-setup.exe` | 16444901 | `c7318479ffe0c174c7e5778b2c1d0102d22c1bbda6550769b9be1d8b8982b7b2` |
+| `ReactionStudio_0.1.0_x64-portable.zip` | 22400255 | `9c94c21ebc94087d4abd69f134f77ef00fa6ae2754777c70780c58ca7bb0c5f8` |
+| `ReactionStudio_0.1.0_arm64-setup.exe` | 14499185 | `742be4780ee5ecb85f32c3a700d92f05bd1db0400643d9c6f5db935dc80d417b` |
+| `ReactionStudio_0.1.0_arm64-portable.zip` | 20760275 | `dc184a3f0d19b20e50836e654d183f5c37077ae2686d4796d635bde4827b1150` |
 
-Built by `scripts/package-windows.ps1` at `966cde2`. Each carries our FFmpeg + x264 DLLs and links the
+Built by `scripts/package-windows.ps1` at `a887ef6` (after the final-review fixes). Each carries our FFmpeg + x264 DLLs and links the
 Visual C++ runtime statically; the package check (`dumpbin`) found every binary of the right
 architecture and every imported DLL either in the package or a Windows system DLL. Not code-signed:
 SmartScreen asks once ("More info → Run anyway"). Lab artefacts, not published.
+
+The Linux packages were rebuilt at the same commit: `ReactionStudio_0.1.0_amd64.deb` 24275204 bytes,
+`865f9781b2d42d15ff4ce391e97011d6d2a20806cfde5d0c56d48496687db1e9`; `ReactionStudio_0.1.0_amd64.AppImage`
+111139320 bytes, `1512df354e7925c3a2dab4221a62be52790793823a7ef5757958ac826bad843d`.
+
+Final gates at `a887ef6`:
+- Windows x64 VM: workspace 165/0, clippy ×2, stage selftest 3/3 (with the resize check), WebDriver
+  3/3 as a standard user (camera timing error 6.4 / −16.0 / 1.8 ms), install test 7/7, `hw-test-windows.ps1
+  -TestDevices` from the portable ZIP 8 PASS 2 NOT EXECUTED, both packages checked.
+- Linux LXC: fmt, clippy ×2, deny, workspace 167/0 twice, svelte-check 0/0, vitest 34/34, Playwright
+  12/12, WebDriver 3/3 (−5.7 / −6.2 / −28.9 ms), stage selftest 3/3, packages rebuilt, `hw-test-linux.sh
+  --test-devices` 8 PASS 2 NOT EXECUTED.
+- `cargo deny` runs on Linux only (not installed in the Windows VM); the dependency graph is the same
+  workspace lockfile.
 
 ## Test results (lab env rs-dev, Debian 13 LXC)
 
