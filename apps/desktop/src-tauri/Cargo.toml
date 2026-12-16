@@ -38,3 +38,8 @@ gtk = "0.18"
 [dev-dependencies]
 serde_json.workspace = true
 tempfile.workspace = true
+rs-testkit.workspace = true
+rs-session.workspace = true
+rs-export.workspace = true
+rs-project.workspace = true
+uuid.workspace = true
