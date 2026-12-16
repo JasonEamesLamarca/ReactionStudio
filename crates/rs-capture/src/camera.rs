@@ -164,7 +164,9 @@ fn open_input(spec: &CameraSpec) -> Result<ff::format::context::Input> {
         Err(_) if matches!(spec.backend, CameraBackend::Dshow { .. }) => {
             let mut d = ff::Dictionary::new();
             d.set("thread_queue_size", "16");
-            ff::format::open_with(&url, &ff::format::format::Format::Input(fmt), d)
+            // SAFETY: the same non-null static AVInputFormat as above.
+            let again = unsafe { ff::format::format::Input::wrap(ptr as *mut _) };
+            ff::format::open_with(&url, &ff::format::format::Format::Input(again), d)
         }
         r => r,
     }
