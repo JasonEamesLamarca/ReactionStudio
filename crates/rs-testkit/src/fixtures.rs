@@ -286,7 +286,13 @@ pub fn rotated_fixture(dir: &Path) -> Result<std::path::PathBuf> {
     let up = dir.join("upright.mp4");
     source_video(
         &up,
-        &FixtureSpec { duration_s: 1.0, fps: (30, 1), width: 180, height: 320, audio: None },
+        &FixtureSpec {
+            duration_s: 1.0,
+            fps: (30, 1),
+            width: 180,
+            height: 320,
+            audio: None,
+        },
     )?;
     let (up, side, rot, check) = (
         up.to_string_lossy().into_owned(),
@@ -296,12 +302,29 @@ pub fn rotated_fixture(dir: &Path) -> Result<std::path::PathBuf> {
     );
     let rot_s = rot.to_string_lossy().into_owned();
     let lossless = ["-c:v", "libx264", "-preset", "veryfast", "-qp", "0"];
-    ffmpeg_cli(&[strings(&["-i", &up, "-vf", "transpose=2"]), strings(&lossless), vec![side.clone()]].concat())?;
-    ffmpeg_cli(&strings(&["-display_rotation:v:0", "-90", "-i", &side, "-c", "copy", &rot_s]))?;
+    ffmpeg_cli(
+        &[
+            strings(&["-i", &up, "-vf", "transpose=2"]),
+            strings(&lossless),
+            vec![side.clone()],
+        ]
+        .concat(),
+    )?;
+    ffmpeg_cli(&strings(&[
+        "-display_rotation:v:0",
+        "-90",
+        "-i",
+        &side,
+        "-c",
+        "copy",
+        &rot_s,
+    ]))?;
     ffmpeg_cli(&[strings(&["-i", &rot_s]), strings(&lossless), vec![check.clone()]].concat())?;
     let n = crate::analyze::frame_indices(Path::new(&check), crate::analyze::Rect::full(180, 320))?.len();
     if n != 30 {
-        return Err(Error::Media(format!("rotated fixture: ffmpeg autorotate read {n}/30 barcodes")));
+        return Err(Error::Media(format!(
+            "rotated fixture: ffmpeg autorotate read {n}/30 barcodes"
+        )));
     }
     Ok(rot)
 }

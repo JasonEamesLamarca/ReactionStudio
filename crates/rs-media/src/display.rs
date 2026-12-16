@@ -19,7 +19,10 @@ pub struct DisplayTransform {
 
 impl Default for DisplayTransform {
     fn default() -> Self {
-        DisplayTransform { rotation: 0, sar: (1, 1) }
+        DisplayTransform {
+            rotation: 0,
+            sar: (1, 1),
+        }
     }
 }
 
@@ -72,7 +75,9 @@ impl DisplayTransform {
             };
             let s = (*p).sample_aspect_ratio;
             let s2 = (*st.as_ptr()).sample_aspect_ratio;
-            let sar = reduce(s.num, s.den).or_else(|| reduce(s2.num, s2.den)).unwrap_or((1, 1));
+            let sar = reduce(s.num, s.den)
+                .or_else(|| reduce(s2.num, s2.den))
+                .unwrap_or((1, 1));
             DisplayTransform { rotation, sar }
         }
     }
@@ -92,7 +97,11 @@ impl DisplayTransform {
             dw = dw * n / d;
         }
         let (dw, dh) = (even(dw), even(dh));
-        if self.rotation % 180 == 90 { (dh, dw) } else { (dw, dh) }
+        if self.rotation % 180 == 90 {
+            (dh, dw)
+        } else {
+            (dw, dh)
+        }
     }
 
     /// Apply to one frame; `out_w`x`out_h` is the wanted display size. YUV420P out.
@@ -102,7 +111,10 @@ impl DisplayTransform {
 
     /// A reusable transformer that keeps its scaler between frames.
     pub fn transformer(&self) -> Transformer {
-        Transformer { tf: *self, scaler: None }
+        Transformer {
+            tf: *self,
+            scaler: None,
+        }
     }
 }
 
@@ -115,7 +127,11 @@ impl Transformer {
     pub fn run(&mut self, src: &frame::Video, out_w: u32, out_h: u32) -> Result<frame::Video> {
         let rot = self.tf.rotation % 360;
         // size before rotation
-        let (pw, ph) = if rot % 180 == 90 { (out_h, out_w) } else { (out_w, out_h) };
+        let (pw, ph) = if rot % 180 == 90 {
+            (out_h, out_w)
+        } else {
+            (out_w, out_h)
+        };
         let scaled = if src.format() == format::Pixel::YUV420P && src.width() == pw && src.height() == ph {
             src.clone()
         } else {
@@ -145,7 +161,11 @@ impl Transformer {
         }
         let mut o = frame::Video::new(format::Pixel::YUV420P, out_w, out_h);
         for p in 0..3 {
-            let (iw, ih) = if p == 0 { (pw as usize, ph as usize) } else { (pw as usize / 2, ph as usize / 2) };
+            let (iw, ih) = if p == 0 {
+                (pw as usize, ph as usize)
+            } else {
+                (pw as usize / 2, ph as usize / 2)
+            };
             let (is, os) = (scaled.stride(p), o.stride(p));
             let inp = scaled.data(p);
             let out = o.data_mut(p);

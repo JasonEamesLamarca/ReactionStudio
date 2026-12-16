@@ -191,7 +191,10 @@ fn rotated_source_exports_upright() {
         .iter()
         .find(|s| s["codec_type"] == "video")
         .unwrap();
-    assert_eq!((vs["width"].as_u64(), vs["height"].as_u64()), (Some(180), Some(320)));
+    assert_eq!(
+        (vs["width"].as_u64(), vs["height"].as_u64()),
+        (Some(180), Some(320))
+    );
     let idx = frame_indices(&out, Rect::full(180, 320)).unwrap();
     assert!(idx.len() >= 150, "readable upright frames: {}", idx.len());
     assert_eq!(idx[0].1, 0);
