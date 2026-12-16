@@ -264,7 +264,7 @@ pub fn scale_video(src: &Path, dst: &Path, width: u32, height: u32) -> Result<()
     Ok(())
 }
 
-fn ffmpeg_cli(args: &[&str]) -> Result<()> {
+fn ffmpeg_cli(args: &[String]) -> Result<()> {
     let st = std::process::Command::new("ffmpeg")
         .args(["-v", "error", "-y"])
         .args(args)
@@ -275,24 +275,31 @@ fn ffmpeg_cli(args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+fn strings(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
 /// A phone-style clip in `dir`: the coded picture is an upright 180x320 barcode video (1 s, 30 fps)
 /// turned 90° counter-clockwise (320x180), with rotation metadata saying "turn it clockwise to
 /// display". Checks that ffmpeg's own autorotation shows the upright barcode. Needs the ffmpeg CLI.
 pub fn rotated_fixture(dir: &Path) -> Result<std::path::PathBuf> {
-    let s = |p: &std::path::PathBuf| p.to_string_lossy().into_owned();
     let up = dir.join("upright.mp4");
     source_video(
         &up,
         &FixtureSpec { duration_s: 1.0, fps: (30, 1), width: 180, height: 320, audio: None },
     )?;
-    let side = dir.join("sideways.mp4");
+    let (up, side, rot, check) = (
+        up.to_string_lossy().into_owned(),
+        dir.join("sideways.mp4").to_string_lossy().into_owned(),
+        dir.join("rot90.mp4"),
+        dir.join("rot90-check.mp4").to_string_lossy().into_owned(),
+    );
+    let rot_s = rot.to_string_lossy().into_owned();
     let lossless = ["-c:v", "libx264", "-preset", "veryfast", "-qp", "0"];
-    ffmpeg_cli(&[&["-i", &s(&up), "-vf", "transpose=2"][..], &lossless[..], &[&s(&side)][..]].concat())?;
-    let rot = dir.join("rot90.mp4");
-    ffmpeg_cli(&["-display_rotation:v:0", "-90", "-i", &s(&side), "-c", "copy", &s(&rot)])?;
-    let check = dir.join("rot90-check.mp4");
-    ffmpeg_cli(&[&["-i", &s(&rot)][..], &lossless[..], &[&s(&check)][..]].concat())?;
-    let n = crate::analyze::frame_indices(&check, crate::analyze::Rect::full(180, 320))?.len();
+    ffmpeg_cli(&[strings(&["-i", &up, "-vf", "transpose=2"]), strings(&lossless), vec![side.clone()]].concat())?;
+    ffmpeg_cli(&strings(&["-display_rotation:v:0", "-90", "-i", &side, "-c", "copy", &rot_s]))?;
+    ffmpeg_cli(&[strings(&["-i", &rot_s]), strings(&lossless), vec![check.clone()]].concat())?;
+    let n = crate::analyze::frame_indices(Path::new(&check), crate::analyze::Rect::full(180, 320))?.len();
     if n != 30 {
         return Err(Error::Media(format!("rotated fixture: ffmpeg autorotate read {n}/30 barcodes")));
     }
