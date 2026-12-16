@@ -205,9 +205,11 @@ fn run_test_tone(p: &mut Producer, rate: u32, stop: &std::sync::mpsc::Receiver<(
     loop {
         // the next buffer is due when its last sample has "been recorded"
         let due = start + Duration::from_secs_f64((sent + per as u64) as f64 / rate as f64);
-        let wait = due.saturating_duration_since(std::time::Instant::now());
-        match stop.recv_timeout(wait) {
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        // sleep, not recv_timeout: on Windows only sleep uses a high-resolution timer, and a
+        // 15.6 ms wake-up jitter would deliver the tone in bursts, unlike a real device
+        std::thread::sleep(due.saturating_duration_since(std::time::Instant::now()));
+        match stop.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
             _ => return,
         }
         for s in &mut buf {
