@@ -288,7 +288,14 @@ fn export_combined_finishes_with_three_audio_tracks() {
     let sid = record_session(&a, &p);
     drop(_m);
     let out = a.tmp.path().join("out");
-    let job = export::export_start(&a.st, export::ExportKind::Combined, sid.clone(), out.clone(), None).unwrap();
+    let job = export::export_start(
+        &a.st,
+        export::ExportKind::Combined,
+        sid.clone(),
+        out.clone(),
+        None,
+    )
+    .unwrap();
     let done = a.ev.wait("job://done", 120.0, |v| v["id"] == job.as_str());
     let outputs: Vec<PathBuf> = serde_json::from_value(done["outputs"].clone()).unwrap();
     assert_eq!(outputs.len(), 1, "{done}");
@@ -510,7 +517,11 @@ fn export_subtitles_follow_the_transcript_and_can_be_turned_off() {
         }],
     };
     std::fs::create_dir_all(dir.join("transcripts")).unwrap();
-    std::fs::write(dir.join("transcripts").join(format!("{sid}.json")), serde_json::to_vec(&t).unwrap()).unwrap();
+    std::fs::write(
+        dir.join("transcripts").join(format!("{sid}.json")),
+        serde_json::to_vec(&t).unwrap(),
+    )
+    .unwrap();
     let burned = dir.join("subtitles").join(format!("{sid}.srt"));
     let out = a.tmp.path().join("out");
     let run = |kind, subs| {
@@ -521,10 +532,18 @@ fn export_subtitles_follow_the_transcript_and_can_be_turned_off() {
     assert!(!burned.exists(), "subtitles prepared although turned off");
     run(export::ExportKind::Reaction, None);
     assert!(burned.is_file(), "subtitles not prepared for burning");
-    let done = run(export::ExportKind::Subtitles { format: export::SubFormat::Vtt }, None);
+    let done = run(
+        export::ExportKind::Subtitles {
+            format: export::SubFormat::Vtt,
+        },
+        None,
+    );
     let vtt: PathBuf = serde_json::from_value(done["outputs"][0].clone()).unwrap();
     let text = std::fs::read_to_string(&vtt).unwrap();
-    assert!(text.starts_with("WEBVTT") && text.contains("hello there"), "{text}");
+    assert!(
+        text.starts_with("WEBVTT") && text.contains("hello there"),
+        "{text}"
+    );
 }
 
 /// The barcode test camera stamps each frame with its session frame index, so recordings can be
