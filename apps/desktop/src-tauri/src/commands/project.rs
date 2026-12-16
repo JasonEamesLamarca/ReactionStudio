@@ -167,11 +167,46 @@ pub fn project_open(st: &AppState, path: PathBuf) -> ApiResult<ProjectDto> {
         )));
     }
     let dir = std::path::absolute(&path)?;
-    let p = load(&dir)?;
+    let mut p = load(&dir)?;
+    if recover_sessions(st, &dir, &mut p) {
+        save(&dir, &p)?;
+    }
     touch_index(st, &p, &dir);
     let d = dto(&dir, &p);
     *lock(&st.inner.project) = Some(OpenProject { dir, p });
     Ok(d)
+}
+
+/// Sessions a crash or power loss left behind (a journal, no entry in the project) are finished
+/// and added to the project (spec: recoverable sessions). The session being recorded now is left
+/// alone, and so is a folder that cannot be recovered. Returns whether anything was added.
+fn recover_sessions(st: &AppState, dir: &Path, p: &mut Project) -> bool {
+    let live = lock(&st.inner.rec).as_ref().map(|r| r.id);
+    let Ok(entries) = std::fs::read_dir(dir.join("sessions")) else {
+        return false;
+    };
+    let mut found: Vec<(uuid::Uuid, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let id = uuid::Uuid::parse_str(e.file_name().to_str()?).ok()?;
+            let path = e.path();
+            (path.join("journal.jsonl").is_file() && !p.sessions.contains(&id) && Some(id) != live)
+                .then_some((id, path))
+        })
+        .collect();
+    // oldest first, as they were recorded
+    found.sort_by_key(|(_, path)| path.metadata().and_then(|m| m.modified()).ok());
+    let mut added = false;
+    for (id, path) in found {
+        match rs_session::recover::recover(&path) {
+            Ok(_) => {
+                p.sessions.push(id);
+                added = true;
+            }
+            Err(e) => eprintln!("reactionstudio: session {id} not recovered: {e}"),
+        }
+    }
+    added
 }
 
 /// Save the open project's export settings (layout, mix, quality).
