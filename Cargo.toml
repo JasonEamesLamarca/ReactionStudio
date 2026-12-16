@@ -46,3 +46,9 @@ url = "2"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Build scripts and their dependencies (bindgen for ffmpeg-sys-next) optimised in release too, as
+# the dev profile's package."*" already does: unoptimised bindgen overflows the 1 MB main-thread
+# stack of a Windows build script on the FFmpeg headers.
+[profile.release.build-override]
+opt-level = 2
