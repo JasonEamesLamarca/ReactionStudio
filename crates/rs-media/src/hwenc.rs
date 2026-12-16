@@ -72,6 +72,9 @@ fn probed() -> &'static Probed {
     static P: OnceLock<Probed> = OnceLock::new();
     P.get_or_init(|| {
         crate::init();
+        // An encoder that cannot open here is reported in `detail`; FFmpeg's own error lines
+        // for it would only be noise on stderr. `init` sets Error; restore that afterwards.
+        ff::log::set_level(ff::log::Level::Quiet);
         let mut vaapi_device = None;
         let info = candidates()
             .iter()
@@ -88,6 +91,7 @@ fn probed() -> &'static Probed {
                 EncoderInfo { name, kind, usable, detail }
             })
             .collect();
+        ff::log::set_level(ff::log::Level::Error);
         Probed { info, vaapi_device }
     })
 }
