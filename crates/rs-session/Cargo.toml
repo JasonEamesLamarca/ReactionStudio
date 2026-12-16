@@ -18,3 +18,5 @@ serde_json.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 rs-testkit.workspace = true
+# live-session tests export what they record (dev-only cycle; rs-export depends on rs-session)
+rs-export.workspace = true
