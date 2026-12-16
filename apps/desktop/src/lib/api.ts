@@ -1,0 +1,133 @@
+// Typed calls to the Rust backend (apps/desktop/src-tauri/src/commands) and its events.
+// Video frames never pass through here: the native stage paints them (spec §3).
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+export const API_ERROR_CODES = ["invalid", "io", "processing", "cancelled", "busy"] as const;
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+export type ApiError = { code: string; message: string };
+
+function isApiError(e: unknown): e is ApiError {
+  return typeof e === "object" && e !== null && typeof (e as ApiError).code === "string" && typeof (e as ApiError).message === "string";
+}
+
+/** Any thrown value as an ApiError; the message is kept for the details fold. */
+export function toApiError(e: unknown): ApiError {
+  if (isApiError(e)) return { code: e.code, message: e.message };
+  if (e instanceof Error) return { code: "unknown", message: e.message };
+  return { code: "unknown", message: String(e) };
+}
+
+/** The i18n key of the user-facing message for an error. */
+export function errorKey(e: unknown): string {
+  const code = isApiError(e) ? e.code : "";
+  return (API_ERROR_CODES as readonly string[]).includes(code) ? `error.${code}` : "error.unknown";
+}
+
+export type Corner = "TopLeft" | "TopRight" | "BottomLeft" | "BottomRight";
+export type PipPos = { Corner: Corner } | { Custom: { x_frac: number; y_frac: number } };
+export type Layout =
+  | { Pip: { pos: PipPos; width_frac: number; margin_px: number; opacity: number } }
+  | "SideBySide"
+  | "ReactionOnly"
+  | "OriginalOnly";
+export type ExportSettings = {
+  container: "Mp4" | "Mkv";
+  crf: number;
+  preset: string;
+  max_height: number | null;
+  layout: Layout;
+  mix: unknown;
+};
+export type Project = { id: string; name: string; path: string; source: string; sessions: string[]; export: ExportSettings };
+export type ProjectEntry = { id: string; name: string; path: string; updated_utc: number; exists: boolean };
+export type PlayerInfo = { duration_ms: number; audio_tracks: number[]; subtitle_tracks: number[] };
+export type PlayerState = {
+  playing: boolean;
+  rate: number;
+  position_ms: number;
+  duration_ms: number;
+  ended: boolean;
+  volume: number;
+  audio_track: number | null;
+  subtitle_track: number | null;
+  subtitle_text: string | null;
+};
+export type PlayerCmd =
+  | { type: "Play" }
+  | { type: "Pause" }
+  | { type: "Seek"; to_ms: number }
+  | { type: "Rate"; r: number }
+  | { type: "Step"; n: number }
+  | { type: "Volume"; v: number }
+  | { type: "Audio"; idx: number | null }
+  | { type: "Subtitle"; idx: number | null };
+export type Camera = { id: string; name: string; formats: { width: number; height: number; fps: number }[] };
+export type Mic = { id: string; name: string; default: boolean };
+export type Devices = { cameras: Camera[]; mics: Mic[]; warnings: string[] };
+export type RecordStatus = {
+  state: "previewing" | "recording" | "paused" | "stopped" | "failed";
+  error: string | null;
+  elapsed_ms: number;
+  camera_frames: number;
+  dropped_frames: number;
+  mic_peak_db: number;
+  free_bytes: number;
+  camera_ok: boolean;
+  mic_ok: boolean;
+};
+export type ExportKind =
+  | { type: "Reaction" }
+  | { type: "Combined" }
+  | { type: "AudioTracks" }
+  | { type: "Subtitles"; format: "srt" | "vtt" };
+export type Settings = {
+  theme: "system" | "light" | "dark";
+  language: string;
+  advanced: boolean;
+  models_dir: string | null;
+  model_download: boolean;
+};
+export type JobProgress = { id: string; fraction: number; stage: string };
+export type JobDone = { id: string; outputs: string[] };
+export type JobFailed = { id: string; error: ApiError };
+
+export const api = {
+  uiReady: () => invoke<void>("ui_ready"),
+  stageShow: (visible: boolean) => invoke<void>("stage_show", { visible }),
+  projectList: () => invoke<ProjectEntry[]>("project_list"),
+  projectCreate: (sourcePath: string, name: string) => invoke<Project>("project_create", { sourcePath, name }),
+  projectOpen: (path: string) => invoke<Project>("project_open", { path }),
+  projectSettingsSet: (exp: ExportSettings) => invoke<Project>("project_settings_set", { export: exp }),
+  playerOpen: (project: string) => invoke<PlayerInfo>("player_open", { project }),
+  playerCmd: (cmd: PlayerCmd) => invoke<PlayerState>("player_cmd", { cmd }),
+  devicesList: () => invoke<Devices>("devices_list"),
+  previewStart: (args: { camera: string | null; mic: string | null; gain_db: number }) => invoke<void>("preview_start", { args }),
+  previewStop: () => invoke<void>("preview_stop"),
+  recordStart: (args: { camera: string | null; mic: string | null; gain_db: number; mirror: boolean }) =>
+    invoke<string>("record_start", { args }),
+  recordPause: () => invoke<void>("record_pause"),
+  recordResume: () => invoke<void>("record_resume"),
+  recordStop: () => invoke<string>("record_stop"),
+  recordCancel: () => invoke<void>("record_cancel"),
+  /** `subtitles` false: no subtitles burned in even when the session has a transcript. */
+  exportStart: (kind: ExportKind, session: string, outDir: string, subtitles = true) =>
+    invoke<string>("export_start", { kind, session, outDir, subtitles }),
+  transcribeStart: (session: string, model: string, language: string) =>
+    invoke<string>("transcribe_start", { session, model, language }),
+  jobCancel: (id: string) => invoke<void>("job_cancel", { id }),
+  settingsGet: () => invoke<Settings>("settings_get"),
+  settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
+};
+
+export type Events = {
+  "player://state": PlayerState;
+  "record://status": RecordStatus;
+  "job://progress": JobProgress;
+  "job://done": JobDone;
+  "job://failed": JobFailed;
+};
+
+export function on<K extends keyof Events>(name: K, cb: (p: Events[K]) => void): Promise<UnlistenFn> {
+  return listen<Events[K]>(name, (e) => cb(e.payload));
+}

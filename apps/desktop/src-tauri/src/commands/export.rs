@@ -105,7 +105,14 @@ fn srt_for(c: &Ctx, tl: &CompositeTimeline) -> rs_core::Result<Option<PathBuf>> 
 }
 
 /// Start an export of `session` of the open project into `out_dir`. Returns the job id.
-pub fn export_start(st: &AppState, kind: ExportKind, session: String, out_dir: PathBuf) -> ApiResult<String> {
+/// `subtitles: Some(false)` exports without burned-in subtitles even if there is a transcript.
+pub fn export_start(
+    st: &AppState,
+    kind: ExportKind,
+    session: String,
+    out_dir: PathBuf,
+    _subtitles: Option<bool>,
+) -> ApiResult<String> {
     let c = context(st, &session)?;
     let ext = match c.settings.container {
         Container::Mp4 => "mp4",

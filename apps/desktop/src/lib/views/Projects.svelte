@@ -1,0 +1,99 @@
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { t } from "../i18n";
+  import { api, type ProjectEntry } from "../api";
+  import { attempt, openProject } from "../controller";
+  import { project, playerInfo, view } from "../stores";
+
+  const VIDEO = ["mp4", "mkv", "mov", "webm", "avi", "m4v"];
+  let entries = $state<ProjectEntry[]>([]);
+  let name = $state("");
+  let source = $state<string | null>(null);
+  let unlisten: (() => void) | undefined;
+
+  onMount(async () => {
+    entries = (await attempt(api.projectList())) ?? [];
+    try {
+      unlisten = await getCurrentWebview().onDragDropEvent((e) => {
+        if (e.payload.type === "drop" && e.payload.paths.length) pick(e.payload.paths[0]);
+      });
+    } catch {
+      // no drag and drop outside the app window (e.g. browser tests)
+    }
+  });
+  onDestroy(() => unlisten?.());
+
+  function pick(path: string) {
+    source = path;
+    if (!name.trim()) name = path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? "";
+  }
+
+  async function choose() {
+    const f = await attempt(open({ multiple: false, directory: false, filters: [{ name: $t("projects.video"), extensions: VIDEO }] }));
+    if (typeof f === "string") pick(f);
+  }
+
+  async function create() {
+    if (!source) return;
+    const p = await attempt(api.projectCreate(source, name.trim() || "Project"));
+    if (!p) return;
+    project.set(p);
+    view.set("studio");
+    const info = await attempt(api.playerOpen(p.path));
+    if (info) playerInfo.set(info);
+  }
+</script>
+
+<h1>{$t("projects.heading")}</h1>
+<section aria-labelledby="new-h" class="card">
+  <h2 id="new-h">{$t("projects.new")}</h2>
+  <div class="row">
+    <label for="pname">{$t("projects.name")}</label>
+    <input id="pname" bind:value={name} />
+    <button type="button" onclick={choose}>{$t("projects.chooseVideo")}</button>
+    <span>{source ?? $t("projects.dropHint")}</span>
+    <button type="button" disabled={!source} onclick={create}>{$t("projects.create")}</button>
+  </div>
+</section>
+{#if entries.length === 0}
+  <p>{$t("projects.empty")}</p>
+{:else}
+  <ul class="list">
+    {#each entries as e (e.id)}
+      <li>
+        <span class="pname">{e.name}</span>
+        <span class="path">{e.path}</span>
+        {#if e.exists}
+          <button type="button" aria-label={`${$t("projects.open")} ${e.name}`} onclick={() => openProject(e.path)}>{$t("projects.open")}</button>
+        {:else}
+          <span>{$t("projects.missing")}</span>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+{/if}
+
+<style>
+  .row,
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: center;
+  }
+  .list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .pname {
+    font-weight: 600;
+  }
+  .path {
+    font-size: 0.85em;
+    word-break: break-all;
+  }
+</style>

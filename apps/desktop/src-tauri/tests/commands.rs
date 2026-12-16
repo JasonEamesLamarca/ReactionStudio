@@ -292,7 +292,7 @@ fn export_combined_finishes_with_three_audio_tracks() {
     let sid = record_session(&a, &p);
     drop(_m);
     let out = a.tmp.path().join("out");
-    let job = export::export_start(&a.st, export::ExportKind::Combined, sid.clone(), out.clone()).unwrap();
+    let job = export::export_start(&a.st, export::ExportKind::Combined, sid.clone(), out.clone(), None).unwrap();
     let done = a.ev.wait("job://done", 120.0, |v| v["id"] == job.as_str());
     let outputs: Vec<PathBuf> = serde_json::from_value(done["outputs"].clone()).unwrap();
     assert_eq!(outputs.len(), 1, "{done}");
@@ -300,7 +300,7 @@ fn export_combined_finishes_with_three_audio_tracks() {
     assert_eq!(audio_streams(&outputs[0]), 3);
     a.ev.wait("job://progress", 0.1, |v| v["id"] == job.as_str());
     // audio tracks as separate files
-    let job2 = export::export_start(&a.st, export::ExportKind::AudioTracks, sid, out.clone()).unwrap();
+    let job2 = export::export_start(&a.st, export::ExportKind::AudioTracks, sid, out.clone(), None).unwrap();
     let done = a.ev.wait("job://done", 120.0, |v| v["id"] == job2.as_str());
     assert_eq!(done["outputs"].as_array().unwrap().len(), 3, "{done}");
 }
@@ -313,7 +313,7 @@ fn job_cancel_stops_export() {
     let sid = record_session(&a, &p);
     drop(_m);
     let out = a.tmp.path().join("out");
-    let job = export::export_start(&a.st, export::ExportKind::Combined, sid, out.clone()).unwrap();
+    let job = export::export_start(&a.st, export::ExportKind::Combined, sid, out.clone(), None).unwrap();
     export::job_cancel(&a.st, job.clone()).unwrap();
     let f = a.ev.wait("job://failed", 60.0, |v| v["id"] == job.as_str());
     assert_eq!(f["error"]["code"], "cancelled", "{f}");
@@ -333,6 +333,7 @@ fn export_unknown_session_is_invalid() {
         export::ExportKind::Reaction,
         uuid::Uuid::new_v4().to_string(),
         a.tmp.path().to_path_buf(),
+        None,
     )
     .unwrap_err();
     assert_eq!(e.code, "invalid", "{e:?}");
@@ -482,4 +483,41 @@ fn test_camera_listed_only_when_enabled() {
     .unwrap();
     let d = devices::devices_list(&st).unwrap();
     assert!(d.cameras.iter().all(|c| c.id != "test"), "{d:?}");
+}
+
+#[test]
+fn export_subtitles_follow_the_transcript_and_can_be_turned_off() {
+    use rs_transcribe::run::{TSegment, Transcript};
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let dir = Path::new(&p.path);
+    let t = Transcript {
+        language: "en".into(),
+        segments: vec![TSegment {
+            start: rs_core::time::Ns::from_secs_f64(0.3),
+            end: rs_core::time::Ns::from_secs_f64(1.2),
+            text: " hello there".into(),
+            confidence: 0.9,
+            words: vec![],
+        }],
+    };
+    std::fs::create_dir_all(dir.join("transcripts")).unwrap();
+    std::fs::write(dir.join("transcripts").join(format!("{sid}.json")), serde_json::to_vec(&t).unwrap()).unwrap();
+    let burned = dir.join("subtitles").join(format!("{sid}.srt"));
+    let out = a.tmp.path().join("out");
+    let run = |kind, subs| {
+        let id = export::export_start(&a.st, kind, sid.clone(), out.clone(), subs).unwrap();
+        a.ev.wait("job://done", 120.0, |v| v["id"] == id.as_str())
+    };
+    run(export::ExportKind::Reaction, Some(false));
+    assert!(!burned.exists(), "subtitles prepared although turned off");
+    run(export::ExportKind::Reaction, None);
+    assert!(burned.is_file(), "subtitles not prepared for burning");
+    let done = run(export::ExportKind::Subtitles { format: export::SubFormat::Vtt }, None);
+    let vtt: PathBuf = serde_json::from_value(done["outputs"][0].clone()).unwrap();
+    let text = std::fs::read_to_string(&vtt).unwrap();
+    assert!(text.starts_with("WEBVTT") && text.contains("hello there"), "{text}");
 }

@@ -11,5 +11,5 @@ test("a lost camera shows a banner whose action leads to the camera picker", asy
   await banner.getByText("Details").click();
   await expect(banner).toContainText("camera disconnected");
   await banner.getByRole("button", { name: "Choose another camera" }).click();
-  await expect(page.getByLabel("Camera")).toBeFocused();
+  await expect(page.getByLabel("Camera", { exact: true })).toBeFocused();
 });

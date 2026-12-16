@@ -83,7 +83,7 @@ commands! {
     record_resume() -> () = record::record_resume;
     record_stop() -> String = record::record_stop;
     record_cancel() -> () = record::record_cancel;
-    export_start(kind: ExportKind, session: String, out_dir: PathBuf) -> String = export::export_start;
+    export_start(kind: ExportKind, session: String, out_dir: PathBuf, subtitles: Option<bool>) -> String = export::export_start;
     transcribe_start(session: String, model: String, language: String) -> String = export::transcribe_start;
     job_cancel(id: String) -> () = export::job_cancel;
     settings_get() -> Settings = settings::settings_get;
