@@ -37,6 +37,11 @@ PKG_CONFIG_LIBDIR="$OUT/lib/pkgconfig" ./configure --prefix="$OUT" \
 grep -q 'CONFIG_NONFREE 0' config.h || { echo "nonfree enabled?!" >&2; exit 1; }
 make -j"$JOBS" && make install
 
+# llvm-mingw runtime DLLs that some of the binaries import (libc++, libunwind; Apache-2.0 WITH
+# LLVM-exception, GPL-3.0 compatible)
+RT="$(dirname "$(command -v "$TRIPLE-clang")")/../$TRIPLE/bin"
+for dll in libc++.dll libunwind.dll; do cp -f "$RT/$dll" "$OUT/bin/"; done
+
 # MSVC import libraries next to the headers (ffmpeg-sys reads FFMPEG_DIR/lib)
 mkdir -p "$OUT/lib"
 for lib in "$OUT"/bin/*.lib; do [ -e "$lib" ] && cp -f "$lib" "$OUT/lib/"; done
