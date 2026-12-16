@@ -1,5 +1,5 @@
-//! `rs-sync-check <session dir> <combined.mp4> <reaction.mp4>`: at the middle of up to three play
-//! segments, the source barcode in combined.mp4 must be the frame the journal says (± 1 frame),
+//! `rs-sync-check <session dir> <combined.mp4> <reaction.mp4>`: at the middle of up to three
+//! timeline segments (play or freeze), the source barcode in combined.mp4 must be the frame the journal says (± 1 frame),
 //! and the camera barcode in reaction.mp4 (the session frame index of the barcode test camera)
 //! must match the session time within 40 ms. Prints a JSON report; exit 1 on a mismatch.
 use rs_core::time::Ns;

@@ -33,11 +33,12 @@ pub fn timeline(sd: &SessionDir) -> Result<CompositeTimeline> {
     reconstruct(&read_journal(&sd.journal())?, sd.meta()?.source_duration)
 }
 
-/// Output instants to check: the middle of each of up to `n` play segments of at least 0.6 s.
+/// Output instants to check: the middle of each of up to `n` segments of at least 0.6 s (in a
+/// freeze the source frame stays put while the camera keeps moving; both are checked).
 pub fn check_points(tl: &CompositeTimeline, n: usize) -> Vec<Ns> {
     tl.segments
         .iter()
-        .filter(|s| matches!(s.kind, SegKind::Play { .. }) && s.out_end - s.out_start >= Ns::from_millis(600))
+        .filter(|s| s.out_end - s.out_start >= Ns::from_millis(600))
         .take(n)
         .map(|s| s.out_start + Ns((s.out_end - s.out_start).0 / 2))
         .collect()
