@@ -51,7 +51,8 @@ pub(crate) fn v4l2_input_format(device: &str, want: &VideoFormat) -> Option<&'st
 
 const COMMON_RATES: [u32; 9] = [8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000];
 
-/// Input devices cpal sees on the default host (ALSA on Linux).
+/// Input devices cpal sees on the default host (ALSA on Linux) that offer at least one capture
+/// format at a common rate.
 pub fn list_mics() -> Result<Vec<MicInfo>> {
     use cpal::traits::{DeviceTrait, HostTrait};
     let host = cpal::default_host();
@@ -81,6 +82,10 @@ pub fn list_mics() -> Result<Vec<MicInfo>> {
         }
         rates.sort_unstable();
         channels.sort_unstable();
+        if rates.is_empty() || channels.is_empty() {
+            // a pcm that offers no capture format (ALSA rate converters, upmix, …) is no microphone
+            continue;
+        }
         out.push(MicInfo {
             default: default_id.as_ref() == Some(&id),
             id: id.to_string(),
