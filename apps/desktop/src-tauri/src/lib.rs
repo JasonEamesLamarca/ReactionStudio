@@ -135,6 +135,8 @@ pub fn run() {
                 events: Arc::new(TauriEvents(app.handle().clone())),
                 audio: system_audio(),
                 stage: stage.slot(),
+                // end-to-end tests only; adds the test pattern, never replaces real devices
+                test_devices: std::env::var_os("RS_TEST_DEVICES").is_some_and(|v| v == "1"),
             })?;
             app.manage(st);
             app.manage(stage);

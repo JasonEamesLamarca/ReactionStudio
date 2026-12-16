@@ -90,6 +90,8 @@ pub struct AppConfig {
     pub audio: AudioFactory,
     /// Composed stage frames (source + camera preview) are put here for the native surface.
     pub stage: Arc<FrameSlot>,
+    /// List the test-pattern camera (id `test`) among the cameras (`RS_TEST_DEVICES=1`).
+    pub test_devices: bool,
 }
 
 pub(crate) struct OpenProject {
