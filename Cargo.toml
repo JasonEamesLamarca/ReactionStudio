@@ -20,7 +20,8 @@ rs-transcribe = { path = "crates/rs-transcribe" }
 rs-subtitles = { path = "crates/rs-subtitles" }
 rs-project = { path = "crates/rs-project" }
 rs-player = { path = "crates/rs-player" }
-ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format", "filter", "software-resampling", "software-scaling"] }
+rs-capture = { path = "crates/rs-capture" }
+ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "device", "format", "filter", "software-resampling", "software-scaling"] }
 whisper-rs = "0.16"
 rusqlite = { version = "0.44", features = ["bundled"] }
 clap = { version = "4.6", features = ["derive"] }
@@ -37,6 +38,8 @@ ureq = { version = "3.6", default-features = false, features = ["native-tls-no-d
 tempfile = "3"
 ebur128 = "0.1"
 cpal = "0.18"
+# lock-free single-producer/single-consumer ring (microphone callback -> capture reader)
+rtrb = "0.3"
 url = "2"
 
 [profile.dev.package."*"]
