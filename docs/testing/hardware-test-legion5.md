@@ -30,7 +30,9 @@ bash hw-test-linux.sh --out ~/rs-hwtest-cli --duration 60 --source ~/Videos/<vid
 ```
 Talk and move in front of the camera for the minute. Add `--camera <id>` or `--mic <id>` if the
 defaults pick the wrong device. Expected: every line PASS except "A/V sync", which is NOT EXECUTED
-(step 6 covers it). The folder `~/rs-hwtest-cli` holds `report.md`, the JSON outputs and the files
+(step 6 covers it). The "hardware encoders" line lists which encoders work on this machine: expect
+`h264_nvenc` usable (NVIDIA) and `h264_vaapi` usable (AMD, through `/dev/dri/renderD*`). "encoder
+auto" must PASS: the render used the first usable hardware encoder (`h264_nvenc`). The folder `~/rs-hwtest-cli` holds `report.md`, the JSON outputs and the files
 the script made.
 
 ## 3. App session: 10 minutes with pauses, seeks and a 2× section
@@ -77,6 +79,26 @@ Expected:
 - In combined.mp4, the video freezes where you paused it and jumps where you seeked, exactly as you
   saw it while recording, and the 2× stretch plays at 2×.
 
+### 4b. Video encoders and the styled picture-in-picture (Plan 4)
+1. On **Export**, open "Video encoder". Expected: Automatic, Software (x264) and the hardware encoders
+   that work here (`h264_nvenc`, `h264_vaapi`).
+2. Export Combined video once with each of `h264_nvenc`, `h264_vaapi` and Software, and note the
+   time of each. Expected: all three play; the hardware ones are faster.
+3. In **Studio**, set the picture-in-picture to Circle, add a 6 px border in a colour of your choice,
+   turn on Shadow, zoom the camera to 150 % and pan it a little. Save it as a preset named "Test",
+   switch to Side by side, then apply "Test" again. Export Combined video. Expected: the export shows
+   the circle with its border and shadow, framed as in the editor; Side by side and Split screen
+   exports also work.
+
+### 4c. Subtitles and project archives (Plan 4)
+1. After transcribing (step 5), open the subtitle editor on **Export**: change one cue's text, split
+   a cue, merge two, set the language, make the text yellow at the top of the picture, and save the
+   style. Export Combined video with subtitles. Expected: the subtitles show your edits, in yellow, at
+   the top; transcribing again keeps your edits.
+2. On **Projects**, press **Duplicate** on the project, then tick "Include the original video in
+   archives" and press **Archive…**. Then **Restore…** the zip. Expected: the copy and the restored
+   project open, and the restored project plays and exports even after you rename the original video.
+
 ## 5. Optional: transcription
 On **Export**, press **Transcribe** with the `base` model. The model is downloaded only if
 "Allow downloading speech models when needed" is on in Settings. Then export the combined video again with subtitles on,
@@ -90,6 +112,19 @@ the clap's sound (an audio editor such as Audacity shows it exactly).
 
 Expected: within 40 ms (about one frame at 30 fps) for all three claps, and the same direction each
 time.
+
+## 6b. Optional: two-hour recording with the real camera and microphone
+Only with the laptop plugged in and two free hours. The lab runs the scripted soak test with test
+devices (`docs/benchmarks/soak-2026-12.md`); this step is the same idea with your real devices.
+1. In the app, create a project from a video at least two hours long (or loop a shorter one by
+   seeking back to the start when it ends).
+2. Record for two hours. Five minutes in, note the app's memory use in the System Monitor (or `top`); note it again just
+   before you stop.
+3. Stop, then export Combined video.
+
+Expected: no error banner during the recording; memory at the end is less than 64 MB above the
+five-minute value; the session's camera and microphone files cover the whole two hours; the export
+completes and plays to the end.
 
 ## 7. Report
 Send back the `~/rs-hwtest-cli` folder (no media needed, just `report.md` and the JSON files) and
@@ -106,4 +141,9 @@ fill in:
 | combined.mp4: 3 tracks, track 3 default, freezes/seeks/2× right | PASS / FAIL |
 | Clap offsets (ms, three claps) | |
 | Transcription (optional) | PASS / FAIL / NOT EXECUTED |
+| Encoders listed; "encoder auto" line; export time with nvenc, vaapi, software (4b) | PASS / FAIL, seconds |
+| Styled PiP (circle, border, shadow, zoom), presets, side by side, split (4b) | PASS / FAIL |
+| Subtitle edits and style in the export; kept after re-transcribing (4c) | PASS / FAIL / NOT EXECUTED |
+| Duplicate, archive with video, restore (4c) | PASS / FAIL |
+| Two-hour soak (optional, 6b) | PASS / FAIL / NOT EXECUTED |
 | Memory and heat | notes |
