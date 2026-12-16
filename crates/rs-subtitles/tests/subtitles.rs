@@ -126,3 +126,27 @@ fn mapping_across_session_pause() {
     // entirely inside the pause: dropped
     assert_eq!(out.len(), 3, "{out:?}");
 }
+
+/// A cue that overlaps the timeline by less than a millisecond (it starts just before a session
+/// pause) must not become a zero-length cue: SRT/VTT stamps are whole milliseconds and an
+/// `a --> a` cue is invalid.
+#[test]
+fn slivers_dropped() {
+    use rs_session::timeline::{CompositeTimeline, SegKind, Segment};
+    let ms = Ns::from_millis;
+    let tl = CompositeTimeline {
+        segments: vec![
+            Segment { out_start: ms(0), out_end: ms(10_000), session_start: ms(0), kind: SegKind::Play { src_start: ms(0), rate: 1.0 } },
+            // session paused from 10 s to 20 s
+            Segment { out_start: ms(10_000), out_end: ms(15_000), session_start: ms(20_000), kind: SegKind::Play { src_start: ms(10_000), rate: 1.0 } },
+        ],
+        duration: ms(15_000),
+    };
+    let cues = vec![
+        Cue { start: Ns(9_999_600_000), end: ms(12_000), text: "sliver".into() },
+        Cue { start: ms(1_000), end: ms(2_000), text: "kept".into() },
+    ];
+    let out = map_to_output(&cues, &tl);
+    assert!(out.iter().all(|c| c.end - c.start >= ms(1)), "{out:?}");
+    assert_eq!(out.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["kept"]);
+}

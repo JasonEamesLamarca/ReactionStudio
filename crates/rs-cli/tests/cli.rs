@@ -357,3 +357,35 @@ fn diagnostics_reports_gpl_x264() {
     assert!(v["cpu"]["logical"].as_u64().unwrap() >= 1);
     assert!(v["disk"]["free_bytes"].as_u64().is_some(), "{v}");
 }
+
+fn sha(p: &Path) -> Vec<u8> {
+    let o = Command::new("sha256sum").arg(p).output().unwrap();
+    o.stdout
+}
+
+/// `-o` must never replace the original video or a session's captures (spec §14).
+#[test]
+fn outputs_never_overwrite_originals() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let src = source(h, 4.0);
+    let spec = sim_spec(h, 3.0, None);
+    let proj = h.join("proj");
+    let p = proj.to_str().unwrap();
+    ok_json(h, &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "G", "--json"]);
+    let r = ok_json(h, &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"]);
+    let mic = proj.join("sessions").join(r["session"].as_str().unwrap()).join("mic.mkv");
+    let (src_sum, mic_sum) = (sha(&src), sha(&mic));
+    // the same file through a different spelling of the path
+    let src_alias = proj.join("..").join(src.file_name().unwrap());
+    for out in [&src, &src_alias, &mic] {
+        let o = run(h, &["export", p, "--asset", "timeline", "-o", out.to_str().unwrap(), "--json"]);
+        assert_eq!(o.status.code(), Some(3), "export -o {}", out.display());
+        let o = run(h, &["export", p, "--asset", "camera", "-o", out.to_str().unwrap(), "--json"]);
+        assert_eq!(o.status.code(), Some(3), "export camera -o {}", out.display());
+    }
+    let o = run(h, &["audio", "mix", p, "-o", mic.parent().unwrap().to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(3), "audio mix into the session directory");
+    assert_eq!(sha(&src), src_sum, "source changed");
+    assert_eq!(sha(&mic), mic_sum, "mic.mkv changed");
+}

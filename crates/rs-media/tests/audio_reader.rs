@@ -57,3 +57,45 @@ fn upsampling_is_continuous() {
         );
     }
 }
+
+fn rss_bytes() -> u64 {
+    let s = std::fs::read_to_string("/proc/self/status").unwrap();
+    let kb: u64 = s
+        .lines()
+        .find(|l| l.starts_with("VmRSS:"))
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|v| v.parse().ok())
+        .unwrap();
+    kb * 1024
+}
+
+/// A timestamp that jumps an hour ahead (damaged or hostile file) must not make the reader
+/// allocate the whole gap: memory stays bounded and the audio after the jump is still found.
+#[cfg(target_os = "linux")]
+#[test]
+fn timestamp_jump_is_bounded() {
+    use rs_core::time::Ns;
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("gap.mkv");
+    let st = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=2:sample_rate=48000"])
+        .args(["-af", "asetpts=PTS+gte(T\\,1)*3600/TB", "-c:a", "pcm_f32le"])
+        .arg(&p)
+        .status()
+        .expect("ffmpeg on PATH");
+    assert!(st.success());
+    let mut r = AudioReader::open(&MediaSource::File(p), 48_000, Some(ff::ChannelLayout::MONO))
+        .unwrap()
+        .unwrap();
+    let before = rss_bytes();
+    let a = r.read(48_000).unwrap(); // tone
+    let b = r.read(48_000).unwrap(); // inside the gap: silence
+    let grown = rss_bytes().saturating_sub(before);
+    assert!(grown < 200 << 20, "reader grew by {} MiB", grown >> 20);
+    let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    assert!(peak(&a[4_800..43_200]) > 0.05, "tone before the jump");
+    assert!(peak(&b) < 1e-4, "silence in the gap");
+    r.seek(Ns::from_millis(3_601_100)).unwrap();
+    let c = r.read(24_000).unwrap();
+    assert!(peak(&c) > 0.05, "tone after the jump");
+}
