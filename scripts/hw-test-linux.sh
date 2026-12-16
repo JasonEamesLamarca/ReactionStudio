@@ -116,9 +116,32 @@ if [ -n "$source" ] && "$cli" --json project create "$project" --source "$source
   [ -n "$mic" ] && args+=(--mic "$mic")
   if "$cli" "${args[@]}" > "$out/record.json" 2> "$out/record.err"; then
     rec=$(json "$out/record.json" '"%.1f s, %d frames, %d dropped" % (d["duration_s"], d["camera_frames"], d["dropped_frames"])')
-    dropped=$(json "$out/record.json" 'd["dropped_frames"]')
-    if [ "$dropped" -eq 0 ]; then result PASS "live recording" "$rec"
-    else result FAIL "live recording" "$rec"; fi
+    sid=$(json "$out/record.json" 'd["session"]')
+    meta="$project/sessions/$sid/session.json"
+    warnings=$(json "$out/record.json" '"; ".join(d.get("warnings") or [])')
+    if [ -n "$warnings" ]; then
+      result FAIL "live recording" "$rec; capture failed: $warnings"
+    elif [ ! -f "$meta" ]; then
+      result FAIL "live recording" "$rec; no session.json"
+    else
+      cp "$meta" "$out/session.json"
+      cp "$project/sessions/$sid/journal.jsonl" "$out/journal.jsonl" 2>/dev/null
+      # frames expected from the recorded time and the camera's rate; device start lags after
+      # SessionStart (the first journal entry)
+      check=$(python3 - "$out/record.json" "$meta" "$out/journal.jsonl" <<'PY'
+import json, sys
+rec, meta = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+first = json.loads(open(sys.argv[3]).readline())["t"]
+w, h, num, den = meta["camera"]
+want = rec["duration_s"] * num / den
+ok = rec["camera_frames"] >= 0.9 * want and rec["dropped_frames"] == 0
+print("ok" if ok else "bad", "%d of ~%d frames expected; camera started %.2f s, mic %.2f s after SessionStart"
+      % (rec["camera_frames"], want, (meta["camera_start"] - first) / 1e9, (meta["mic_start"] - first) / 1e9))
+PY
+)
+      if [ "${check%% *}" = ok ]; then result PASS "live recording" "$rec; ${check#* }"
+      else result FAIL "live recording" "$rec; ${check#* }"; fi
+    fi
     start=$(date +%s)
     if "$cli" --json render "$project" > "$out/render.json" 2> "$out/render.err"; then
       result PASS render "$(( $(date +%s) - start )) s"
@@ -138,10 +161,13 @@ if [ -n "$source" ] && "$cli" --json project create "$project" --source "$source
         *) result FAIL "reaction streams" "$kinds" ;;
       esac
       if command -v ffprobe > /dev/null; then
+        probe_ok=1
         for f in "$combined" "$reaction"; do
-          ffprobe -v error -show_format -show_streams -of json "$f" > "$out/ffprobe-$(basename "$f").json" 2>&1
+          ffprobe -v error -show_format -show_streams -of json "$f" > "$out/ffprobe-$(basename "$f").json" 2>&1 \
+            || probe_ok=0
         done
-        result PASS ffprobe "ffprobe-*.json"
+        if [ $probe_ok = 1 ]; then result PASS ffprobe "ffprobe-*.json"
+        else result FAIL ffprobe "ffprobe could not read an output (ffprobe-*.json)"; fi
       else
         result "NOT EXECUTED" ffprobe "ffprobe not installed; media inspect outputs kept"
       fi

@@ -4,7 +4,8 @@
   import { api, type Devices } from "../api";
   import { CAMERA_PICKER_ID, MIC_PICKER_ID, playerInfo, recordStatus, settings } from "../stores";
   import {
-    attempt, deviceSel, fmtBytes, fmtTime, recordCancel, recordRestart, recordStart, recordStop, recording, sessionPause,
+    attempt, CAPTURING, deviceSel, fmtBytes, fmtTime, previewStart, previewStop, previewing, recordCancel, recordRestart,
+    recordStart, recordStop, recording, sessionPause,
   } from "../controller";
   import DevicePicker from "./DevicePicker.svelte";
   import Meter from "./Meter.svelte";
@@ -19,12 +20,21 @@
   });
 
   const st = $derived($recordStatus);
-  const live = $derived($recording && (st?.state === "recording" || st?.state === "paused"));
+  const live = $derived($recording && CAPTURING.includes(st?.state ?? ""));
   const busy = $derived($recording);
 
-  function preview() {
-    const s = $deviceSel;
-    attempt(api.previewStart({ camera: s.camera, mic: s.mic, gain_db: s.gain_db }));
+  // Discard and Restart delete the take: the first click asks, a second one within 5 s acts
+  let confirming = $state<"cancel" | "restart" | null>(null);
+  let confirmTimer: ReturnType<typeof setTimeout> | undefined;
+  function guarded(what: "cancel" | "restart", run: () => Promise<void>) {
+    if (confirming === what) {
+      confirming = null;
+      clearTimeout(confirmTimer);
+      return run();
+    }
+    confirming = what;
+    clearTimeout(confirmTimer);
+    confirmTimer = setTimeout(() => (confirming = null), 5000);
   }
 </script>
 
@@ -44,7 +54,11 @@
   </div>
   <div class="actions">
     {#if !busy}
-      <button type="button" onclick={preview}>{$t("record.preview")}</button>
+      {#if $previewing}
+        <button type="button" onclick={previewStop}>{$t("record.stopPreview")}</button>
+      {:else}
+        <button type="button" onclick={previewStart}>{$t("record.preview")}</button>
+      {/if}
       <button type="button" class="rec-btn" disabled={!$playerInfo} onclick={recordStart}>{$t("record.start")}</button>
     {:else}
       {#if st?.state === "paused"}
@@ -53,14 +67,18 @@
         <button type="button" onclick={sessionPause} disabled={st?.state !== "recording"}>{$t("record.pause")}</button>
       {/if}
       <button type="button" onclick={recordStop}>{$t("record.stop")}</button>
-      <button type="button" onclick={recordCancel}>{$t("record.cancel")}</button>
-      <button type="button" onclick={recordRestart}>{$t("record.restart")}</button>
+      <button type="button" onclick={() => guarded("cancel", recordCancel)}>
+        {confirming === "cancel" ? $t("record.confirmCancel") : $t("record.cancel")}
+      </button>
+      <button type="button" onclick={() => guarded("restart", recordRestart)}>
+        {confirming === "restart" ? $t("record.confirmRestart") : $t("record.restart")}
+      </button>
     {/if}
   </div>
   {#if live && st}
     <p class="rec" data-testid="rec" aria-live="polite">
       <span class="dot" aria-hidden="true">●</span>
-      {st.state === "paused" ? $t("record.paused") : $t("record.rec")}
+      {st.state === "paused" ? $t("record.paused") : st.state === "starting" ? $t("record.starting") : $t("record.rec")}
       <span class="time" aria-label={$t("record.elapsed")}>{fmtTime(st.elapsed_ms)}</span>
     </p>
     <p class="stats">

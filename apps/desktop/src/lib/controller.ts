@@ -14,6 +14,21 @@ export const deviceSel = writable<{ camera: string | null; mic: string | null; g
 });
 /** A recording was started and not yet stopped or discarded. */
 export const recording = writable(false);
+/** Devices are open for preview (camera light on) outside a recording. */
+export const previewing = writable(false);
+
+/** Capture states in which the REC indicator shows. */
+export const CAPTURING = ["starting", "recording", "paused"];
+
+export async function previewStart() {
+  const s = get(deviceSel);
+  if ((await attempt(api.previewStart({ camera: s.camera, mic: s.mic, gain_db: s.gain_db }))) !== undefined) previewing.set(true);
+}
+
+export async function previewStop() {
+  previewing.set(false);
+  await attempt(api.previewStop());
+}
 
 export function showError(e: unknown) {
   banner.set({ titleKey: errorKey(e), detail: toApiError(e).message });
@@ -103,6 +118,7 @@ export async function recordStart() {
   if (id) {
     banner.set(null);
     recording.set(true);
+    previewing.set(false); // the recording took the previewed devices over
   }
 }
 

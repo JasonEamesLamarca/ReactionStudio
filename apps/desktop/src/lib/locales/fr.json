@@ -118,5 +118,9 @@
   "banner.freeSpace": "Libérez de l'espace disque",
   "banner.recordFailed": "L'enregistrement a échoué",
   "banner.retry": "Réessayer",
-  "projects.videoFile": "Fichier vidéo"
+  "projects.videoFile": "Fichier vidéo",
+  "record.stopPreview": "Arrêter l'aperçu",
+  "record.confirmCancel": "Confirmer l'abandon",
+  "record.confirmRestart": "Confirmer le redémarrage",
+  "record.starting": "Démarrage…"
 }

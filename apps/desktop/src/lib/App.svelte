@@ -3,8 +3,8 @@
   import { api, on } from "./api";
   import { locale, t } from "./i18n";
   import { commandFor } from "./shortcuts";
-  import { jobs, playerState, project, settings, updateJob, view, type View } from "./stores";
-  import { attempt, onStatus, runCommand } from "./controller";
+  import { jobs, playerState, project, recordStatus, settings, updateJob, view, type View } from "./stores";
+  import { attempt, CAPTURING, fmtTime, onStatus, previewStop, previewing, recording, runCommand } from "./controller";
   import ErrorBanner from "./components/ErrorBanner.svelte";
   import Projects from "./views/Projects.svelte";
   import Studio from "./views/Studio.svelte";
@@ -61,6 +61,14 @@
     api.stageShow($view === "studio" && $project !== null).catch(() => {});
   });
 
+  // previewed devices (camera light on) are closed when leaving the Studio
+  $effect(() => {
+    if ($view !== "studio" && $previewing) previewStop();
+  });
+
+  // the REC indicator is visible in every view whenever capture runs (spec §6)
+  const capture = $derived($recording && $recordStatus && CAPTURING.includes($recordStatus.state) ? $recordStatus : null);
+
   function key(e: KeyboardEvent) {
     const c = commandFor({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, tag: (e.target as HTMLElement | null)?.tagName });
     // Space on a focused button or link activates it; shortcuts only act on the page itself
@@ -80,6 +88,13 @@
       <a href={`#${v}`} aria-current={$view === v ? "page" : undefined} onclick={() => view.set(v)}>{$t(k)}</a>
     {/each}
   </nav>
+  {#if capture}
+    <p class="rec-global" data-testid="rec-global" role="status">
+      <span class="dot" aria-hidden="true">●</span>
+      {capture.state === "paused" ? $t("record.paused") : capture.state === "starting" ? $t("record.starting") : $t("record.rec")}
+      <span aria-label={$t("record.elapsed")}>{fmtTime(capture.elapsed_ms)}</span>
+    </p>
+  {/if}
 </header>
 <ErrorBanner />
 <main>
@@ -95,6 +110,14 @@
 </main>
 
 <style>
+  .rec-global {
+    margin: 0 0 0 auto;
+    font-weight: 600;
+    color: var(--rec);
+  }
+  .rec-global .dot {
+    margin-right: 0.25em;
+  }
   :global(:root) {
     --bg: #ffffff;
     --fg: #1a1a1a;

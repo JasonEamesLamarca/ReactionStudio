@@ -118,5 +118,9 @@
   "banner.freeSpace": "Libera espacio en disco",
   "banner.recordFailed": "La grabación ha fallado",
   "banner.retry": "Reintentar",
-  "projects.videoFile": "Archivo de vídeo"
+  "projects.videoFile": "Archivo de vídeo",
+  "record.stopPreview": "Detener la vista previa",
+  "record.confirmCancel": "Confirmar descarte",
+  "record.confirmRestart": "Confirmar reinicio",
+  "record.starting": "Iniciando…"
 }

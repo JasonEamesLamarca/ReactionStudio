@@ -184,6 +184,7 @@ pub(crate) fn record_status(inner: &Inner) -> Option<Value> {
     if let Some(l) = live {
         let s = l.status();
         let (state, error) = match &s.state {
+            LiveState::Recording if !s.started => ("starting", None),
             LiveState::Recording => ("recording", None),
             LiveState::Paused => ("paused", None),
             LiveState::Stopped => ("stopped", None),

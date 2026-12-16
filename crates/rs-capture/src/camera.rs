@@ -19,6 +19,35 @@ use std::time::{Duration, Instant};
 
 const QUEUE: usize = 4;
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+/// A camera that delivers nothing for this long is treated as failed (a stalled driver would
+/// otherwise block the recording, and its Stop, for ever).
+const STALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long closing waits for the reader to release the device.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
+/// Consecutive undecodable packets before the camera counts as failed (about 1 s at 30 fps).
+const MAX_BAD_PACKETS: u32 = 30;
+
+/// Truncated or corrupt packets (routine on USB webcams, mostly MJPEG) are skipped; only a run of
+/// them, or any other decoding error, ends the capture.
+#[derive(Debug, Default)]
+struct DecodeErrors {
+    in_a_row: u32,
+}
+
+impl DecodeErrors {
+    fn on_error(&mut self, e: ff::Error) -> Result<()> {
+        match e {
+            ff::Error::InvalidData if self.in_a_row + 1 < MAX_BAD_PACKETS => {
+                self.in_a_row += 1;
+                Ok(())
+            }
+            e => Err(ff_err("camera decode", e)),
+        }
+    }
+    fn on_ok(&mut self) {
+        self.in_a_row = 0;
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CameraBackend {
@@ -54,6 +83,8 @@ pub struct CameraCapture {
     fmt: VideoFormat,
     shared: Arc<Shared>,
     preview: Arc<FrameSlot>,
+    reader: Option<std::thread::JoinHandle<()>>,
+    stall: Duration,
 }
 
 fn ff_err(what: &str, e: ff::Error) -> Error {
@@ -134,7 +165,7 @@ impl CameraCapture {
         let preview = Arc::new(FrameSlot::default());
         let (tx, rx) = std::sync::mpsc::channel::<Result<VideoFormat>>();
         let (sh, pv, sp) = (shared.clone(), preview.clone(), spec.clone());
-        std::thread::Builder::new()
+        let handle = std::thread::Builder::new()
             .name("rs-camera".into())
             .spawn(move || reader(sp, clock, sh, pv, tx))
             .map_err(Error::Io)?;
@@ -148,7 +179,40 @@ impl CameraCapture {
                 )));
             }
         };
-        Ok(CameraCapture { fmt, shared, preview })
+        Ok(CameraCapture {
+            fmt,
+            shared,
+            preview,
+            reader: Some(handle),
+            stall: STALL_TIMEOUT,
+        })
+    }
+
+    /// How long `next_frame` waits for a frame before failing (default 5 s).
+    pub fn set_stall_timeout(&mut self, d: Duration) {
+        self.stall = d;
+    }
+
+    /// Stop capturing and wait (up to 1 s) for the reader to release the device, so it can be
+    /// opened again at once. Returns whether it did; a reader stuck in the driver is left behind.
+    pub fn close(mut self) -> bool {
+        self.stop_reader()
+    }
+
+    fn stop_reader(&mut self) -> bool {
+        self.shared.stop.store(true, Ordering::SeqCst);
+        let Some(h) = self.reader.take() else {
+            return true;
+        };
+        let until = Instant::now() + CLOSE_TIMEOUT;
+        while !h.is_finished() {
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = h.join();
+        true
     }
 
     /// Latest frame for display (BGRA); unread frames are replaced, never queued.
@@ -184,15 +248,27 @@ impl VideoCapture for CameraCapture {
                     None => Ok(None),
                 };
             }
-            q = self.shared.cv.wait(q).unwrap_or_else(|e| e.into_inner());
+            let (g, timeout) = self
+                .shared
+                .cv
+                .wait_timeout(q, self.stall)
+                .unwrap_or_else(|e| e.into_inner());
+            q = g;
+            if timeout.timed_out() && q.frames.is_empty() && q.end.is_none() {
+                return Err(Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("camera delivered nothing for {} s", self.stall.as_secs_f64()),
+                )));
+            }
         }
     }
 }
 
 impl Drop for CameraCapture {
     fn drop(&mut self) {
-        // the reader notices within one frame; it is not joined so a stalled device cannot hang us
-        self.shared.stop.store(true, Ordering::SeqCst);
+        // the reader notices within one frame; a reader stuck in the driver is waited for 1 s
+        // at most, so a stalled device cannot hang us
+        self.stop_reader();
     }
 }
 
@@ -267,6 +343,7 @@ fn run(
     };
     let mut pkt = ff::Packet::empty();
     let mut decoded = ff::frame::Video::empty();
+    let mut bad = DecodeErrors::default();
     while !sh.stop.load(Ordering::SeqCst) {
         match pkt.read(ictx) {
             Ok(()) => {}
@@ -284,12 +361,22 @@ fn run(
         if paced && let Some(d) = dev_us {
             let f = *first_us.get_or_insert(d);
             let due = start + Duration::from_micros((d - f).max(0) as u64);
-            if let Some(wait) = due.checked_duration_since(Instant::now()) {
-                std::thread::sleep(wait);
+            // in short steps, so a close is noticed at once
+            while let Some(wait) = due.checked_duration_since(Instant::now()) {
+                if sh.stop.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
+                std::thread::sleep(wait.min(Duration::from_millis(20)));
             }
         }
         let observed = clock.now();
-        dec.send_packet(&pkt).map_err(|e| ff_err("camera decode", e))?;
+        match dec.send_packet(&pkt) {
+            Ok(()) => bad.on_ok(),
+            Err(e) => {
+                bad.on_error(e)?;
+                continue;
+            }
+        }
         while dec.receive_frame(&mut decoded).is_ok() {
             let d = decoded.pts().map(us).or(dev_us).unwrap_or(observed.0 / 1000);
             mapper.observe(d, observed);

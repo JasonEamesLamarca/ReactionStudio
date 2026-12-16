@@ -152,6 +152,15 @@ pub fn run() {
             app.manage(stage);
             Ok(())
         })
+        .on_window_event(|window, event| {
+            // closing the window while recording stops and saves the session first (it blocks
+            // until the files are closed)
+            if let tauri::WindowEvent::CloseRequested { .. } = event
+                && let Some(st) = window.try_state::<AppState>()
+            {
+                commands::record::stop_for_exit(&st);
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -80,7 +80,13 @@ pub struct LiveStatus {
     pub free_bytes: u64,
     pub camera_ok: bool,
     pub mic_ok: bool,
+    /// Both devices have delivered their first frame / audio (before that the UI says
+    /// "starting": nothing usable is being recorded yet).
+    pub started: bool,
 }
+
+/// How long `stop` waits for a device that has not delivered anything yet.
+const START_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What `recover` needs when `session.json` was never written.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -545,8 +551,23 @@ impl LiveSession {
 
     /// Stop and finalize. After a failure that already stopped the session (low disk) this
     /// returns the finalized directory; the failure stays in `status()`.
+    ///
+    /// Stopped right after `start`, it first waits (up to 10 s) for both devices' first data, so
+    /// the session can be saved.
     pub fn stop(&self) -> Result<SessionDir> {
+        let until = std::time::Instant::now() + START_WAIT;
+        while !self.started()
+            && !matches!(*lock(&self.sh.state), LiveState::Failed(_))
+            && std::time::Instant::now() < until
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         self.sh.finalize(true)
+    }
+
+    fn started(&self) -> bool {
+        let p = lock(&self.sh.partial);
+        p.camera_start.is_some() && p.mic_start.is_some()
     }
 
     /// Stop and delete the session directory.
@@ -575,6 +596,7 @@ impl LiveSession {
             free_bytes: sh.free.load(Ordering::Relaxed),
             camera_ok: sh.camera_ok.load(Ordering::SeqCst),
             mic_ok: sh.mic_ok.load(Ordering::SeqCst),
+            started: self.started(),
         }
     }
 

@@ -118,5 +118,9 @@
   "banner.freeSpace": "Allibera espai al disc",
   "banner.recordFailed": "L'enregistrament ha fallat",
   "banner.retry": "Torna-ho a provar",
-  "projects.videoFile": "Fitxer de vídeo"
+  "projects.videoFile": "Fitxer de vídeo",
+  "record.stopPreview": "Atura la previsualització",
+  "record.confirmCancel": "Confirma el descart",
+  "record.confirmRestart": "Confirma que torni a començar",
+  "record.starting": "S'està iniciant…"
 }

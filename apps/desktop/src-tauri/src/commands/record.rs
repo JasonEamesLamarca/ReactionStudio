@@ -8,6 +8,7 @@ use rs_core::time::Ns;
 use rs_media::slot::FrameSlot;
 use rs_project::store::{load, save};
 use rs_session::capture::{AudioCapture, AudioFormat, VideoCapture};
+use rs_session::journal::Event;
 use rs_session::live::{LiveOptions, LiveSession};
 use rs_session::sim::{Paced, SimCamera};
 use serde::{Deserialize, Serialize};
@@ -166,7 +167,10 @@ pub(crate) fn stop_preview(inner: &Inner) {
     if let Some(p) = lock(&inner.preview).take() {
         p.cam.stop.store(true, Ordering::Relaxed);
         p.mic.stop.store(true, Ordering::Relaxed);
-        // the drains end within one frame or chunk and drop their device
+        // wait for the drains to hand their devices back, and close them here: a device opened
+        // again right after (another preview, a recording) must find it released. Bounded by
+        // the devices' own stall and close timeouts.
+        drop((p.cam.handle.join(), p.mic.handle.join()));
     }
     if lock(&inner.live).is_none() {
         *lock(&inner.cam_slot) = None;
@@ -253,18 +257,43 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
         Some(d) => d,
         None => open_devices(inner, &k)?,
     };
-    let session = LiveSession::start(
+    let session = Arc::new(LiveSession::start(
         &path,
         &src,
         cam,
         Box::new(mic) as Box<dyn AudioCapture>,
         inner.clock.clone(),
         LiveOptions::default(),
-    )?;
+    )?);
+    // The timeline starts paused at 0 at 1×: journal where the player is now. The player lock is
+    // held until the session is live, so no command slips in between.
+    let pg = lock(&inner.player);
+    if let Some(p) = pg.as_ref() {
+        p.sync();
+        let s = p.state();
+        let journaled = (|| {
+            if s.rate != 1.0 {
+                session.event(Event::Rate { rate: s.rate })?;
+            }
+            if s.position > Ns::ZERO {
+                session.event(Event::Seek { from: Ns::ZERO, to: s.position })?;
+            }
+            if s.playing {
+                session.event(Event::Play { src: s.position })?;
+            }
+            Ok::<_, rs_core::Error>(())
+        })();
+        if let Err(e) = journaled {
+            drop(pg);
+            let _ = session.cancel();
+            return Err(e.into());
+        }
+    }
     inner.mirror.store(a.mirror, Ordering::Relaxed);
     *lock(&inner.cam_slot) = slot;
     *lock(&inner.rec) = Some(Recording { id, dir });
-    *lock(&inner.live) = Some(Arc::new(session));
+    *lock(&inner.live) = Some(session);
+    drop(pg);
     Ok(id.to_string())
 }
 
@@ -313,6 +342,22 @@ pub fn record_stop(st: &AppState) -> ApiResult<String> {
     drop(g);
     touch_index(st, &p, &dir);
     Ok(id.to_string())
+}
+
+/// The app is closing: stop and save a running recording, and close previewed devices. Returns
+/// the saved session's id.
+pub fn stop_for_exit(st: &AppState) -> Option<String> {
+    stop_preview(&st.inner);
+    if lock(&st.inner.live).is_none() {
+        return None;
+    }
+    match record_stop(st) {
+        Ok(id) => Some(id),
+        Err(e) => {
+            eprintln!("reactionstudio: recording not saved on exit: {}", e.message);
+            None
+        }
+    }
 }
 
 /// Stop and delete the session.

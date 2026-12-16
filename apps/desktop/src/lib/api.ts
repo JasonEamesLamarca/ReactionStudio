@@ -66,7 +66,7 @@ export type Camera = { id: string; name: string; formats: { width: number; heigh
 export type Mic = { id: string; name: string; default: boolean };
 export type Devices = { cameras: Camera[]; mics: Mic[]; warnings: string[] };
 export type RecordStatus = {
-  state: "previewing" | "recording" | "paused" | "stopped" | "failed";
+  state: "previewing" | "starting" | "recording" | "paused" | "stopped" | "failed";
   error: string | null;
   elapsed_ms: number;
   camera_frames: number;
