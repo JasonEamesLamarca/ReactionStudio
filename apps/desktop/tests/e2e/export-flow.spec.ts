@@ -32,5 +32,5 @@ test("the encoder choice lists usable hardware encoders and is saved in the proj
   await page.getByRole("button", { name: "Start export" }).click();
   await expect.poll(async () => (await calls(page, "project_settings_set")).length).toBe(1);
   const [set] = await calls(page, "project_settings_set");
-  expect(set.args.export.encoder).toEqual({ Named: "h264_nvenc" });
+  expect((set.args.export as { encoder: unknown }).encoder).toEqual({ Named: "h264_nvenc" });
 });

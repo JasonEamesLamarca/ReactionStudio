@@ -88,7 +88,12 @@ fn probed() -> &'static Probed {
                     }
                     Err(e) => (false, e.to_string()),
                 };
-                EncoderInfo { name, kind, usable, detail }
+                EncoderInfo {
+                    name,
+                    kind,
+                    usable,
+                    detail,
+                }
             })
             .collect();
         ff::log::set_level(ff::log::Level::Error);
@@ -130,7 +135,10 @@ fn kind_of(name: &str) -> Result<EncoderKind> {
 /// Ok(device) when `name` encodes real frames here.
 fn try_encoder(name: &str, kind: EncoderKind) -> Result<Option<String>> {
     let fr = Rational(30, 1);
-    let q = Quality { crf: 23, preset: "ultrafast".into() };
+    let q = Quality {
+        crf: 23,
+        preset: "ultrafast".into(),
+    };
     let devices: Vec<Option<String>> = if kind == EncoderKind::Vaapi {
         let d = render_nodes();
         if d.is_empty() {

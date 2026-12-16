@@ -378,7 +378,11 @@ fn diagnostics_lists_hw_encoders_compiled() {
         want.extend(["h264_amf", "h264_mf"]);
     }
     for e in want {
-        assert_eq!(v["encoders"][e], true, "encoder {e} not compiled in: {}", v["encoders"]);
+        assert_eq!(
+            v["encoders"][e], true,
+            "encoder {e} not compiled in: {}",
+            v["encoders"]
+        );
     }
 }
 
@@ -390,9 +394,42 @@ fn render_encoder_flag() {
     let spec = sim_spec(h, 3.0, None);
     let proj = h.join("proj");
     let p = proj.to_str().unwrap();
-    ok_json(h, &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "Enc", "--json"]);
-    ok_json(h, &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"]);
-    let out = ok_json(h, &["render", p, "--preset", "ultrafast", "--encoder", "software", "--json"]);
+    ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "Enc",
+            "--json",
+        ],
+    );
+    ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let out = ok_json(
+        h,
+        &[
+            "render",
+            p,
+            "--preset",
+            "ultrafast",
+            "--encoder",
+            "software",
+            "--json",
+        ],
+    );
     assert_eq!(out["encoder"], "libx264", "{out}");
     let pj: Value = serde_json::from_slice(&std::fs::read(proj.join("project.json")).unwrap()).unwrap();
     assert_eq!(pj["export"]["encoder"], "Software", "{pj}");

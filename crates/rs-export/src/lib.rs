@@ -119,7 +119,9 @@ fn pick_encoder(c: &EncoderChoice) -> (String, Option<String>) {
                 .map_or("unknown encoder".to_string(), |e| e.detail.clone());
             (
                 SOFTWARE.into(),
-                Some(format!("video encoder {n} is not usable on this machine ({why}); used {SOFTWARE}")),
+                Some(format!(
+                    "video encoder {n} is not usable on this machine ({why}); used {SOFTWARE}"
+                )),
             )
         }
     }
@@ -127,16 +129,15 @@ fn pick_encoder(c: &EncoderChoice) -> (String, Option<String>) {
 
 /// Run `f` with the chosen encoder; when a hardware encoder fails, run it again with libx264
 /// (spec §15: reliable CPU fallback). Cancellation is never retried.
-fn with_encoder(
-    c: &EncoderChoice,
-    mut f: impl FnMut(&str) -> Result<ExportReport>,
-) -> Result<ExportReport> {
+fn with_encoder(c: &EncoderChoice, mut f: impl FnMut(&str) -> Result<ExportReport>) -> Result<ExportReport> {
     use rs_media::hwenc::SOFTWARE;
     let (name, warn) = pick_encoder(c);
     let mut pre: Vec<String> = warn.into_iter().collect();
     let r = match f(&name) {
         Err(e) if name != SOFTWARE && !matches!(e, Error::Cancelled) => {
-            pre.push(format!("video encoder {name} failed ({e}); exported again with {SOFTWARE}"));
+            pre.push(format!(
+                "video encoder {name} failed ({e}); exported again with {SOFTWARE}"
+            ));
             f(SOFTWARE)
         }
         r => r,
