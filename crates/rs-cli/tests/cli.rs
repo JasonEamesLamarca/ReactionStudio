@@ -727,3 +727,16 @@ fn network_output_is_refused() {
         "stderr: {err}"
     );
 }
+
+/// The encoder probe runs on every `diagnostics`/`render`: an encoder that cannot open here (no
+/// NVIDIA driver, no render node) is reported in `hw_encoders`, not as FFmpeg noise on stderr.
+#[test]
+fn encoder_probe_keeps_stderr_quiet() {
+    let tmp = tempfile::tempdir().unwrap();
+    let o = run(tmp.path(), &["diagnostics", "--json"]);
+    assert_eq!(o.status.code(), Some(0));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(v["hw_encoders"].as_array().is_some_and(|a| !a.is_empty()));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(!err.contains("h264_"), "probe noise on stderr: {err}");
+}
