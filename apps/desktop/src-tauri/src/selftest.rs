@@ -6,7 +6,7 @@ use rs_media::slot::BgraFrame;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 const BARS: [[u8; 3]; 7] = [
     [255, 255, 255],
@@ -65,14 +65,25 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
             }
         }
         std::thread::sleep(Duration::from_millis(600));
+        let area_height = stage.area_height.load(Ordering::Relaxed);
+        let webview_y = *stage.webview_y.lock().unwrap();
+        // Resize the window (review finding I1): the stage and the webview must be laid out again,
+        // the webview still below the stage. The measurements are taken afresh.
+        *stage.webview_y.lock().unwrap() = None;
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.set_size(tauri::LogicalSize::new(900.0, 640.0));
+        }
+        std::thread::sleep(Duration::from_millis(1500));
         let report = serde_json::json!({
             "pushed": i,
             "painted": stage.painted.load(Ordering::Relaxed) - painted0,
             "first_ms": first_ms,
             "webview_visible": ui_ready.load(Ordering::Relaxed),
-            "area_height": stage.area_height.load(Ordering::Relaxed),
+            "area_height": area_height,
             "center_rgb": *stage.center_rgb.lock().unwrap(),
-            "webview_y": *stage.webview_y.lock().unwrap(),
+            "webview_y": webview_y,
+            "resized_area_height": stage.area_height.load(Ordering::Relaxed),
+            "resized_webview_y": *stage.webview_y.lock().unwrap(),
         });
         std::fs::write(&out, report.to_string()).expect("write selftest report");
         app.exit(0);

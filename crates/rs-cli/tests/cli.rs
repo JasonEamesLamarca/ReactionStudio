@@ -647,3 +647,30 @@ fn benchmark_small() {
         assert!(v["peak_rss_mib"].as_f64().unwrap() > 0.0, "{v}");
     }
 }
+
+/// Review finding I2: `-o` outputs get the same network-path refusal as sources and projects.
+#[cfg(windows)]
+#[test]
+fn network_output_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let proj = live_project(h);
+    let p = proj.to_str().unwrap();
+    ok_json(
+        h,
+        &[
+            "session", "record", p, "--live", "--duration", "1", "--camera", "test", "--mic",
+            rs_capture::TEST_MIC, "--json",
+        ],
+    );
+    let o = run(
+        h,
+        &["export", p, "--asset", "timeline", "-o", r"\\server\share\timeline.json", "--json"],
+    );
+    assert_ne!(o.status.code(), Some(0));
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains(rs_core::paths::NETWORK_PATH_MESSAGE),
+        "stderr: {err}"
+    );
+}

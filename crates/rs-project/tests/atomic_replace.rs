@@ -21,3 +21,29 @@ fn atomic_replace_over_existing_file() {
         .collect();
     assert_eq!(names.len(), 1, "{names:?}");
 }
+
+/// Review finding I4: another program (an antivirus scanner, the search indexer) briefly holds
+/// the file open without delete sharing. The replace waits for it, up to 1 s, instead of failing
+/// the save.
+#[cfg(windows)]
+#[test]
+fn replace_waits_for_a_brief_sharing_lock() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("project.json");
+    write_atomic(&p, b"old contents").unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&p)
+        .unwrap();
+    let t = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(lock);
+    });
+    let r = write_atomic(&p, b"new");
+    t.join().unwrap();
+    r.expect("replace under a 300 ms sharing lock");
+    assert_eq!(std::fs::read(&p).unwrap(), b"new");
+}
