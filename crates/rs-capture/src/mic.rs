@@ -75,7 +75,25 @@ impl Meter {
 struct Status {
     failed: Mutex<Option<String>>,
     overruns: AtomicU64,
+    /// Glitches the backend reported while the stream kept running (cpal `ErrorKind::Xrun`).
+    xruns: AtomicU64,
     closed: AtomicBool,
+}
+
+/// Error callback of the cpal stream. cpal keeps the stream running after an xrun (a WASAPI data
+/// discontinuity, an ALSA overrun) and after a default-device reroute: those are counted or
+/// ignored. Anything else ends the recording; the first such error is the one reported.
+fn on_stream_error(status: &Status, e: cpal::Error) {
+    match e.kind() {
+        cpal::ErrorKind::Xrun => {
+            status.xruns.fetch_add(1, Ordering::Relaxed);
+        }
+        cpal::ErrorKind::DeviceChanged => {}
+        _ => {
+            let mut f = status.failed.lock().unwrap_or_else(|e| e.into_inner());
+            f.get_or_insert_with(|| e.to_string());
+        }
+    }
 }
 
 pub struct MicCapture {
@@ -230,6 +248,7 @@ impl MicCapture {
         let status = Arc::new(Status {
             failed: Mutex::new(None),
             overruns: AtomicU64::new(0),
+            xruns: AtomicU64::new(0),
             closed: AtomicBool::new(false),
         });
         let (ready_tx, ready_rx) =
@@ -274,10 +293,7 @@ impl MicCapture {
                         status: st.clone(),
                     };
                     let st2 = st.clone();
-                    let on_err = move |e: cpal::Error| {
-                        let mut f = st2.failed.lock().unwrap_or_else(|e| e.into_inner());
-                        f.get_or_insert_with(|| e.to_string());
-                    };
+                    let on_err = move |e: cpal::Error| on_stream_error(&st2, e);
                     let stream = match fmt {
                         cpal::SampleFormat::I16 => dev.build_input_stream(
                             cfg,
@@ -355,6 +371,11 @@ impl MicCapture {
     /// Device buffers lost because the reader fell 4 s behind.
     pub fn overruns(&self) -> u64 {
         self.status.overruns.load(Ordering::Relaxed)
+    }
+
+    /// Glitches the audio backend reported (lost device buffers) while the stream kept running.
+    pub fn xruns(&self) -> u64 {
+        self.status.xruns.load(Ordering::Relaxed)
     }
 
     fn device_us(&self, frames: u64) -> i64 {
