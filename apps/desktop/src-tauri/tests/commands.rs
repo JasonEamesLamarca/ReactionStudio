@@ -494,11 +494,20 @@ fn export_subtitles_follow_the_transcript_and_can_be_turned_off() {
     let sid = record_session(&a, &p);
     drop(_m);
     let dir = Path::new(&p.path);
+    // transcript times are on the session clock, from the start of the mic recording
+    let mic_start = rs_project::store::load(dir)
+        .unwrap()
+        .session(dir, uuid::Uuid::parse_str(&sid).unwrap())
+        .unwrap()
+        .meta()
+        .unwrap()
+        .mic_start;
+    let at = |s: f64| mic_start + rs_core::time::Ns::from_secs_f64(s);
     let t = Transcript {
         language: "en".into(),
         segments: vec![TSegment {
-            start: rs_core::time::Ns::from_secs_f64(0.3),
-            end: rs_core::time::Ns::from_secs_f64(1.2),
+            start: at(0.3),
+            end: at(1.2),
             text: " hello there".into(),
             confidence: 0.9,
             words: vec![],
