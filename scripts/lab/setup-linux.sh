@@ -8,6 +8,8 @@ $SUDO apt-get update -q
 $SUDO apt-get install -y -q --no-install-recommends \
   build-essential clang libclang-dev cmake pkg-config nasm git curl ca-certificates xz-utils gnupg \
   libssl-dev espeak-ng
+# VA-API for the FFmpeg build (ADR-0008)
+$SUDO apt-get install -y -q --no-install-recommends libva-dev
 # Desktop app (Plan 2): Tauri build deps; virtual microphone for tests (private PulseAudio null
 # sink via the ALSA pulse plugin); WebDriver end-to-end (webkit2gtk-driver, Xvfb, ImageMagick for
 # screenshots); packaging (patchelf, file).

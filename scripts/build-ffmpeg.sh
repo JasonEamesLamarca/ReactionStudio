@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build GPL FFmpeg 9.1 + x264 (ADR-0001). Never --enable-nonfree.
+# Build GPL FFmpeg 9.1 + x264 (ADR-0001) with NVENC and VA-API (ADR-0008). Never --enable-nonfree.
+# Needs libva-dev (scripts/lab/setup-linux.sh).
 # Usage: scripts/build-ffmpeg.sh [prefix]   (default /opt/rs-ffmpeg)
 set -euo pipefail
 PREFIX="${1:-/opt/rs-ffmpeg}"
@@ -18,6 +19,14 @@ git -C x264 checkout -q "$X264_COMMIT"
 [ "$(git -C x264 rev-parse HEAD)" = "$X264_COMMIT" ] || { echo "x264 commit mismatch" >&2; exit 1; }
 ( cd x264 && ./configure --prefix="$PREFIX" --enable-shared --enable-pic --disable-cli && make -j"$JOBS" && make install )
 
+# nv-codec-headers (pinned commit, MIT) into the prefix: ffnvcodec.pc + headers
+NVCODEC_COMMIT="$(sed -n 's/^NVCODEC_COMMIT=//p' "$SUMS")"
+[ -d nv-codec-headers ] || git clone -q https://github.com/FFmpeg/nv-codec-headers.git
+git -C nv-codec-headers fetch -q origin 2>/dev/null || true
+git -C nv-codec-headers checkout -q -f "$NVCODEC_COMMIT"
+[ "$(git -C nv-codec-headers rev-parse HEAD)" = "$NVCODEC_COMMIT" ] || { echo "nv-codec-headers commit mismatch" >&2; exit 1; }
+make -C nv-codec-headers PREFIX="$PREFIX" install >/dev/null
+
 # FFmpeg (sha256-pinned tarball)
 [ -f ffmpeg-9.1.tar.xz ] || curl -sSfLO https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
 grep -E '^[0-9a-f]{64}  ffmpeg-9.1.tar.xz$' "$SUMS" | sha256sum -c -
@@ -25,8 +34,12 @@ rm -rf ffmpeg-9.1 && tar xf ffmpeg-9.1.tar.xz
 cd ffmpeg-9.1
 PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure --prefix="$PREFIX" \
   --enable-gpl --enable-libx264 --enable-shared --disable-static --disable-doc \
-  --disable-debug --enable-pic --extra-ldflags="-Wl,-rpath,$PREFIX/lib"
+  --disable-debug --enable-pic --extra-ldflags="-Wl,-rpath,$PREFIX/lib" \
+  --enable-ffnvcodec --enable-nvenc --enable-vaapi
 grep -q 'CONFIG_NONFREE 0' config.h || { echo "nonfree enabled?!" >&2; exit 1; }
+for e in H264_NVENC H264_VAAPI; do
+  grep -q "CONFIG_${e}_ENCODER 1" config.h || { echo "$e encoder not configured" >&2; exit 1; }
+done
 make -j"$JOBS" && make install
 echo "export PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig\${PKG_CONFIG_PATH:+:\$PKG_CONFIG_PATH}
 export LD_LIBRARY_PATH=$PREFIX/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}
