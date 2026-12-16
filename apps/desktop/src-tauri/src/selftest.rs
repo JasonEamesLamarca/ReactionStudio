@@ -35,14 +35,22 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
         let t0 = Instant::now();
         let slot = stage.slot();
         let mut first_ms = None;
+        // Pre-render the frames so the producer runs at 60 Hz even in debug builds; pace on
+        // absolute deadlines so per-frame work does not add up.
+        let frames: Vec<BgraFrame> = (0..16).map(|k| bars(640, 360, k * 40, Ns::ZERO)).collect();
+        let period = Duration::from_micros(16_667);
         let mut i = 0u32;
         while t0.elapsed() < Duration::from_secs(3) {
-            slot.put(bars(640, 360, i * 4, Ns(i as i64 * 16_666_667)));
+            let mut f = frames[i as usize % frames.len()].clone();
+            f.pts = Ns(i as i64 * 16_666_667);
+            slot.put(f);
             i += 1;
             if first_ms.is_none() && stage.painted.load(Ordering::Relaxed) > 0 {
                 first_ms = Some(t0.elapsed().as_millis() as u64);
             }
-            std::thread::sleep(Duration::from_micros(16_667));
+            if let Some(d) = (t0 + period * i).checked_duration_since(Instant::now()) {
+                std::thread::sleep(d);
+            }
         }
         std::thread::sleep(Duration::from_millis(600));
         let report = serde_json::json!({
