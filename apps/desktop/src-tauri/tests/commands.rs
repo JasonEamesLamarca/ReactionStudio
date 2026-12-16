@@ -57,6 +57,7 @@ fn app_in(tmp: tempfile::TempDir) -> App {
         events: ev.clone(),
         audio: rs_app::state::null_audio(),
         stage: stage.clone(),
+        test_devices: true,
     })
     .unwrap();
     App { st, ev, stage, tmp }
@@ -200,6 +201,7 @@ fn record_session_with_test_devices() {
     let a = app();
     let d = devices::devices_list(&a.st).unwrap();
     assert!(d.mics.iter().any(|m| m.id.contains("rs_test")), "{d:?}");
+    assert_eq!(d.cameras.last().map(|c| c.id.as_str()), Some("test"), "test devices on: {d:?}");
     let p = new_project(&a);
     let id = record_session(&a, &p);
     a.ev.wait("record://status", 1.0, |v| v["state"] == "recording" && v["camera_frames"].as_u64().unwrap() > 0);
@@ -379,4 +381,21 @@ fn stage_compose_mirrors_preview_only() {
     // original-only hides the camera
     let o = rs_app::stage::compose(Some(&base), Some(&cam), &Layout::OriginalOnly, false).unwrap();
     assert_eq!(px(&o, 36, 27), [0, 0, 0, 255]);
+}
+
+#[test]
+fn test_camera_listed_only_when_enabled() {
+    let tmp = tempfile::tempdir().unwrap();
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: Arc::new(Events::default()),
+        audio: rs_app::state::null_audio(),
+        stage: Arc::new(FrameSlot::new()),
+        test_devices: false,
+    })
+    .unwrap();
+    let d = devices::devices_list(&st).unwrap();
+    assert!(d.cameras.iter().all(|c| c.id != "test"), "{d:?}");
 }
