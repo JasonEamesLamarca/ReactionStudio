@@ -15,7 +15,7 @@ environment), **hardware-tested** (run on a real device with real camera/microph
 
 Known platform-specific gaps in the CLI:
 - `diagnostics` reports free disk space only on Unix and memory only on Linux (`null` elsewhere).
-- The render benchmark (`cargo bench -p rs-cli --bench render`) measures peak RSS with `wait4`
+- The render benchmark (`reactionstudio benchmark render`) measures peak RSS with `wait4`
   and runs on Unix only.
 
 Spec §20: simulated tests are not proof of real-device behaviour. Real capture on the two test

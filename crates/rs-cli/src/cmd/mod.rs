@@ -1,9 +1,11 @@
 //! Command implementations.
+mod bench;
 mod diag;
+mod live;
 mod project;
 mod work;
 
-use crate::{AudioCmd, Cmd, Ctx, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd};
+use crate::{AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd};
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
 use rs_project::format::Project;
@@ -30,8 +32,36 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
             cmd: ProjectCmd::List,
         } => project::list(),
         Cmd::Session {
-            cmd: SessionCmd::Record { project, simulate },
-        } => project::record(&project, &simulate, ctx),
+            cmd:
+                SessionCmd::Record {
+                    project,
+                    simulate,
+                    live,
+                    duration,
+                    camera,
+                    mic,
+                    script,
+                },
+        } => match (live, simulate) {
+            (true, _) => live::record(
+                &project,
+                live::LiveArgs {
+                    duration: duration.unwrap_or(0.0),
+                    camera: camera.as_deref(),
+                    mic: mic.as_deref(),
+                    script: script.as_deref(),
+                },
+                ctx,
+            ),
+            (false, Some(spec)) => project::record(&project, &spec, ctx),
+            (false, None) => Err(Error::InvalidInput("give --simulate <spec> or --live".into())),
+        },
+        Cmd::Devices {
+            cmd: DevicesCmd::List,
+        } => live::devices(),
+        Cmd::Benchmark {
+            cmd: BenchmarkCmd::Render { minutes },
+        } => bench::render(minutes, ctx),
         Cmd::Transcribe {
             project,
             session,
