@@ -11,8 +11,6 @@ import { fileURLToPath } from "node:url";
 import { bin } from "./paths";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-// before onPrepare points HOME at a temporary folder
-const realHome = homedir();
 
 let tauriDriver: ChildProcess | undefined;
 let testMic: ChildProcess | undefined;
@@ -56,6 +54,8 @@ export const config: WebdriverIO.Config = {
     for (const b of ["reactionstudio-app", "reactionstudio", "rs-fixture", "rs-test-mic", "rs-sync-check"]) {
       if (!existsSync(bin(b))) throw new Error(`${bin(b)} is missing: build first (see e2e/README.md)`);
     }
+    // found in the real home; the worker inherits it (and the temporary HOME set below)
+    process.env.TAURI_DRIVER ??= path.join(homedir(), ".cargo", "bin", "tauri-driver");
     // a fresh home, config, data and cache, so the run touches nothing of the user's
     const tmp = mkdtempSync(path.join(tmpdir(), "rs-e2e-"));
     for (const d of ["home", "config", "data", "cache"]) mkdirSync(path.join(tmp, d));
@@ -71,8 +71,7 @@ export const config: WebdriverIO.Config = {
   },
 
   beforeSession: () => {
-    const driver = process.env.TAURI_DRIVER ?? path.join(realHome, ".cargo", "bin", "tauri-driver");
-    tauriDriver = spawn(driver, [], { stdio: [null, process.stdout, process.stderr] });
+    tauriDriver = spawn(process.env.TAURI_DRIVER!, [], { stdio: [null, process.stdout, process.stderr] });
     tauriDriver.on("error", (e) => {
       console.error("tauri-driver error:", e);
       process.exit(1);
