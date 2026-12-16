@@ -263,3 +263,38 @@ pub fn scale_video(src: &Path, dst: &Path, width: u32, height: u32) -> Result<()
     octx.write_trailer().map_err(fferr)?;
     Ok(())
 }
+
+fn ffmpeg_cli(args: &[&str]) -> Result<()> {
+    let st = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(args)
+        .status()?;
+    if !st.success() {
+        return Err(Error::Media(format!("ffmpeg {args:?} failed")));
+    }
+    Ok(())
+}
+
+/// A phone-style clip in `dir`: the coded picture is an upright 180x320 barcode video (1 s, 30 fps)
+/// turned 90° counter-clockwise (320x180), with rotation metadata saying "turn it clockwise to
+/// display". Checks that ffmpeg's own autorotation shows the upright barcode. Needs the ffmpeg CLI.
+pub fn rotated_fixture(dir: &Path) -> Result<std::path::PathBuf> {
+    let s = |p: &std::path::PathBuf| p.to_string_lossy().into_owned();
+    let up = dir.join("upright.mp4");
+    source_video(
+        &up,
+        &FixtureSpec { duration_s: 1.0, fps: (30, 1), width: 180, height: 320, audio: None },
+    )?;
+    let side = dir.join("sideways.mp4");
+    let lossless = ["-c:v", "libx264", "-preset", "veryfast", "-qp", "0"];
+    ffmpeg_cli(&[&["-i", &s(&up), "-vf", "transpose=2"][..], &lossless[..], &[&s(&side)][..]].concat())?;
+    let rot = dir.join("rot90.mp4");
+    ffmpeg_cli(&["-display_rotation:v:0", "-90", "-i", &s(&side), "-c", "copy", &s(&rot)])?;
+    let check = dir.join("rot90-check.mp4");
+    ffmpeg_cli(&[&["-i", &s(&rot)][..], &lossless[..], &[&s(&check)][..]].concat())?;
+    let n = crate::analyze::frame_indices(&check, crate::analyze::Rect::full(180, 320))?.len();
+    if n != 30 {
+        return Err(Error::Media(format!("rotated fixture: ffmpeg autorotate read {n}/30 barcodes")));
+    }
+    Ok(rot)
+}
