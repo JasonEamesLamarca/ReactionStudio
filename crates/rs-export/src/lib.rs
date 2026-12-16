@@ -15,6 +15,7 @@ use rs_core::time::Ns;
 use rs_core::{CancelToken, Error, Result};
 use rs_media::MediaSource;
 use rs_media::encode;
+use rs_media::hwenc::{Quality, VideoEnc};
 use rs_session::record::SessionDir;
 use rs_session::timeline::CompositeTimeline;
 use serde::{Deserialize, Serialize};
@@ -49,6 +50,18 @@ pub const PRESETS: [&str; 9] = [
     "veryslow",
 ];
 
+/// Which video encoder export uses (ADR-0008).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum EncoderChoice {
+    /// The first hardware encoder that works on this machine, else libx264.
+    #[default]
+    Auto,
+    /// libx264.
+    Software,
+    /// An FFmpeg encoder name from `rs_media::hwenc::candidates()`.
+    Named(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportSettings {
     pub container: Container,
@@ -57,6 +70,8 @@ pub struct ExportSettings {
     pub max_height: Option<u32>,
     pub layout: Layout,
     pub mix: MixSettings,
+    #[serde(default)]
+    pub encoder: EncoderChoice,
 }
 
 impl Default for ExportSettings {
@@ -68,6 +83,7 @@ impl Default for ExportSettings {
             max_height: None,
             layout: Layout::default(),
             mix: MixSettings::default(),
+            encoder: EncoderChoice::default(),
         }
     }
 }
@@ -78,6 +94,58 @@ pub struct ExportReport {
     pub reencoded: bool,
     pub downscaled_from: Option<(u32, u32)>,
     pub warnings: Vec<String>,
+    /// The video encoder that wrote the file.
+    pub encoder: String,
+}
+
+/// The encoder to try first for `c`, and a warning when a named encoder cannot be used here.
+fn pick_encoder(c: &EncoderChoice) -> (String, Option<String>) {
+    use rs_media::hwenc::{SOFTWARE, probe, usable};
+    match c {
+        EncoderChoice::Software => (SOFTWARE.into(), None),
+        EncoderChoice::Auto => (
+            probe()
+                .iter()
+                .find(|e| e.usable)
+                .map_or(SOFTWARE, |e| e.name)
+                .into(),
+            None,
+        ),
+        EncoderChoice::Named(n) if usable(n) => (n.clone(), None),
+        EncoderChoice::Named(n) => {
+            let why = probe()
+                .iter()
+                .find(|e| e.name == n)
+                .map_or("unknown encoder".to_string(), |e| e.detail.clone());
+            (
+                SOFTWARE.into(),
+                Some(format!("video encoder {n} is not usable on this machine ({why}); used {SOFTWARE}")),
+            )
+        }
+    }
+}
+
+/// Run `f` with the chosen encoder; when a hardware encoder fails, run it again with libx264
+/// (spec §15: reliable CPU fallback). Cancellation is never retried.
+fn with_encoder(
+    c: &EncoderChoice,
+    mut f: impl FnMut(&str) -> Result<ExportReport>,
+) -> Result<ExportReport> {
+    use rs_media::hwenc::SOFTWARE;
+    let (name, warn) = pick_encoder(c);
+    let mut pre: Vec<String> = warn.into_iter().collect();
+    let r = match f(&name) {
+        Err(e) if name != SOFTWARE && !matches!(e, Error::Cancelled) => {
+            pre.push(format!("video encoder {name} failed ({e}); exported again with {SOFTWARE}"));
+            f(SOFTWARE)
+        }
+        r => r,
+    };
+    r.map(|mut r| {
+        pre.append(&mut r.warnings);
+        r.warnings = pre;
+        r
+    })
 }
 
 /// Temp output `<out>.tmp-<uuid>` plus a scratch directory; both removed unless committed.
@@ -156,17 +224,17 @@ fn frame_time(k: i64, fps: (u32, u32)) -> Ns {
     Ns((k as i128 * 1_000_000_000 * fps.1 as i128 / fps.0 as i128) as i64)
 }
 
-fn x264_opts(s: &ExportSettings) -> ff::Dictionary<'static> {
-    let mut d = ff::Dictionary::new();
-    d.set("crf", &s.crf.to_string());
-    d.set("preset", &s.preset);
-    d
+fn quality(s: &ExportSettings) -> Quality {
+    Quality {
+        crf: s.crf,
+        preset: s.preset.clone(),
+    }
 }
 
 /// Drives the video encoder and the audio tracks in output order.
 struct Writer {
     octx: ff::format::context::Output,
-    venc: ff::encoder::Video,
+    venc: VideoEnc,
     vos: encode::OutStream,
     fps: (u32, u32),
     audio: Vec<AudioOut>,
@@ -178,7 +246,7 @@ impl Writer {
     fn put(&mut self, mut f: ff::frame::Video) -> Result<()> {
         f.set_pts(Some(self.frames_out));
         f.set_kind(ff::picture::Type::None);
-        encode::encode(&mut self.venc, &self.vos, Some(&f), &mut self.octx)?;
+        self.venc.encode(&mut self.octx, &self.vos, Some(&f))?;
         self.frames_out += 1;
         let upto = at(frame_time(self.frames_out, self.fps));
         for a in &mut self.audio {
@@ -192,7 +260,7 @@ impl Writer {
     }
 
     fn finish(mut self) -> Result<()> {
-        encode::encode(&mut self.venc, &self.vos, None, &mut self.octx)?;
+        self.venc.encode(&mut self.octx, &self.vos, None)?;
         for a in &mut self.audio {
             a.finish(&mut self.octx)?;
         }
@@ -203,9 +271,11 @@ impl Writer {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn open_writer(
     tmp: &Path,
     s: &ExportSettings,
+    encoder: &str,
     size: (u32, u32),
     fps: (u32, u32),
     tracks: &[(&Path, &str, bool)],
@@ -215,15 +285,7 @@ fn open_writer(
     let container = s.container.format_name();
     let mut octx = open_output(tmp, container)?;
     let tb = Rational(fps.1 as i32, fps.0 as i32);
-    let (venc, vos) = encode::video_encoder(
-        &mut octx,
-        "libx264",
-        size.0,
-        size.1,
-        tb,
-        tb.invert(),
-        x264_opts(s),
-    )?;
+    let (venc, vos) = VideoEnc::open(&mut octx, encoder, size.0, size.1, tb, tb.invert(), &quality(s))?;
     tag_stream(&mut octx, vos.index, "Video", true)?;
     let mut audio = Vec::new();
     for (p, title, default) in tracks {
@@ -265,6 +327,20 @@ pub fn export_reaction(
     cancel: &CancelToken,
 ) -> Result<ExportReport> {
     rs_media::init();
+    with_encoder(&s.encoder, |enc| {
+        reaction_with(session, tl, subs, s, enc, out, cancel)
+    })
+}
+
+fn reaction_with(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    subs: Option<&Path>,
+    s: &ExportSettings,
+    encoder: &str,
+    out: &Path,
+    cancel: &CancelToken,
+) -> Result<ExportReport> {
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
     let commentary = stage.dir.join("commentary.wav");
@@ -277,6 +353,7 @@ pub fn export_reaction(
     let mut wr = open_writer(
         &stage.tmp,
         s,
+        encoder,
         (w, h),
         fps,
         &[(&commentary, "Commentary", true)],
@@ -310,18 +387,19 @@ pub fn export_reaction(
     }
     wr.finish()?;
     stage.commit()?;
-    Ok(report(s, down.then_some((cam.width, cam.height))))
+    Ok(report(s, encoder, down.then_some((cam.width, cam.height))))
 }
 
 fn fps_tb(fps: (u32, u32)) -> (u32, u32) {
     (fps.1, fps.0)
 }
 
-fn report(s: &ExportSettings, downscaled_from: Option<(u32, u32)>) -> ExportReport {
-    let mut warnings = vec![format!(
-        "video is re-encoded (H.264, CRF {}, preset {})",
-        s.crf, s.preset
-    )];
+fn report(s: &ExportSettings, encoder: &str, downscaled_from: Option<(u32, u32)>) -> ExportReport {
+    let mut warnings = vec![if encoder == rs_media::hwenc::SOFTWARE {
+        format!("video is re-encoded (H.264, CRF {}, preset {})", s.crf, s.preset)
+    } else {
+        format!("video is re-encoded (H.264, hardware encoder {encoder})")
+    }];
     if let Some((w, h)) = downscaled_from {
         warnings.push(format!("video downscaled from {w}x{h}"));
     }
@@ -329,6 +407,7 @@ fn report(s: &ExportSettings, downscaled_from: Option<(u32, u32)>) -> ExportRepo
         reencoded: true,
         downscaled_from,
         warnings,
+        encoder: encoder.to_string(),
     }
 }
 
@@ -359,6 +438,23 @@ pub fn export_combined_with_progress(
     progress: &mut dyn FnMut(f64),
 ) -> Result<ExportReport> {
     rs_media::init();
+    with_encoder(&s.encoder, |enc| {
+        combined_with(session, tl, source, subs, s, enc, out, cancel, progress)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn combined_with(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    source: &MediaSource,
+    subs: Option<&Path>,
+    s: &ExportSettings,
+    encoder: &str,
+    out: &Path,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(f64),
+) -> Result<ExportReport> {
     if matches!(s.layout, Layout::SideBySide) {
         return Err(Error::Unsupported(
             "side-by-side layout is not implemented yet".into(),
@@ -420,7 +516,7 @@ pub fn export_combined_with_progress(
         (tracks.commentary.as_path(), "Commentary", false),
         (tracks.mixed.as_path(), "Commentary + Original", true),
     ];
-    let mut wr = open_writer(&stage.tmp, s, (w, h), fps, &track_list, total, subs)?;
+    let mut wr = open_writer(&stage.tmp, s, encoder, (w, h), fps, &track_list, total, subs)?;
     let mut comp: Option<Compositor> = None;
     let n = frame_count(tl, fps);
     let last_src = tl.duration;
@@ -470,7 +566,7 @@ pub fn export_combined_with_progress(
     wr.finish()?;
     stage.commit()?;
     progress(1.0);
-    Ok(report(s, down.then_some((base_w, base_h))))
+    Ok(report(s, encoder, down.then_some((base_w, base_h))))
 }
 
 /// The three audio tracks as separate AAC `.m4a` files in `out_dir`: `original.m4a`,

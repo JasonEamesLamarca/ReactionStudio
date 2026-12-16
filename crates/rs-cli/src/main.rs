@@ -87,6 +87,10 @@ enum Cmd {
         /// Do not add a subtitle track even if a transcript exists.
         #[arg(long)]
         no_subtitles: bool,
+        /// Video encoder: `auto` (first working hardware encoder, else libx264), `software`, or an
+        /// FFmpeg encoder name from `diagnostics` (`hw_encoders`).
+        #[arg(long)]
+        encoder: Option<String>,
     },
     /// Copy one project asset to a file.
     Export {

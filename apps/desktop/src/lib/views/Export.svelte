@@ -1,7 +1,7 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
   import { t } from "../i18n";
-  import { api, type ExportKind } from "../api";
+  import { api, type EncoderChoice, type EncoderInfo, type ExportKind } from "../api";
   import { attempt } from "../controller";
   import { jobs, project } from "../stores";
   import JobQueue from "../components/JobQueue.svelte";
@@ -26,6 +26,20 @@
   let outDir = $state($project ? `${$project.path}/exports` : "");
   let model = $state("base");
   let language = $state("auto");
+  let encoders = $state<EncoderInfo[]>([]);
+  const enc0 = $project?.export.encoder ?? "Auto";
+  let encoder = $state(typeof enc0 === "string" ? enc0 : `Named:${enc0.Named}`);
+  const hardware = $derived(encoders.filter((e) => e.usable && e.kind !== "Software"));
+
+  $effect(() => {
+    attempt(api.encodersList()).then((l) => {
+      if (l) encoders = l;
+    });
+  });
+
+  function encoderChoice(v: string): EncoderChoice {
+    return v === "Auto" || v === "Software" ? v : { Named: v.slice("Named:".length) };
+  }
 
   $effect(() => {
     if (!sessions.includes(session)) session = sessions[sessions.length - 1] ?? "";
@@ -40,8 +54,9 @@
     const p = $project;
     if (!p || !session) return;
     const mh = maxHeight === "" ? null : Number(maxHeight);
-    if (p.export.preset !== preset || p.export.max_height !== mh) {
-      const r = await attempt(api.projectSettingsSet({ ...p.export, preset, max_height: mh }));
+    const enc = encoderChoice(encoder);
+    if (p.export.preset !== preset || p.export.max_height !== mh || JSON.stringify(p.export.encoder ?? "Auto") !== JSON.stringify(enc)) {
+      const r = await attempt(api.projectSettingsSet({ ...p.export, preset, max_height: mh, encoder: enc }));
       if (!r) return;
       project.set(r);
     }
@@ -76,6 +91,13 @@
     </fieldset>
     <label>{$t("export.quality")}
       <select bind:value={preset}>{#each PRESETS as p (p)}<option value={p}>{p}</option>{/each}</select>
+    </label>
+    <label>{$t("export.encoder")}
+      <select bind:value={encoder}>
+        <option value="Auto">{$t("export.encoderAuto")}</option>
+        <option value="Software">{$t("export.encoderSoftware")}</option>
+        {#each hardware as e (e.name)}<option value={`Named:${e.name}`}>{e.name}</option>{/each}
+      </select>
     </label>
     <label>{$t("export.maxHeight")}
       <select bind:value={maxHeight}>

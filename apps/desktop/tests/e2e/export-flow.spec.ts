@@ -20,3 +20,17 @@ test("the progress bar follows job://progress and cancel calls job_cancel", asyn
   await emit(page, "job://failed", { id: "job-1", error: { code: "cancelled", message: "cancelled" } });
   await expect(page.getByText("Cancelled.")).toBeVisible();
 });
+
+test("the encoder choice lists usable hardware encoders and is saved in the project", async ({ page }) => {
+  await mockTauri(page);
+  await openDemo(page);
+  await page.getByRole("link", { name: "Export" }).click();
+  const sel = page.getByLabel("Video encoder");
+  const options = await sel.locator("option").allTextContents();
+  expect(options).toEqual(["Automatic (hardware when it works)", "Software (x264)", "h264_nvenc"]);
+  await sel.selectOption({ label: "h264_nvenc" });
+  await page.getByRole("button", { name: "Start export" }).click();
+  await expect.poll(async () => (await calls(page, "project_settings_set")).length).toBe(1);
+  const [set] = await calls(page, "project_settings_set");
+  expect(set.args.export.encoder).toEqual({ Named: "h264_nvenc" });
+});

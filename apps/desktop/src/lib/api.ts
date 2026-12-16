@@ -38,7 +38,10 @@ export type ExportSettings = {
   max_height: number | null;
   layout: Layout;
   mix: unknown;
+  encoder?: EncoderChoice;
 };
+export type EncoderChoice = "Auto" | "Software" | { Named: string };
+export type EncoderInfo = { name: string; kind: string; usable: boolean; detail: string };
 export type Project = { id: string; name: string; path: string; source: string; sessions: string[]; export: ExportSettings };
 export type ProjectEntry = { id: string; name: string; path: string; updated_utc: number; exists: boolean };
 export type PlayerInfo = { duration_ms: number; audio_tracks: number[]; subtitle_tracks: number[] };
@@ -102,6 +105,7 @@ export const api = {
   playerOpen: (project: string) => invoke<PlayerInfo>("player_open", { project }),
   playerCmd: (cmd: PlayerCmd) => invoke<PlayerState>("player_cmd", { cmd }),
   devicesList: () => invoke<Devices>("devices_list"),
+  encodersList: () => invoke<EncoderInfo[]>("encoders_list"),
   previewStart: (args: { camera: string | null; mic: string | null; gain_db: number }) => invoke<void>("preview_start", { args }),
   previewStop: () => invoke<void>("preview_stop"),
   recordStart: (args: { camera: string | null; mic: string | null; gain_db: number; mirror: boolean }) =>

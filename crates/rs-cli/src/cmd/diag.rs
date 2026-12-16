@@ -98,6 +98,7 @@ pub fn diagnostics() -> Result<Out> {
             "abi_check": match rs_media::check_ffmpeg_abi() { Ok(()) => "ok".to_string(), Err(e) => e.to_string() },
         },
         "encoders": encoders,
+        "hw_encoders": rs_media::hwenc::probe(),
         "cpu": {"logical": std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1), "arch": std::env::consts::ARCH},
         "os": std::env::consts::OS,
         "memory": memory(),

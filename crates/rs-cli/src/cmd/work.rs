@@ -157,6 +157,7 @@ pub struct RenderOpts {
     pub preset: Option<String>,
     pub crf: Option<u8>,
     pub no_subtitles: bool,
+    pub encoder: Option<String>,
 }
 
 /// Apply the command-line overrides to the project's saved settings.
@@ -204,6 +205,18 @@ fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
             return Err(Error::InvalidInput(format!("unknown x264 preset '{pr}'")));
         }
         s.preset = pr.clone();
+    }
+    if let Some(e) = &o.encoder {
+        s.encoder = match e.as_str() {
+            "auto" => rs_export::EncoderChoice::Auto,
+            "software" => rs_export::EncoderChoice::Software,
+            n if rs_media::hwenc::known(n) => rs_export::EncoderChoice::Named(n.to_string()),
+            n => {
+                return Err(Error::InvalidInput(format!(
+                    "unknown --encoder '{n}' (auto, software, or one of the hw_encoders in diagnostics)"
+                )));
+            }
+        };
     }
     if let Some(c) = o.crf {
         if c > 51 {
@@ -269,7 +282,8 @@ pub fn render(dir: &Path, session: Option<&str>, o: RenderOpts, ctx: &Ctx) -> Re
     }
     Ok(Out::ok(
         json!({"session": id, "reaction": reaction, "combined": combined, "subtitles": srt.is_some(),
-               "reencoded": r2.reencoded, "downscaled_from": r2.downscaled_from, "warnings": warnings}),
+               "reencoded": r2.reencoded, "downscaled_from": r2.downscaled_from, "warnings": warnings,
+               "encoder": r2.encoder, "reaction_encoder": r1.encoder}),
         text,
     ))
 }

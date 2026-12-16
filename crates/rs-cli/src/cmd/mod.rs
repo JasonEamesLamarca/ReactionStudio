@@ -105,6 +105,7 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
             preset,
             crf,
             no_subtitles,
+            encoder,
         } => work::render(
             &project,
             session.as_deref(),
@@ -115,6 +116,7 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
                 preset,
                 crf,
                 no_subtitles,
+                encoder,
             },
             ctx,
         ),

@@ -4,6 +4,7 @@ pub mod barcode;
 pub mod cursor;
 pub mod display;
 pub mod encode;
+pub mod hwenc;
 pub mod probe;
 pub mod slot;
 pub mod source;

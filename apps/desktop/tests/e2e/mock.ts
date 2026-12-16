@@ -46,6 +46,11 @@ export const baseResponses: Record<string, unknown> = {
     playing: false, rate: 1, position_ms: 0, duration_ms: 60000, ended: false, volume: 1,
     audio_track: 1, subtitle_track: null, subtitle_text: null,
   },
+  encoders_list: [
+    { name: "h264_nvenc", kind: "Nvenc", usable: true, detail: "" },
+    { name: "h264_vaapi", kind: "Vaapi", usable: false, detail: "no /dev/dri render node" },
+    { name: "libx264", kind: "Software", usable: true, detail: "" },
+  ],
   devices_list: {
     cameras: [{ id: "/dev/video0", name: "Integrated Camera", formats: [] }, { id: "/dev/video2", name: "USB Camera", formats: [] }],
     mics: [{ id: "alsa:default", name: "Default", default: true }],

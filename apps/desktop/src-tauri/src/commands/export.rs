@@ -244,3 +244,8 @@ pub fn transcribe_start(
 pub fn job_cancel(st: &AppState, id: String) -> ApiResult<()> {
     st.inner.jobs.cancel(&id)
 }
+
+/// Video encoders and whether each encoded real frames on this machine (probed once, ADR-0008).
+pub fn encoders_list(_st: &AppState) -> ApiResult<Vec<rs_media::hwenc::EncoderInfo>> {
+    Ok(rs_media::hwenc::probe().to_vec())
+}

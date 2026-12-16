@@ -76,6 +76,7 @@ commands! {
     player_cmd(cmd: PlayerCmd) -> player::PlayerStateDto = player::player_cmd;
     player_state() -> player::PlayerStateDto = player::player_state;
     devices_list() -> devices::DevicesDto = devices::devices_list;
+    encoders_list() -> Vec<rs_media::hwenc::EncoderInfo> = export::encoders_list;
     preview_start(args: DeviceArgs) -> () = record::preview_start;
     preview_stop() -> () = record::preview_stop;
     record_start(args: RecordArgs) -> String = record::record_start;
@@ -107,6 +108,7 @@ pub fn run() {
             player_cmd,
             player_state,
             devices_list,
+            encoders_list,
             preview_start,
             preview_stop,
             record_start,
