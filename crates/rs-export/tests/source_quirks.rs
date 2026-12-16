@@ -83,7 +83,9 @@ fn ts_source_start_time() {
         .iter()
         .map(|(t, i)| (*i as f64 - t * 30.0).abs())
         .fold(0.0f64, f64::max);
-    assert!(worst <= 1.0, "output frame shows the wrong source frame (worst error {worst} frames); first: {:?}", &f[..5]);
+    // the TS video starts ~23 ms after its audio (the container start), so one frame of lag is the
+    // file's own A/V timing; more would be an offset error
+    assert!(worst <= 1.0 + 1e-9, "output frame shows the wrong source frame (worst error {worst} frames); first: {:?}", &f[..5]);
     let on = beep_onsets(&out, 0, 440.0).unwrap();
     assert!(on.len() >= 5, "track 1 beeps {on:?}");
     for (k, t) in on.iter().enumerate() {
