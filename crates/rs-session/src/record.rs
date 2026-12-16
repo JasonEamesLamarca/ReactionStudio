@@ -135,10 +135,19 @@ fn is_paused(p: &[(Ns, Ns)], t: Ns) -> bool {
 fn mkv_opts() -> ff::Dictionary<'static> {
     let mut o = ff::Dictionary::new();
     o.set("cluster_time_limit", "1000"); // ms: at most ~1 s lost on a crash
+    // hand every packet to the OS at once, so a killed process loses only the open cluster
+    o.set("flush_packets", "1");
     o
 }
 
-fn write_camera(rx: Receiver<CapturedFrame>, path: &Path, fmt: VideoFormat) -> Result<Option<Ns>> {
+/// Encode frames to `path` until `rx` closes; `on_first` gets the first frame's session time as
+/// soon as it arrives (file time 0). Returns that time.
+pub(crate) fn write_camera(
+    rx: Receiver<CapturedFrame>,
+    path: &Path,
+    fmt: VideoFormat,
+    on_first: &mut dyn FnMut(Ns),
+) -> Result<Option<Ns>> {
     rs_media::init();
     let mut octx = format::output_as(path, "matroska").map_err(|e| Error::Media(e.to_string()))?;
     let mut xo = ff::Dictionary::new();
@@ -152,6 +161,9 @@ fn write_camera(rx: Receiver<CapturedFrame>, path: &Path, fmt: VideoFormat) -> R
     let mut first: Option<Ns> = None;
     let mut last_pts = i64::MIN;
     for cf in rx {
+        if first.is_none() {
+            on_first(cf.t);
+        }
         let start = *first.get_or_insert(cf.t);
         let pts = (cf.t - start).as_millis();
         if pts <= last_pts {
@@ -174,7 +186,13 @@ struct Fifo {
     pts: i64, // sample position of buf[0]
 }
 
-fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Result<Option<Ns>> {
+/// Encode audio to `path` until `rx` closes (FLAC); `on_first` as for [`write_camera`].
+pub(crate) fn write_mic(
+    rx: Receiver<CapturedAudio>,
+    path: &Path,
+    fmt: AudioFormat,
+    on_first: &mut dyn FnMut(Ns),
+) -> Result<Option<Ns>> {
     rs_media::init();
     let mut octx = format::output_as(path, "matroska").map_err(|e| Error::Media(e.to_string()))?;
     let layout = ff::ChannelLayout::default(fmt.channels as i32);
@@ -209,6 +227,9 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
 
     let mut first: Option<Ns> = None;
     for ca in rx {
+        if first.is_none() {
+            on_first(ca.t);
+        }
         let start = *first.get_or_insert(ca.t);
         let pts = ((ca.t - start).0 as i128 * fmt.rate as i128 / 1_000_000_000) as i64;
         if q.buf.is_empty() {
@@ -248,7 +269,7 @@ fn write_mic(rx: Receiver<CapturedAudio>, path: &Path, fmt: AudioFormat) -> Resu
     Ok(first)
 }
 
-fn joined<T>(r: std::thread::Result<Result<T>>) -> Result<T> {
+pub(crate) fn joined<T>(r: std::thread::Result<Result<T>>) -> Result<T> {
     r.map_err(|_| Error::Media("capture thread panicked".into()))?
 }
 
@@ -318,8 +339,8 @@ pub fn record(
             }
             Ok(())
         });
-        let vw = s.spawn(move || write_camera(vrx, &cam_path, vfmt));
-        let aw = s.spawn(move || write_mic(arx, &mic_path, afmt));
+        let vw = s.spawn(move || write_camera(vrx, &cam_path, vfmt, &mut |_| {}));
+        let aw = s.spawn(move || write_mic(arx, &mic_path, afmt, &mut |_| {}));
         joined(vprod.join())?;
         joined(aprod.join())?;
         Ok((joined(vw.join())?, joined(aw.join())?))
@@ -334,16 +355,27 @@ pub fn record(
         mic_start: mic_start.ok_or_else(|| Error::Media("microphone produced no audio".into()))?,
         camera: (vfmt.width, vfmt.height, vfmt.fps.0, vfmt.fps.1),
         mic: (afmt.rate, afmt.channels),
-        created_unix_s: std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0),
+        created_unix_s: unix_now(),
     };
+    write_meta(&sd, &meta)?;
+    Ok(sd)
+}
+
+/// Write `session.json` atomically.
+pub(crate) fn write_meta(sd: &SessionDir, meta: &SessionMeta) -> Result<()> {
     let tmp = sd.root.join("session.json.tmp");
     std::fs::write(
         &tmp,
-        serde_json::to_vec_pretty(&meta).map_err(|e| Error::Media(e.to_string()))?,
+        serde_json::to_vec_pretty(meta).map_err(|e| Error::Media(e.to_string()))?,
     )?;
     std::fs::rename(&tmp, sd.meta_path())?;
-    Ok(sd)
+    Ok(())
+}
+
+/// Seconds since the Unix epoch (0 if the clock is before it).
+pub(crate) fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
