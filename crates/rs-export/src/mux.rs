@@ -15,14 +15,21 @@ fn me(e: ff::Error) -> Error {
 fn aac_layout(layout: ff::ChannelLayout, rate: u32) -> ff::ChannelLayout {
     let ok = (|| -> Option<()> {
         let codec = ff::encoder::find_by_name("aac")?;
-        let mut e = ff::codec::context::Context::new_with_codec(codec).encoder().audio().ok()?;
+        let mut e = ff::codec::context::Context::new_with_codec(codec)
+            .encoder()
+            .audio()
+            .ok()?;
         e.set_rate(rate as i32);
         e.set_channel_layout(layout);
         e.set_format(format::Sample::F32(format::sample::Type::Planar));
         e.set_time_base(ff::Rational(1, rate as i32));
         e.open_as(codec).ok().map(|_| ())
     })();
-    if ok.is_some() { layout } else { ff::ChannelLayout::default(layout.channels()) }
+    if ok.is_some() {
+        layout
+    } else {
+        ff::ChannelLayout::default(layout.channels())
+    }
 }
 
 /// Title, language `und` and the default flag on an output stream (before the header is written).
@@ -76,7 +83,8 @@ impl AudioOut {
     ) -> Result<AudioOut> {
         let src = MediaSource::File(pcm.to_path_buf());
         let open = |l: Option<ff::ChannelLayout>| -> Result<AudioReader> {
-            AudioReader::open(&src, rate, l)?.ok_or_else(|| Error::Media(format!("{} has no audio", pcm.display())))
+            AudioReader::open(&src, rate, l)?
+                .ok_or_else(|| Error::Media(format!("{} has no audio", pcm.display())))
         };
         let mut reader = open(None)?;
         // keep the rendered layout when AAC accepts it, else remix to AAC's layout for the count

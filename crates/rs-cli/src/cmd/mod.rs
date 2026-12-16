@@ -167,10 +167,16 @@ pub fn guard_output(p: &Project, dir: &Path, out: &Path) -> Result<()> {
     let src = resolve(&p.source_path(dir)?)?;
     let sessions = resolve(&dir.join("sessions"))?;
     if target == src {
-        return Err(Error::InvalidInput(format!("{} is the project's original video; choose another output", out.display())));
+        return Err(Error::InvalidInput(format!(
+            "{} is the project's original video; choose another output",
+            out.display()
+        )));
     }
     if target.starts_with(&sessions) {
-        return Err(Error::InvalidInput(format!("{} is inside the recorded sessions; choose another output", out.display())));
+        return Err(Error::InvalidInput(format!(
+            "{} is inside the recorded sessions; choose another output",
+            out.display()
+        )));
     }
     Ok(())
 }

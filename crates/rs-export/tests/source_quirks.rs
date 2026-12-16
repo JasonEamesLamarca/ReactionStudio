@@ -38,7 +38,11 @@ fn fixture(dir: &Path) -> PathBuf {
 }
 
 fn ffmpeg(args: &[&str]) {
-    let st = Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).status().unwrap();
+    let st = Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(args)
+        .status()
+        .unwrap();
     assert!(st.success(), "ffmpeg {args:?}");
 }
 
@@ -53,15 +57,39 @@ fn probe_json(p: &Path) -> Value {
 
 /// Record a 6 s session playing `src` from 0 and export `combined.mp4` with `layout`.
 fn export(dir: &Path, src: &Path, layout: Layout) -> PathBuf {
-    let script = Script::from_json(r#"{"end":6000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}}]}"#).unwrap();
+    let script =
+        Script::from_json(r#"{"end":6000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}}]}"#).unwrap();
     let cam = SimCamera::new(320, 180, (30, 1), Ns::ZERO, script.end);
     let mic = SimMic::new(48_000, 1, 1000.0, Ns::ZERO, script.end).with_pattern(1.0, 0);
-    let sd = record(&script, &MediaSource::File(src.to_path_buf()), &dir.join("session"), Box::new(cam), Box::new(mic))
-        .unwrap();
-    let tl = reconstruct(&read_journal(&sd.journal()).unwrap(), sd.meta().unwrap().source_duration).unwrap();
+    let sd = record(
+        &script,
+        &MediaSource::File(src.to_path_buf()),
+        &dir.join("session"),
+        Box::new(cam),
+        Box::new(mic),
+    )
+    .unwrap();
+    let tl = reconstruct(
+        &read_journal(&sd.journal()).unwrap(),
+        sd.meta().unwrap().source_duration,
+    )
+    .unwrap();
     let out = dir.join("combined.mp4");
-    let s = ExportSettings { preset: "veryfast".into(), layout, ..ExportSettings::default() };
-    export_combined(&sd, &tl, &MediaSource::File(src.to_path_buf()), None, &s, &out, &CancelToken::new()).unwrap();
+    let s = ExportSettings {
+        preset: "veryfast".into(),
+        layout,
+        ..ExportSettings::default()
+    };
+    export_combined(
+        &sd,
+        &tl,
+        &MediaSource::File(src.to_path_buf()),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
     out
 }
 
@@ -72,8 +100,20 @@ fn ts_source_start_time() {
     let tmp = tempfile::tempdir().unwrap();
     let mp4 = fixture(tmp.path());
     let ts = tmp.path().join("src.ts");
-    ffmpeg(&["-i", mp4.to_str().unwrap(), "-c", "copy", "-f", "mpegts", ts.to_str().unwrap()]);
-    let start: f64 = probe_json(&ts)["format"]["start_time"].as_str().unwrap().parse().unwrap();
+    ffmpeg(&[
+        "-i",
+        mp4.to_str().unwrap(),
+        "-c",
+        "copy",
+        "-f",
+        "mpegts",
+        ts.to_str().unwrap(),
+    ]);
+    let start: f64 = probe_json(&ts)["format"]["start_time"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
     assert!(start > 1.0, "fixture TS start_time {start}");
 
     let out = export(tmp.path(), &ts, Layout::OriginalOnly);
@@ -85,7 +125,11 @@ fn ts_source_start_time() {
         .fold(0.0f64, f64::max);
     // the TS video starts ~23 ms after its audio (the container start), so one frame of lag is the
     // file's own A/V timing; more would be an offset error
-    assert!(worst <= 1.0 + 1e-9, "output frame shows the wrong source frame (worst error {worst} frames); first: {:?}", &f[..5]);
+    assert!(
+        worst <= 1.0 + 1e-9,
+        "output frame shows the wrong source frame (worst error {worst} frames); first: {:?}",
+        &f[..5]
+    );
     let on = beep_onsets(&out, 0, 440.0).unwrap();
     assert!(on.len() >= 5, "track 1 beeps {on:?}");
     for (k, t) in on.iter().enumerate() {
@@ -120,7 +164,12 @@ fn channel_layout_kept() {
     assert_eq!(src_layout, "quad");
     let out = export(tmp.path(), &quad, Layout::default());
     let v = probe_json(&out);
-    let a: Vec<&Value> = v["streams"].as_array().unwrap().iter().filter(|s| s["codec_type"] == "audio").collect();
+    let a: Vec<&Value> = v["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["codec_type"] == "audio")
+        .collect();
     assert_eq!(a.len(), 3);
     assert_eq!(a[0]["channel_layout"], "quad", "track 1");
     assert_eq!(a[0]["channels"], 4);
