@@ -1,0 +1,16 @@
+[package]
+name = "rs-e2e"
+description = "Helpers for the desktop app's end-to-end test: fixture, virtual mic, sync check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rs-core.workspace = true
+rs-media.workspace = true
+rs-session.workspace = true
+rs-testkit.workspace = true
+serde_json = "1"

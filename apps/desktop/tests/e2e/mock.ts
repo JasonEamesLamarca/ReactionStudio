@@ -1,0 +1,139 @@
+// Mocked Tauri IPC for browser tests: installs the same window internals as
+// `@tauri-apps/api/mocks` before the app loads, so the production bundle carries no test code.
+// Commands answer from `window.__responses` (an object of name -> value, or {__error: ApiError});
+// `window.__calls` records every command; `window.__emit(name, payload)` sends an event.
+import type { Page } from "@playwright/test";
+
+export type Call = { cmd: string; args: Record<string, unknown> };
+
+export const project = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "Demo",
+  path: "/home/u/ReactionStudio/Demo",
+  source: "/home/u/clip.mp4",
+  sessions: ["22222222-2222-4222-8222-222222222222"],
+  export: {
+    container: "Mp4",
+    crf: 20,
+    preset: "medium",
+    max_height: null,
+    layout: { Pip: { pos: { Corner: "BottomRight" }, width_frac: 0.25, margin_px: 24, opacity: 1.0 } },
+    mix: {}, // opaque to the UI: sent back unchanged
+  },
+};
+
+export const status = (over: Record<string, unknown> = {}) => ({
+  state: "recording",
+  error: null,
+  elapsed_ms: 0,
+  camera_frames: 0,
+  dropped_frames: 0,
+  mic_peak_db: -20,
+  free_bytes: 50e9,
+  camera_ok: true,
+  mic_ok: true,
+  ...over,
+});
+
+export const baseResponses: Record<string, unknown> = {
+  settings_get: { theme: "system", language: "en", advanced: true, models_dir: null, model_download: false },
+  settings_set: null,
+  project_list: [{ id: project.id, name: project.name, path: project.path, updated_utc: 0, exists: true }],
+  project_open: project,
+  project_settings_set: project,
+  player_open: { duration_ms: 60000, audio_tracks: [1], subtitle_tracks: [] },
+  player_state: {
+    playing: false, rate: 1, position_ms: 0, duration_ms: 60000, ended: false, volume: 1,
+    audio_track: 1, subtitle_track: null, subtitle_text: null,
+  },
+  devices_list: {
+    cameras: [{ id: "/dev/video0", name: "Integrated Camera", formats: [] }, { id: "/dev/video2", name: "USB Camera", formats: [] }],
+    mics: [{ id: "alsa:default", name: "Default", default: true }],
+    warnings: [],
+  },
+  preview_start: null,
+  preview_stop: null,
+  stage_show: null,
+  ui_ready: null,
+  record_start: "33333333-3333-4333-8333-333333333333",
+  record_stop: "33333333-3333-4333-8333-333333333333",
+  record_pause: null,
+  record_resume: null,
+  record_cancel: null,
+  export_start: "job-1",
+  transcribe_start: "job-2",
+  job_cancel: null,
+};
+
+export async function mockTauri(page: Page, overrides: Record<string, unknown> = {}) {
+  await page.addInitScript((responses) => {
+    type Cb = (d: unknown) => void;
+    const w = window as unknown as Record<string, unknown>;
+    const callbacks = new Map<number, Cb>();
+    const listeners = new Map<string, number[]>();
+    let next = 1;
+    const calls: unknown[] = [];
+    w.__calls = calls;
+    w.__responses = responses;
+    w.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
+      transformCallback(cb: Cb, once = false) {
+        const id = next++;
+        callbacks.set(id, (d) => {
+          if (once) callbacks.delete(id);
+          cb?.(d);
+        });
+        return id;
+      },
+      unregisterCallback(id: number) {
+        callbacks.delete(id);
+      },
+      runCallback(id: number, d: unknown) {
+        callbacks.get(id)?.(d);
+      },
+      callbacks,
+      convertFileSrc: (p: string) => p,
+      async invoke(cmd: string, args: Record<string, unknown>) {
+        if (cmd === "plugin:event|listen") {
+          const l = listeners.get(args.event as string) ?? [];
+          l.push(args.handler as number);
+          listeners.set(args.event as string, l);
+          return args.handler;
+        }
+        if (cmd === "plugin:event|unlisten") {
+          const l = listeners.get(args.event as string) ?? [];
+          listeners.set(args.event as string, l.filter((h) => h !== args.eventId));
+          return null;
+        }
+        calls.push({ cmd, args });
+        const r = (w.__responses as Record<string, unknown>)[cmd];
+        if (r && typeof r === "object" && "__error" in (r as object)) throw (r as { __error: unknown }).__error;
+        return r === undefined ? null : structuredClone(r);
+      },
+    };
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener(_e: string, id: number) {
+        callbacks.delete(id);
+      },
+    };
+    w.__emit = (event: string, payload: unknown) => {
+      for (const h of listeners.get(event) ?? []) callbacks.get(h)?.({ event, id: h, payload });
+    };
+  }, { ...baseResponses, ...overrides });
+}
+
+export async function emit(page: Page, event: string, payload: unknown) {
+  await page.evaluate(([e, p]) => (window as unknown as { __emit: (e: string, p: unknown) => void }).__emit(e as string, p), [event, payload]);
+}
+
+export async function calls(page: Page, cmd: string): Promise<Call[]> {
+  const all = (await page.evaluate(() => (window as unknown as { __calls: Call[] }).__calls)) as Call[];
+  return all.filter((c) => c.cmd === cmd);
+}
+
+/** Start the app and open the Demo project into the Studio. */
+export async function openDemo(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open Demo" }).click();
+  await page.getByRole("region", { name: "Recording" }).waitFor();
+}

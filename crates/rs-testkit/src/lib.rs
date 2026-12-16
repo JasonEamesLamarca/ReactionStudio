@@ -3,6 +3,7 @@
 pub mod analyze;
 pub use rs_media::barcode;
 pub mod fixtures;
+pub mod mic;
 
 use ffmpeg_next as ff;
 

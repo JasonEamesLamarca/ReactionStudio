@@ -53,8 +53,26 @@ impl AudioReader {
         rate: u32,
         layout: Option<ff::ChannelLayout>,
     ) -> Result<Option<AudioReader>> {
+        Self::open_stream(src, None, rate, layout)
+    }
+
+    /// Like [`AudioReader::open`], for the audio stream with container index `stream`
+    /// (`None` = the best audio stream). A `stream` that is not audio is `InvalidInput`.
+    pub fn open_stream(
+        src: &MediaSource,
+        stream: Option<usize>,
+        rate: u32,
+        layout: Option<ff::ChannelLayout>,
+    ) -> Result<Option<AudioReader>> {
         let ictx = src.open()?;
-        let Some(st) = ictx.streams().best(ff::media::Type::Audio) else {
+        let st = match stream {
+            None => ictx.streams().best(ff::media::Type::Audio),
+            Some(i) => match ictx.stream(i) {
+                Some(st) if st.parameters().medium() == ff::media::Type::Audio => Some(st),
+                _ => return Err(Error::InvalidInput(format!("stream {i} is not an audio stream"))),
+            },
+        };
+        let Some(st) = st else {
             return Ok(None);
         };
         let stream = st.index();

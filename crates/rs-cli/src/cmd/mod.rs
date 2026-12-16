@@ -1,9 +1,13 @@
 //! Command implementations.
+mod bench;
 mod diag;
+mod live;
 mod project;
 mod work;
 
-use crate::{AudioCmd, Cmd, Ctx, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd};
+use crate::{
+    AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd,
+};
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
 use rs_project::format::Project;
@@ -30,8 +34,36 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
             cmd: ProjectCmd::List,
         } => project::list(),
         Cmd::Session {
-            cmd: SessionCmd::Record { project, simulate },
-        } => project::record(&project, &simulate, ctx),
+            cmd:
+                SessionCmd::Record {
+                    project,
+                    simulate,
+                    live,
+                    duration,
+                    camera,
+                    mic,
+                    script,
+                },
+        } => match (live, simulate) {
+            (true, _) => live::record(
+                &project,
+                live::LiveArgs {
+                    duration: duration.unwrap_or(0.0),
+                    camera: camera.as_deref(),
+                    mic: mic.as_deref(),
+                    script: script.as_deref(),
+                },
+                ctx,
+            ),
+            (false, Some(spec)) => project::record(&project, &spec, ctx),
+            (false, None) => Err(Error::InvalidInput("give --simulate <spec> or --live".into())),
+        },
+        Cmd::Devices {
+            cmd: DevicesCmd::List,
+        } => live::devices(),
+        Cmd::Benchmark {
+            cmd: BenchmarkCmd::Render { minutes },
+        } => bench::render(minutes, ctx),
         Cmd::Transcribe {
             project,
             session,
@@ -128,55 +160,4 @@ pub fn secs(t: Ns) -> f64 {
     (t.as_secs_f64() * 1000.0).round() / 1000.0
 }
 
-/// `path` made absolute with `.`/`..` removed and the longest existing prefix canonicalized
-/// (symlinks resolved), so two spellings of one file compare equal.
-fn resolve(path: &Path) -> Result<std::path::PathBuf> {
-    use std::path::{Component, PathBuf};
-    let mut lex = PathBuf::new();
-    for c in std::path::absolute(path)?.components() {
-        match c {
-            Component::ParentDir => {
-                lex.pop();
-            }
-            Component::CurDir => {}
-            other => lex.push(other),
-        }
-    }
-    let mut rest = Vec::new();
-    let mut base = lex.as_path();
-    loop {
-        if let Ok(c) = base.canonicalize() {
-            let mut out = c;
-            out.extend(rest.iter().rev());
-            return Ok(out);
-        }
-        match (base.file_name(), base.parent()) {
-            (Some(n), Some(p)) => {
-                rest.push(n.to_os_string());
-                base = p;
-            }
-            _ => return Ok(lex),
-        }
-    }
-}
-
-/// Refuse an output path that is the project's original media or lies inside `sessions/`
-/// (spec §14: originals and captures are never modified).
-pub fn guard_output(p: &Project, dir: &Path, out: &Path) -> Result<()> {
-    let target = resolve(out)?;
-    let src = resolve(&p.source_path(dir)?)?;
-    let sessions = resolve(&dir.join("sessions"))?;
-    if target == src {
-        return Err(Error::InvalidInput(format!(
-            "{} is the project's original video; choose another output",
-            out.display()
-        )));
-    }
-    if target.starts_with(&sessions) {
-        return Err(Error::InvalidInput(format!(
-            "{} is inside the recorded sessions; choose another output",
-            out.display()
-        )));
-    }
-    Ok(())
-}
+pub use rs_project::guard::guard_output;

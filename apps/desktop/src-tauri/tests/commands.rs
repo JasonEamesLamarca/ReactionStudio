@@ -1,0 +1,752 @@
+//! The app backend without a window: commands are plain functions over `AppState`, events go to
+//! an in-memory sink. Recording uses the test-pattern camera and the virtual mic `rs_test`
+//! (see `rs_testkit::mic`).
+use rs_app::commands::{devices, export, player, project, record, settings};
+use rs_app::state::{AppConfig, AppState, EventSink};
+use rs_media::slot::FrameSlot;
+use rs_media::{MediaSource, StreamKind, probe};
+use rs_session::journal::{Event, read_journal};
+use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
+use rs_testkit::mic::TestMic;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+#[derive(Default)]
+struct Events(Mutex<Vec<(String, Value)>>);
+
+impl EventSink for Events {
+    fn emit(&self, name: &str, payload: Value) {
+        self.0.lock().unwrap().push((name.to_string(), payload));
+    }
+}
+
+impl Events {
+    /// The first event called `name` whose payload satisfies `pred`, waiting up to `secs`.
+    fn wait(&self, name: &str, secs: f64, pred: impl Fn(&Value) -> bool) -> Value {
+        let end = Instant::now() + Duration::from_secs_f64(secs);
+        loop {
+            if let Some((_, v)) = self.0.lock().unwrap().iter().find(|(n, v)| n == name && pred(v)) {
+                return v.clone();
+            }
+            assert!(
+                Instant::now() < end,
+                "no '{name}' event matched within {secs} s; got {:?}",
+                self.0
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .map(|(n, v)| format!("{n} {v}"))
+                    .collect::<Vec<_>>()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+struct App {
+    st: AppState,
+    ev: Arc<Events>,
+    stage: Arc<FrameSlot>,
+    tmp: tempfile::TempDir,
+}
+
+fn app_in(tmp: tempfile::TempDir) -> App {
+    let ev = Arc::new(Events::default());
+    let stage = Arc::new(FrameSlot::new());
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: ev.clone(),
+        audio: rs_app::state::null_audio(),
+        stage: stage.clone(),
+        test_devices: true,
+    })
+    .unwrap();
+    App { st, ev, stage, tmp }
+}
+
+fn app() -> App {
+    app_in(tempfile::tempdir().unwrap())
+}
+
+/// A 6 s 640x360 30 fps source with stereo audio.
+fn source(dir: &Path) -> PathBuf {
+    let p = dir.join("source.mp4");
+    source_video(
+        &p,
+        &FixtureSpec {
+            duration_s: 6.0,
+            fps: (30, 1),
+            width: 640,
+            height: 360,
+            audio: Some(AudioFixture {
+                sample_rate: 48_000,
+                channels: 2,
+                tone_hz: 440.0,
+                beep_every_s: 1.0,
+                beep_len_ms: 100,
+            }),
+        },
+    )
+    .unwrap();
+    p
+}
+
+fn new_project(a: &App) -> project::ProjectDto {
+    let src = source(a.tmp.path());
+    project::project_create(&a.st, src, "Test".into()).unwrap()
+}
+
+static MIC: OnceLock<TestMic> = OnceLock::new();
+static SERIAL: Mutex<()> = Mutex::new(());
+
+/// The virtual mic; tests that record take turns on it.
+fn mic() -> MutexGuard<'static, ()> {
+    let g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    MIC.get_or_init(|| {
+        let m = TestMic::start().expect("virtual test mic (pulseaudio, pacat, ALSA pulse plugin)");
+        // SAFETY: set once, under SERIAL, before the first ALSA call in this process; tests that
+        // do not record never touch ALSA.
+        unsafe { std::env::set_var("ALSA_CONFIG_PATH", m.alsa_config()) };
+        m
+    });
+    g
+}
+
+fn wait_frame(stage: &FrameSlot, secs: f64) -> rs_media::slot::BgraFrame {
+    let end = Instant::now() + Duration::from_secs_f64(secs);
+    loop {
+        if let Some(f) = stage.take_latest() {
+            return f;
+        }
+        assert!(Instant::now() < end, "no stage frame within {secs} s");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Record about 2 s (preview first, so the devices are handed over), playing then pausing.
+fn record_session(a: &App, p: &project::ProjectDto) -> String {
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::preview_start(
+        &a.st,
+        record::DeviceArgs {
+            camera: Some("test".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+        },
+    )
+    .unwrap();
+    wait_frame(&a.stage, 5.0);
+    record::record_start(
+        &a.st,
+        record::RecordArgs {
+            camera: Some("test".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+            mirror: true,
+        },
+    )
+    .unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    player::player_cmd(&a.st, player::PlayerCmd::Pause).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    record::record_stop(&a.st).unwrap()
+}
+
+#[test]
+fn create_and_open_project() {
+    let a = app();
+    let p = new_project(&a);
+    assert_eq!(p.name, "Test");
+    assert!(p.sessions.is_empty());
+    assert!(p.path.starts_with(a.tmp.path().join("projects")), "{p:?}");
+    assert!(Path::new(&p.path).join("project.json").is_file());
+    let list = project::project_list(&a.st).unwrap();
+    assert!(list.iter().any(|e| e.id == p.id && e.path == p.path), "{list:?}");
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.id, p.id);
+    // a second project with the same name gets its own directory
+    let q = new_project(&a);
+    assert_ne!(q.path, p.path);
+}
+
+#[test]
+fn project_create_missing_file_is_invalid() {
+    let a = app();
+    let e = project::project_create(&a.st, "/nonexistent/clip.mp4".into(), "X".into()).unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+    let e = project::project_open(&a.st, a.tmp.path().join("nothing")).unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+}
+
+#[test]
+fn media_inspect_reports_streams() {
+    let a = app();
+    let src = source(a.tmp.path());
+    let m = project::media_inspect(&a.st, src).unwrap();
+    assert!((m.duration_ms.unwrap() - 6000.0).abs() < 100.0, "{m:?}");
+    assert_eq!(m.streams.iter().filter(|s| s.kind == "video").count(), 1);
+    assert_eq!(m.streams.iter().filter(|s| s.kind == "audio").count(), 1);
+}
+
+#[test]
+fn player_seek_updates_state_and_stage() {
+    let a = app();
+    let p = new_project(&a);
+    let info = player::player_open(&a.st, p.path.clone()).unwrap();
+    assert!((info.duration_ms - 6000.0).abs() < 100.0, "{info:?}");
+    assert_eq!(info.audio_tracks.len(), 1);
+    player::player_cmd(&a.st, player::PlayerCmd::Seek { to_ms: 2000.0 }).unwrap();
+    let s = player::player_state(&a.st).unwrap();
+    assert!((s.position_ms - 2000.0).abs() < 50.0, "{s:?}");
+    assert!(!s.playing);
+    a.ev.wait("player://state", 2.0, |v| {
+        (v["position_ms"].as_f64().unwrap() - 2000.0).abs() < 50.0
+    });
+    let f = wait_frame(&a.stage, 2.0);
+    assert_eq!((f.width, f.height), (640, 360));
+    player::player_cmd(&a.st, player::PlayerCmd::Rate { r: 9.0 }).unwrap_err();
+}
+
+#[test]
+fn player_cmd_without_player_is_invalid() {
+    let a = app();
+    let e = player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+}
+
+#[test]
+fn record_session_with_test_devices() {
+    let _m = mic();
+    let a = app();
+    let d = devices::devices_list(&a.st).unwrap();
+    assert!(d.mics.iter().any(|m| m.id.contains("rs_test")), "{d:?}");
+    assert!(d.cameras.iter().any(|c| c.id == "test"), "test devices on: {d:?}");
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    a.ev.wait("record://status", 1.0, |v| {
+        v["state"] == "recording" && v["camera_frames"].as_u64().unwrap() > 0
+    });
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.sessions, vec![id.clone()]);
+    let j = read_journal(
+        &Path::new(&p.path)
+            .join("sessions")
+            .join(&id)
+            .join("journal.jsonl"),
+    )
+    .unwrap();
+    let kinds: Vec<_> = j.iter().map(|e| e.ev).collect();
+    assert!(matches!(kinds.first(), Some(Event::SessionStart)), "{kinds:?}");
+    assert!(kinds.iter().any(|e| matches!(e, Event::Play { .. })), "{kinds:?}");
+    assert!(
+        kinds.iter().any(|e| matches!(e, Event::Pause { .. })),
+        "{kinds:?}"
+    );
+    assert!(matches!(kinds.last(), Some(Event::Stop)), "{kinds:?}");
+    // a second start while nothing records is fine; stop without a recording is invalid
+    assert_eq!(record::record_stop(&a.st).unwrap_err().code, "invalid");
+}
+
+#[test]
+fn record_start_twice_is_busy() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    let args = || record::RecordArgs {
+        camera: Some("test".into()),
+        mic: Some("rs_test".into()),
+        gain_db: 0.0,
+        mirror: false,
+    };
+    record::record_start(&a.st, args()).unwrap();
+    assert_eq!(record::record_start(&a.st, args()).unwrap_err().code, "busy");
+    record::record_cancel(&a.st).unwrap();
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert!(o.sessions.is_empty(), "cancelled session registered: {o:?}");
+}
+
+fn audio_streams(path: &Path) -> usize {
+    probe(&MediaSource::File(path.into()))
+        .unwrap()
+        .streams
+        .iter()
+        .filter(|s| s.kind == StreamKind::Audio)
+        .count()
+}
+
+#[test]
+fn export_combined_finishes_with_three_audio_tracks() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let out = a.tmp.path().join("out");
+    let job = export::export_start(
+        &a.st,
+        export::ExportKind::Combined,
+        sid.clone(),
+        out.clone(),
+        None,
+    )
+    .unwrap();
+    let done = a.ev.wait("job://done", 120.0, |v| v["id"] == job.as_str());
+    let outputs: Vec<PathBuf> = serde_json::from_value(done["outputs"].clone()).unwrap();
+    assert_eq!(outputs.len(), 1, "{done}");
+    assert!(outputs[0].starts_with(&out), "{outputs:?}");
+    assert_eq!(audio_streams(&outputs[0]), 3);
+    a.ev.wait("job://progress", 0.1, |v| v["id"] == job.as_str());
+    // audio tracks as separate files
+    let job2 = export::export_start(&a.st, export::ExportKind::AudioTracks, sid, out.clone(), None).unwrap();
+    let done = a.ev.wait("job://done", 120.0, |v| v["id"] == job2.as_str());
+    assert_eq!(done["outputs"].as_array().unwrap().len(), 3, "{done}");
+}
+
+#[test]
+fn job_cancel_stops_export() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let out = a.tmp.path().join("out");
+    let job = export::export_start(&a.st, export::ExportKind::Combined, sid, out.clone(), None).unwrap();
+    export::job_cancel(&a.st, job.clone()).unwrap();
+    let f = a.ev.wait("job://failed", 60.0, |v| v["id"] == job.as_str());
+    assert_eq!(f["error"]["code"], "cancelled", "{f}");
+    assert_eq!(
+        export::job_cancel(&a.st, "no-such-job".into()).unwrap_err().code,
+        "invalid"
+    );
+}
+
+#[test]
+fn export_unknown_session_is_invalid() {
+    let a = app();
+    let p = new_project(&a);
+    project::project_open(&a.st, p.path).unwrap();
+    let e = export::export_start(
+        &a.st,
+        export::ExportKind::Reaction,
+        uuid::Uuid::new_v4().to_string(),
+        a.tmp.path().to_path_buf(),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+}
+
+#[test]
+fn settings_persist_and_validate() {
+    let a = app();
+    let s = settings::settings_get(&a.st).unwrap();
+    assert_eq!(
+        (s.language.as_str(), s.theme.as_str(), s.advanced),
+        ("en", "system", false)
+    );
+    let mut n = s.clone();
+    n.language = "ca".into();
+    n.theme = "dark".into();
+    settings::settings_set(&a.st, n.clone()).unwrap();
+    let mut bad = n.clone();
+    bad.language = "xx".into();
+    assert_eq!(settings::settings_set(&a.st, bad).unwrap_err().code, "invalid");
+    let App { tmp, .. } = a;
+    let b = app_in(tmp);
+    assert_eq!(settings::settings_get(&b.st).unwrap(), n);
+}
+
+#[test]
+fn project_settings_set_saves_export_settings() {
+    let a = app();
+    let p = new_project(&a);
+    project::project_open(&a.st, p.path.clone()).unwrap();
+    let mut s = rs_export::ExportSettings {
+        crf: 30,
+        ..Default::default()
+    };
+    project::project_settings_set(&a.st, s.clone()).unwrap();
+    let back = rs_project::store::load(Path::new(&p.path)).unwrap();
+    assert_eq!(back.export, s);
+    s.crf = 80;
+    assert_eq!(
+        project::project_settings_set(&a.st, s).unwrap_err().code,
+        "invalid"
+    );
+}
+
+#[test]
+fn capabilities_are_minimal() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    let files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(
+        files,
+        vec![std::ffi::OsString::from("main.json")],
+        "only one capability file"
+    );
+    let v: Value = serde_json::from_slice(&std::fs::read(dir.join("main.json")).unwrap()).unwrap();
+    assert_eq!(v["windows"], serde_json::json!(["main"]));
+    assert!(v.get("remote").is_none(), "no remote URLs: {v}");
+    for p in v["permissions"].as_array().unwrap() {
+        let id = p.as_str().or_else(|| p["identifier"].as_str()).unwrap();
+        for banned in ["shell:", "http:", "fs:", "process:", "opener:"] {
+            assert!(!id.starts_with(banned), "permission {id} is too broad");
+        }
+    }
+}
+
+#[test]
+fn csp_allows_no_remote_content() {
+    let conf: Value = serde_json::from_slice(
+        &std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json")).unwrap(),
+    )
+    .unwrap();
+    let csp = conf["app"]["security"]["csp"].as_str().unwrap();
+    // http://ipc.localhost is Tauri's own IPC endpoint on some platforms, not a remote host
+    let rest = csp.replace("http://ipc.localhost", "");
+    assert!(
+        !rest.contains("http:") && !rest.contains("https:") && !rest.contains('*'),
+        "{csp}"
+    );
+    assert_eq!(conf["bundle"]["targets"], serde_json::json!(["deb", "appimage"]));
+}
+
+fn px(f: &rs_media::slot::BgraFrame, x: u32, y: u32) -> [u8; 4] {
+    let i = y as usize * f.stride + x as usize * 4;
+    f.data[i..i + 4].try_into().unwrap()
+}
+
+#[test]
+fn stage_compose_mirrors_preview_only() {
+    use rs_export::layout::{Corner, Layout, PipPos};
+    use rs_media::slot::BgraFrame;
+    let base = BgraFrame::new(64, 36, rs_core::time::Ns(0));
+    let mut cam = BgraFrame::new(32, 18, rs_core::time::Ns(0));
+    for y in 0..18 {
+        for x in 0..16 {
+            let i = y * cam.stride + x * 4;
+            cam.data[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+        }
+    }
+    let orig = cam.clone();
+    let layout = Layout::Pip {
+        pos: PipPos::Corner(Corner::BottomRight),
+        width_frac: 0.5,
+        margin_px: 0,
+        opacity: 1.0,
+    };
+    // the pip is the bottom-right 32x18 quarter
+    let plain = rs_app::stage::compose(Some(&base), Some(&cam), &layout, false).unwrap();
+    assert_eq!((plain.width, plain.height), (64, 36));
+    assert_eq!(
+        px(&plain, 36, 27),
+        [255, 255, 255, 255],
+        "camera left half is white"
+    );
+    assert_eq!(px(&plain, 60, 27), [0, 0, 0, 255]);
+    assert_eq!(px(&plain, 4, 4), [0, 0, 0, 255], "source outside the pip");
+    let mirrored = rs_app::stage::compose(Some(&base), Some(&cam), &layout, true).unwrap();
+    assert_eq!(px(&mirrored, 36, 27), [0, 0, 0, 255]);
+    assert_eq!(
+        px(&mirrored, 60, 27),
+        [255, 255, 255, 255],
+        "mirrored: white on the right"
+    );
+    assert_eq!(cam, orig, "the camera frame itself is never mirrored");
+    // only the camera: it fills the stage; nothing at all: no frame
+    let only = rs_app::stage::compose(None, Some(&cam), &layout, false).unwrap();
+    assert_eq!((only.width, only.height), (32, 18));
+    assert!(rs_app::stage::compose(None, None, &layout, false).is_none());
+    // original-only hides the camera
+    let o = rs_app::stage::compose(Some(&base), Some(&cam), &Layout::OriginalOnly, false).unwrap();
+    assert_eq!(px(&o, 36, 27), [0, 0, 0, 255]);
+}
+
+#[test]
+fn test_camera_listed_only_when_enabled() {
+    let tmp = tempfile::tempdir().unwrap();
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: Arc::new(Events::default()),
+        audio: rs_app::state::null_audio(),
+        stage: Arc::new(FrameSlot::new()),
+        test_devices: false,
+    })
+    .unwrap();
+    let d = devices::devices_list(&st).unwrap();
+    assert!(d.cameras.iter().all(|c| c.id != "test"), "{d:?}");
+}
+
+#[test]
+fn export_subtitles_follow_the_transcript_and_can_be_turned_off() {
+    use rs_transcribe::run::{TSegment, Transcript};
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let dir = Path::new(&p.path);
+    // transcript times are on the session clock, from the start of the mic recording
+    let mic_start = rs_project::store::load(dir)
+        .unwrap()
+        .session(dir, uuid::Uuid::parse_str(&sid).unwrap())
+        .unwrap()
+        .meta()
+        .unwrap()
+        .mic_start;
+    let at = |s: f64| mic_start + rs_core::time::Ns::from_secs_f64(s);
+    let t = Transcript {
+        language: "en".into(),
+        segments: vec![TSegment {
+            start: at(0.3),
+            end: at(1.2),
+            text: " hello there".into(),
+            confidence: 0.9,
+            words: vec![],
+        }],
+    };
+    std::fs::create_dir_all(dir.join("transcripts")).unwrap();
+    std::fs::write(
+        dir.join("transcripts").join(format!("{sid}.json")),
+        serde_json::to_vec(&t).unwrap(),
+    )
+    .unwrap();
+    let burned = dir.join("subtitles").join(format!("{sid}.srt"));
+    let out = a.tmp.path().join("out");
+    let run = |kind, subs| {
+        let id = export::export_start(&a.st, kind, sid.clone(), out.clone(), subs).unwrap();
+        a.ev.wait("job://done", 120.0, |v| v["id"] == id.as_str())
+    };
+    run(export::ExportKind::Reaction, Some(false));
+    assert!(!burned.exists(), "subtitles prepared although turned off");
+    run(export::ExportKind::Reaction, None);
+    assert!(burned.is_file(), "subtitles not prepared for burning");
+    let done = run(
+        export::ExportKind::Subtitles {
+            format: export::SubFormat::Vtt,
+        },
+        None,
+    );
+    let vtt: PathBuf = serde_json::from_value(done["outputs"][0].clone()).unwrap();
+    let text = std::fs::read_to_string(&vtt).unwrap();
+    assert!(
+        text.starts_with("WEBVTT") && text.contains("hello there"),
+        "{text}"
+    );
+}
+
+/// The barcode test camera stamps each frame with its session frame index, so recordings can be
+/// checked for sync (Task 8). It exists only with test devices on.
+#[test]
+fn barcode_test_camera_frames_carry_their_session_time() {
+    use rs_testkit::analyze::{Rect, frame_indices};
+    let _m = mic();
+    let a = app();
+    let d = devices::devices_list(&a.st).unwrap();
+    assert!(d.cameras.iter().any(|c| c.id == "test-barcode"), "{d:?}");
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    // as in the app: preview the devices, then record with them
+    record::preview_start(
+        &a.st,
+        record::DeviceArgs {
+            camera: Some("test-barcode".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+        },
+    )
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(1000));
+    record::record_start(
+        &a.st,
+        record::RecordArgs {
+            camera: Some("test-barcode".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+            mirror: false,
+        },
+    )
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    let sid = record::record_stop(&a.st).unwrap();
+    let dir = Path::new(&p.path);
+    let sd = rs_project::store::load(dir)
+        .unwrap()
+        .session(dir, uuid::Uuid::parse_str(&sid).unwrap())
+        .unwrap();
+    let meta = sd.meta().unwrap();
+    assert_eq!((meta.camera.0, meta.camera.1), (640, 360));
+    let idx = frame_indices(&sd.camera(), Rect::full(640, 360)).unwrap();
+    assert!(idx.len() >= 30, "{} frames", idx.len());
+    for (pts, i) in idx.iter().take(45) {
+        // file time 0 is camera_start; the barcode is round(session time × 30)
+        let t = meta.camera_start.as_secs_f64() + pts;
+        assert!(
+            (*i as f64 - t * 30.0).abs() <= 1.0,
+            "frame at {pts} s: index {i}, session time {t}"
+        );
+    }
+}
+
+#[test]
+fn barcode_test_camera_needs_test_devices() {
+    let _m = mic();
+    let tmp = tempfile::tempdir().unwrap();
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: Arc::new(Events::default()),
+        audio: rs_app::state::null_audio(),
+        stage: Arc::new(FrameSlot::new()),
+        test_devices: false,
+    })
+    .unwrap();
+    let e = record::preview_start(
+        &st,
+        record::DeviceArgs {
+            camera: Some("test-barcode".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+}
+
+fn devices_args() -> record::RecordArgs {
+    record::RecordArgs {
+        camera: Some("test".into()),
+        mic: Some("rs_test".into()),
+        gain_db: 0.0,
+        mirror: false,
+    }
+}
+
+/// Review C1: recording that starts while the video plays at 2× from 2 s must export from there,
+/// at 2×, not from frame 0 paused at 1×.
+#[test]
+fn recording_started_mid_play_journals_the_player_state() {
+    use rs_session::timeline::{SegKind, reconstruct};
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Seek { to_ms: 2000.0 }).unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Rate { r: 2.0 }).unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    record::record_start(&a.st, devices_args()).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    let sid = record::record_stop(&a.st).unwrap();
+    let sdir = Path::new(&p.path).join("sessions").join(&sid);
+    let j = read_journal(&sdir.join("journal.jsonl")).unwrap();
+    let meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
+    let dur = rs_core::time::Ns(meta["source_duration"].as_i64().unwrap());
+    let tl = reconstruct(&j, dur).unwrap();
+    let first_play = tl
+        .segments
+        .iter()
+        .find(|s| matches!(s.kind, SegKind::Play { .. }))
+        .unwrap_or_else(|| {
+            panic!(
+                "no play segment: {:?}",
+                j.iter().map(|e| e.ev).collect::<Vec<_>>()
+            )
+        });
+    let SegKind::Play { src_start, rate } = first_play.kind else {
+        unreachable!()
+    };
+    assert_eq!(rate, 2.0, "{:?}", tl.segments);
+    assert!(
+        src_start.as_secs_f64() >= 2.0,
+        "play starts at {src_start:?}: {:?}",
+        tl.segments
+    );
+    // and it starts right away, not after a frozen lead-in
+    assert!(first_play.out_start.as_secs_f64() < 0.1, "{:?}", tl.segments);
+}
+
+/// Review I3: Stop right after Record (devices not delivering yet) still saves the session.
+#[test]
+fn stop_right_after_start_keeps_the_session() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::record_start(&a.st, devices_args()).unwrap();
+    let sid = record::record_stop(&a.st).unwrap();
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.sessions, vec![sid.clone()]);
+    assert!(
+        Path::new(&p.path)
+            .join("sessions")
+            .join(&sid)
+            .join("session.json")
+            .is_file()
+    );
+}
+
+/// Review I7: closing the app while recording stops and saves the session.
+#[test]
+fn exit_while_recording_saves_the_session() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::record_start(&a.st, devices_args()).unwrap();
+    std::thread::sleep(Duration::from_millis(1000));
+    let sid = record::stop_for_exit(&a.st).expect("a recording was running");
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.sessions, vec![sid]);
+    assert_eq!(record::stop_for_exit(&a.st), None);
+}
+
+/// Review I7: a session left by a crash (journal and partial metadata, no session.json, not in
+/// the project) is recovered when the project is opened.
+#[test]
+fn crashed_session_is_recovered_on_open() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::record_start(&a.st, devices_args()).unwrap();
+    std::thread::sleep(Duration::from_millis(1200));
+    let sid = record::record_stop(&a.st).unwrap();
+    // turn the finished session back into what a crash leaves behind
+    let dir = Path::new(&p.path);
+    let mut pj = rs_project::store::load(dir).unwrap();
+    pj.sessions.clear();
+    rs_project::store::save(dir, &pj).unwrap();
+    let sdir = dir.join("sessions").join(&sid);
+    let meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
+    let partial = serde_json::json!({
+        "source": meta["source"], "source_path": meta["source"], "source_duration": meta["source_duration"],
+        "camera": meta["camera"], "mic": meta["mic"], "created_unix_s": meta["created_unix_s"],
+        "camera_start": meta["camera_start"], "mic_start": meta["mic_start"],
+    });
+    std::fs::write(sdir.join("session.partial.json"), partial.to_string()).unwrap();
+    std::fs::remove_file(sdir.join("session.json")).unwrap();
+    let journal = std::fs::read_to_string(sdir.join("journal.jsonl")).unwrap();
+    let kept: Vec<&str> = journal.lines().filter(|l| !l.contains("\"Stop\"")).collect();
+    std::fs::write(sdir.join("journal.jsonl"), kept.join("\n") + "\n").unwrap();
+
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.sessions, vec![sid.clone()]);
+    assert!(sdir.join("session.json").is_file());
+    let j = read_journal(&sdir.join("journal.jsonl")).unwrap();
+    assert!(matches!(j.last().map(|e| e.ev), Some(Event::Stop)));
+}

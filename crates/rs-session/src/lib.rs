@@ -3,6 +3,8 @@
 pub mod capture;
 pub mod clock;
 pub mod journal;
+pub mod live;
 pub mod record;
+pub mod recover;
 pub mod sim;
 pub mod timeline;

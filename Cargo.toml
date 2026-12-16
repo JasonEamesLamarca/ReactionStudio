@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/JasonEamesLamarca/ReactionStudio"
-rust-version = "1.85"
+rust-version = "1.88"
 
 [workspace.dependencies]
 rs-core = { path = "crates/rs-core" }
@@ -19,7 +19,9 @@ rs-export = { path = "crates/rs-export" }
 rs-transcribe = { path = "crates/rs-transcribe" }
 rs-subtitles = { path = "crates/rs-subtitles" }
 rs-project = { path = "crates/rs-project" }
-ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format", "filter", "software-resampling", "software-scaling"] }
+rs-player = { path = "crates/rs-player" }
+rs-capture = { path = "crates/rs-capture" }
+ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "device", "format", "filter", "software-resampling", "software-scaling"] }
 whisper-rs = "0.16"
 rusqlite = { version = "0.44", features = ["bundled"] }
 clap = { version = "4.6", features = ["derive"] }
@@ -35,6 +37,9 @@ toml = "1"
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 tempfile = "3"
 ebur128 = "0.1"
+cpal = "0.18"
+# lock-free single-producer/single-consumer ring (microphone callback -> capture reader)
+rtrb = "0.3"
 url = "2"
 
 [profile.dev.package."*"]

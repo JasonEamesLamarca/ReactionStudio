@@ -1,9 +1,12 @@
 //! Simulated devices for deterministic tests and `session record --simulate`.
 //! The camera shows the session frame index as a barcode; the mic beeps at every whole session second.
 use crate::capture::{AudioCapture, AudioFormat, CapturedAudio, CapturedFrame, VideoCapture, VideoFormat};
+use crate::clock::Clock;
 use ffmpeg_next as ff;
 use rs_core::Result;
 use rs_core::time::Ns;
+use std::sync::Arc;
+use std::time::Duration;
 
 pub struct SimCamera {
     fmt: VideoFormat,
@@ -146,5 +149,48 @@ impl AudioCapture for SimMic {
         }
         self.next = base + SIM_MIC_CHUNK as u64;
         Ok(Some(CapturedAudio { t, frame: f }))
+    }
+}
+
+/// A simulated device delivered in real time: each frame or chunk is handed out no earlier than
+/// its timestamp on `clock`, like a real device.
+pub struct Paced<T> {
+    pub inner: T,
+    pub clock: Arc<dyn Clock>,
+}
+
+fn wait_until(clock: &dyn Clock, t: Ns) {
+    loop {
+        let now = clock.now();
+        if now >= t {
+            return;
+        }
+        std::thread::sleep(Duration::from_nanos((t - now).0.min(5_000_000) as u64));
+    }
+}
+
+impl<T: VideoCapture> VideoCapture for Paced<T> {
+    fn format(&self) -> VideoFormat {
+        self.inner.format()
+    }
+    fn next_frame(&mut self) -> Result<Option<CapturedFrame>> {
+        let f = self.inner.next_frame()?;
+        if let Some(f) = &f {
+            wait_until(&*self.clock, f.t);
+        }
+        Ok(f)
+    }
+}
+
+impl<T: AudioCapture> AudioCapture for Paced<T> {
+    fn format(&self) -> AudioFormat {
+        self.inner.format()
+    }
+    fn next_chunk(&mut self) -> Result<Option<CapturedAudio>> {
+        let c = self.inner.next_chunk()?;
+        if let Some(c) = &c {
+            wait_until(&*self.clock, c.t);
+        }
+        Ok(c)
     }
 }

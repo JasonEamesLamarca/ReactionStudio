@@ -26,6 +26,10 @@ pub struct StreamInfo {
     pub language: Option<String>,
     pub title: Option<String>,
     pub default: bool,
+    /// Video: clockwise rotation needed for display (0/90/180/270). 0 for other streams.
+    pub rotation: u16,
+    /// Video: pixel aspect ratio. (1, 1) for other streams.
+    pub sar: (u32, u32),
 }
 
 #[derive(Debug, Clone)]
@@ -64,11 +68,16 @@ pub fn probe(src: &MediaSource) -> Result<MediaInfo> {
             default: st
                 .disposition()
                 .contains(ff::format::stream::Disposition::DEFAULT),
+            rotation: 0,
+            sar: (1, 1),
         };
         let ctx = ff::codec::context::Context::from_parameters(params).map_err(fferr)?;
         match kind {
             StreamKind::Video => {
                 let d = ctx.decoder().video().map_err(fferr)?;
+                let tf = crate::display::DisplayTransform::from_stream(&st);
+                info.rotation = tf.rotation;
+                info.sar = tf.sar;
                 info.width = Some(d.width());
                 info.height = Some(d.height());
                 let r = st.avg_frame_rate();

@@ -354,6 +354,7 @@ fn diagnostics_reports_gpl_x264() {
     for e in ["libx264", "aac", "mov_text", "subrip"] {
         assert_eq!(v["encoders"][e], true, "encoder {e}");
     }
+    assert_eq!(v["ffmpeg"]["abi_check"], "ok", "{v}");
     assert!(v["cpu"]["logical"].as_u64().unwrap() >= 1);
     assert!(v["disk"]["free_bytes"].as_u64().is_some(), "{v}");
 }
@@ -445,4 +446,193 @@ fn outputs_never_overwrite_originals() {
     assert_eq!(o.status.code(), Some(3), "audio mix into the session directory");
     assert_eq!(sha(&src), src_sum, "source changed");
     assert_eq!(sha(&mic), mic_sum, "mic.mkv changed");
+}
+
+#[test]
+fn devices_list_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = ok_json(tmp.path(), &["devices", "list", "--json"]);
+    assert!(v["cameras"].is_array(), "{v}");
+    assert!(v["mics"].is_array(), "{v}");
+}
+
+fn live_project(h: &Path) -> PathBuf {
+    let src = source(h, 20.0);
+    let proj = h.join("proj");
+    ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            proj.to_str().unwrap(),
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "Live",
+            "--json",
+        ],
+    );
+    proj
+}
+
+fn journal(proj: &Path, session: &Value) -> Vec<Value> {
+    let p = proj
+        .join("sessions")
+        .join(session.as_str().unwrap())
+        .join("journal.jsonl");
+    std::fs::read_to_string(p)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn live_record_test_devices() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let mic = rs_testkit::mic::TestMic::start().unwrap();
+    let proj = live_project(h);
+    let p = proj.to_str().unwrap();
+    let script = h.join("events.json");
+    let s = |x: f64| (x * 1e9) as i64;
+    let v = serde_json::json!({"end": s(3.0), "events": [
+        {"t": 0, "ev": {"Play": {"src": 0}}},
+        {"t": s(1.5), "ev": {"Pause": {"src": s(1.5)}}},
+        {"t": s(2.0), "ev": {"Play": {"src": s(5.0)}}}
+    ]});
+    std::fs::write(&script, v.to_string()).unwrap();
+    let args = [
+        "session",
+        "record",
+        p,
+        "--live",
+        "--duration",
+        "3",
+        "--camera",
+        "test",
+        "--mic",
+        "rs_test",
+        "--script",
+        script.to_str().unwrap(),
+        "--json",
+    ];
+    let o = bin(h)
+        .env("ALSA_CONFIG_PATH", mic.alsa_config())
+        .args(args)
+        .output()
+        .unwrap();
+    eprintln!(
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert_eq!(o.status.code(), Some(0));
+    let r: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(r["live"], true);
+    let d = r["duration_s"].as_f64().unwrap();
+    assert!((d - 3.0).abs() <= 0.5, "recorded {d} s");
+    assert!(r["camera_frames"].as_u64().unwrap() >= 75, "{r}");
+
+    // the player drove the journal: play, pause, seek to 5 s, play
+    let j = journal(&proj, &r["session"]);
+    let kinds: Vec<String> = j
+        .iter()
+        .filter_map(|e| {
+            e["ev"]
+                .as_object()
+                .map(|o| o.keys().next().unwrap().clone())
+                .or(e["ev"].as_str().map(String::from))
+        })
+        .collect();
+    assert_eq!(
+        kinds.first().map(String::as_str),
+        Some("SessionStart"),
+        "{kinds:?}"
+    );
+    assert_eq!(kinds.last().map(String::as_str), Some("Stop"), "{kinds:?}");
+    for k in ["Play", "Pause", "Seek"] {
+        assert!(kinds.iter().any(|x| x == k), "no {k} in {kinds:?}");
+    }
+    let seek_to = j.iter().find_map(|e| e["ev"]["Seek"]["to"].as_i64()).unwrap() as f64 / 1e9;
+    assert!((seek_to - 5.0).abs() <= 0.1, "seek to {seek_to}");
+
+    ok_json(h, &["render", p, "--json"]);
+    let exports = proj.join("exports");
+    assert!(exports.join("reaction.mp4").is_file());
+    let c = ffprobe(&exports.join("combined.mp4"), &[]);
+    assert_eq!(streams(&c, "audio").len(), 3);
+}
+
+#[cfg(unix)]
+#[test]
+fn live_record_sigint_stops() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let mic = rs_testkit::mic::TestMic::start().unwrap();
+    let proj = live_project(h);
+    let p = proj.to_str().unwrap();
+    let child = bin(h)
+        .env("ALSA_CONFIG_PATH", mic.alsa_config())
+        .args([
+            "session",
+            "record",
+            p,
+            "--live",
+            "--duration",
+            "60",
+            "--camera",
+            "test",
+            "--mic",
+            "rs_test",
+            "--json",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let sessions = proj.join("sessions");
+    let t0 = Instant::now();
+    let started = || {
+        std::fs::read_dir(&sessions)
+            .map(|it| {
+                it.filter_map(|e| e.ok())
+                    .any(|e| e.path().join("journal.jsonl").exists())
+            })
+            .unwrap_or(false)
+    };
+    while !started() {
+        assert!(t0.elapsed() < Duration::from_secs(20), "recording never started");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_secs(2));
+    let st = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let o = child.wait_with_output().unwrap();
+    eprintln!("stderr: {}", String::from_utf8_lossy(&o.stderr));
+    // Ctrl-C ends a live recording normally: the session is kept
+    assert_eq!(o.status.code(), Some(0));
+    let r: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let d = r["duration_s"].as_f64().unwrap();
+    assert!((1.5..10.0).contains(&d), "recorded {d} s");
+    let j = journal(&proj, &r["session"]);
+    assert_eq!(j.last().unwrap()["ev"], "Stop");
+    // the stopped session is registered and the project is valid
+    let v = ok_json(h, &["project", "validate", p, "--json"]);
+    assert_eq!(v["valid"], true, "{v}");
+    let pj: Value = serde_json::from_slice(&std::fs::read(proj.join("project.json")).unwrap()).unwrap();
+    assert!(pj.to_string().contains(r["session"].as_str().unwrap()), "{pj}");
+}
+
+#[test]
+fn benchmark_small() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = ok_json(tmp.path(), &["benchmark", "render", "--minutes", "0.1", "--json"]);
+    assert!(v["realtime_factor"].as_f64().unwrap() > 0.0, "{v}");
+    if cfg!(target_os = "linux") {
+        assert!(v["peak_rss_mib"].as_f64().unwrap() > 0.0, "{v}");
+    }
 }

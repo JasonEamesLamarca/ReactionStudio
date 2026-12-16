@@ -100,6 +100,33 @@ enum Cmd {
     },
     /// FFmpeg build, encoders, CPU, memory and disk.
     Diagnostics,
+    /// Cameras and microphones.
+    Devices {
+        #[command(subcommand)]
+        cmd: DevicesCmd,
+    },
+    /// Measure rendering speed and memory on this machine.
+    Benchmark {
+        #[command(subcommand)]
+        cmd: BenchmarkCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum DevicesCmd {
+    /// List cameras (V4L2) and microphones.
+    List,
+}
+
+#[derive(Subcommand)]
+enum BenchmarkCmd {
+    /// Render a generated 1080p30 source with a simulated session; reports the real-time factor
+    /// and peak memory of `render`.
+    Render {
+        /// Source length in minutes.
+        #[arg(long, default_value_t = 2.0)]
+        minutes: f64,
+    },
 }
 
 #[derive(Subcommand)]
@@ -131,9 +158,24 @@ enum ProjectCmd {
 enum SessionCmd {
     Record {
         project: PathBuf,
-        /// Simulated devices driven by a script file (real devices come in Plan 2).
-        #[arg(long)]
-        simulate: PathBuf,
+        /// Simulated devices driven by a script file.
+        #[arg(long, conflicts_with = "live", required_unless_present = "live")]
+        simulate: Option<PathBuf>,
+        /// Record from real devices while the source plays (headless player). Ctrl-C stops.
+        #[arg(long, requires = "duration")]
+        live: bool,
+        /// Live: seconds to record.
+        #[arg(long, requires = "live")]
+        duration: Option<f64>,
+        /// Live: camera id from `devices list`, or `test` for a test pattern (default: first camera).
+        #[arg(long, requires = "live")]
+        camera: Option<String>,
+        /// Live: microphone id or name from `devices list`, or `default`.
+        #[arg(long, requires = "live")]
+        mic: Option<String>,
+        /// Live: player actions on the session clock (the `script` object of `--simulate`).
+        #[arg(long, requires = "live")]
+        script: Option<PathBuf>,
     },
 }
 
@@ -287,6 +329,12 @@ fn main() {
         );
     }
     rs_media::init();
+    match rs_media::check_ffmpeg_abi() {
+        Ok(()) => {}
+        // a build without recorded header versions still runs; diagnostics reports it
+        Err(rs_core::Error::Unsupported(_)) => {}
+        Err(e) => fail(cli.json, "processing", &e.to_string(), 4),
+    }
     match cmd::run(cli.cmd, &ctx) {
         Ok(out) => {
             if cli.json {
