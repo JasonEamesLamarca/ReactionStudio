@@ -96,8 +96,15 @@ fn lists_test_mic() {
         mics.iter().map(|d| (&d.id, &d.name)).collect::<Vec<_>>()
     );
     // ALSA helper plugins that cannot capture (rate converters, upmix, …) are not microphones
-    let unusable: Vec<_> = mics.iter().filter(|d| d.channels.is_empty() || d.rates.is_empty()).map(|d| &d.id).collect();
-    assert!(unusable.is_empty(), "listed without any capture format: {unusable:?}");
+    let unusable: Vec<_> = mics
+        .iter()
+        .filter(|d| d.channels.is_empty() || d.rates.is_empty())
+        .map(|d| &d.id)
+        .collect();
+    assert!(
+        unusable.is_empty(),
+        "listed without any capture format: {unusable:?}"
+    );
 }
 
 #[test]
