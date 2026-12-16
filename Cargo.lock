@@ -3189,15 +3189,18 @@ dependencies = [
  "serde_json",
  "tempfile",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "rs-core"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3273,7 +3276,6 @@ name = "rs-session"
 version = "0.1.0"
 dependencies = [
  "ffmpeg-next",
- "libc",
  "rs-core",
  "rs-export",
  "rs-media",

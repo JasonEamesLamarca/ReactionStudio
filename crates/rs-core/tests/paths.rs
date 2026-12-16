@@ -13,7 +13,11 @@ fn network_path_message_is_the_owner_text() {
 #[cfg(windows)]
 #[test]
 fn unc_paths_are_refused() {
-    for p in [r"\\server\share\a.mp4", r"\\?\UNC\server\share\a.mp4", "//server/share/a.mp4"] {
+    for p in [
+        r"\\server\share\a.mp4",
+        r"\\?\UNC\server\share\a.mp4",
+        "//server/share/a.mp4",
+    ] {
         let e = check_local(Path::new(p)).expect_err(p);
         assert!(e.to_string().contains(NETWORK_PATH_MESSAGE), "{p}: {e}");
     }

@@ -15,6 +15,9 @@ fn atomic_replace_over_existing_file() {
         Err(_) => assert_eq!(now, b"old contents", "a failed replace must leave the old file"),
     }
     // nothing left behind but the file itself
-    let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    let names: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
     assert_eq!(names.len(), 1, "{names:?}");
 }

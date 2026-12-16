@@ -35,7 +35,8 @@ pub fn free_bytes(p: &Path) -> Result<u64> {
     }
     let mut avail = 0u64;
     // SAFETY: NUL-terminated wide path; the out-pointers are valid or null.
-    let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut()) };
+    let ok =
+        unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut()) };
     if ok == 0 {
         return Err(Error::Io(std::io::Error::last_os_error()));
     }
@@ -48,9 +49,20 @@ pub fn memory() -> Option<Memory> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
     let get = |key: &str| -> Option<u64> {
         let line = info.lines().find(|l| l.starts_with(key))?;
-        Some(line[key.len()..].trim().trim_end_matches("kB").trim().parse::<u64>().ok()? * 1024)
+        Some(
+            line[key.len()..]
+                .trim()
+                .trim_end_matches("kB")
+                .trim()
+                .parse::<u64>()
+                .ok()?
+                * 1024,
+        )
     };
-    Some(Memory { total: get("MemTotal:")?, available: get("MemAvailable:")? })
+    Some(Memory {
+        total: get("MemTotal:")?,
+        available: get("MemAvailable:")?,
+    })
 }
 
 /// Physical memory, or `None` when the platform does not say.
@@ -63,7 +75,10 @@ pub fn memory() -> Option<Memory> {
     if unsafe { GlobalMemoryStatusEx(&mut m) } == 0 {
         return None;
     }
-    Some(Memory { total: m.ullTotalPhys, available: m.ullAvailPhys })
+    Some(Memory {
+        total: m.ullTotalPhys,
+        available: m.ullAvailPhys,
+    })
 }
 
 /// Physical memory, or `None` when the platform does not say.

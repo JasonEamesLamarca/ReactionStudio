@@ -12,7 +12,10 @@ fn test_mic_delivers_paced_tone() {
     let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
     let spec = MicSpec {
         device: Some(TEST_MIC.into()),
-        want: AudioFormat { rate: 48000, channels: 1 },
+        want: AudioFormat {
+            rate: 48000,
+            channels: 1,
+        },
         gain_db: 0.0,
     };
     let mut cap = MicCapture::open(&spec, clock.clone()).expect("open the test microphone");
@@ -35,10 +38,17 @@ fn test_mic_delivers_paced_tone() {
     assert!((1.8..2.6).contains(&wall), "2 s of audio arrived in {wall:.2} s");
     let a = tone_amplitude(&samples[4800..], 48000, 1000.0);
     assert!(a > 0.2, "1 kHz amplitude {a}");
-    assert!(tone_amplitude(&samples[4800..], 48000, 1500.0) < 0.02, "not a pure tone");
+    assert!(
+        tone_amplitude(&samples[4800..], 48000, 1500.0) < 0.02,
+        "not a pure tone"
+    );
 }
 
 #[test]
 fn test_mic_is_listed_only_on_request() {
-    assert!(rs_capture::list_mics().map(|m| m.iter().all(|m| m.id != TEST_MIC)).unwrap_or(true));
+    assert!(
+        rs_capture::list_mics()
+            .map(|m| m.iter().all(|m| m.id != TEST_MIC))
+            .unwrap_or(true)
+    );
 }

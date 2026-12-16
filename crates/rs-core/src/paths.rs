@@ -10,7 +10,10 @@ pub const NETWORK_PATH_MESSAGE: &str =
 /// `\\?\UNC\…`, `//server/share`). Every other path, and every path off Windows, is accepted.
 pub fn check_local(p: &Path) -> Result<()> {
     if is_network(p) {
-        return Err(Error::InvalidInput(format!("{NETWORK_PATH_MESSAGE}: {}", p.display())));
+        return Err(Error::InvalidInput(format!(
+            "{NETWORK_PATH_MESSAGE}: {}",
+            p.display()
+        )));
     }
     Ok(())
 }
