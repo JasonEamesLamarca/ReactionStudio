@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-16 (Plan 2, Linux desktop app, branch `plan2-linux-desktop`; Plan 1 merged to `main`)
+Last updated: 2026-12-16 (Plan 3, Windows desktop app, branch `plan3-windows-desktop`; Plans 1 and 2 merged to `main`)
 
 | Area | Status |
 |---|---|
@@ -23,7 +23,14 @@ Last updated: 2026-12-16 (Plan 2, Linux desktop app, branch `plan2-linux-desktop
 | Plan 2, Task 9 (packages, hardware test kit) | PASS in the lab: `.deb` and `.AppImage` built and checked; `hw-test-linux.sh --test-devices` against the installed `.deb`: 8 PASS, 2 NOT EXECUTED (ffprobe not installed in the lab; A/V sync is a manual step) |
 | Plan 2 final review fix pass (C1, I1–I9) | PASS in the lab at `156f5b3`: workspace 146/146, clippy ×2, deny, fmt, svelte-check 0, vitest 34/34, Playwright 12/12, WebDriver 3/3 (camera sync error ≤ 6.7 ms), packages rebuilt and checked |
 | Linux hardware test (legion5) | NOT EXECUTED: needs the owner's go-ahead (`docs/testing/hardware-test-legion5.md`) |
-| Phases 3–4 (Windows/macOS, mobile) | NOT EXECUTED |
+| Plan 3, Task 0 (FFmpeg + x264 cross-built for Windows with llvm-mingw; Windows VM toolchain) | PASS in the lab (ADR-0007) |
+| Plan 3, Tasks 1–4 (portable core, dshow camera + test mic, Win32 native stage, app back end) | PASS in the lab (Windows 11 x64 VM): workspace 162/0, clippy ×2 |
+| Plan 3, Task 5 (NSIS per-user installer, portable ZIP, static VC runtime) | PASS in the lab: x64 and ARM64 package checks; x64 installed, run and uninstalled as a standard user (`test-install.ps1`, 7/7) |
+| Plan 3, Task 6 (WebDriver end-to-end on Windows) | PASS in the lab: 3 of 3 runs as a standard user; camera timing error ≤ 19.9 ms |
+| Plan 3, Task 7 (jasonyoga hardware test kit) | PASS in the lab: `hw-test-windows.ps1 -TestDevices` from the x64 portable folder: 8 PASS, 2 NOT EXECUTED (ffprobe not installed; A/V sync is manual); stub test reports a failed capture as FAIL, exit 1 |
+| Windows ARM64 | cross-built only; never run (no ARM64 Windows in the lab) |
+| Windows hardware test (jasonyoga) | NOT EXECUTED: needs the owner's go-ahead (`docs/testing/hardware-test-jasonyoga.md`) |
+| macOS, mobile | NOT EXECUTED (Plan 5) |
 
 ## Plan 2 packages (lab build, Debian 13, release)
 
@@ -35,6 +42,20 @@ Last updated: 2026-12-16 (Plan 2, Linux desktop app, branch `plan2-linux-desktop
 Built by `scripts/package-linux.sh` at `156f5b3` (after the final-review fixes); both carry our FFmpeg + x264 libraries in
 `/usr/lib/reactionstudio` (checked: nothing resolves outside the package without `LD_LIBRARY_PATH`).
 They are lab artefacts, not published. Simulated devices only: no real camera or microphone yet.
+
+## Plan 3 packages (lab build, Windows 11 VM, release)
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `ReactionStudio_0.1.0_x64-setup.exe` | 16447145 | `7e2b3bff84b53fc4c4f763f1c8152b781be620fc863abd6d6dff09ec1efef889` |
+| `ReactionStudio_0.1.0_x64-portable.zip` | 22398261 | `dee6952da4f0ef025a010b61c71c285b656451f67274803d1a063107bf92abeb` |
+| `ReactionStudio_0.1.0_arm64-setup.exe` | 14499540 | `1f663353b2eea0089cc5d5b304741b810d44b8c2b1ece8080d00d03ac678fe20` |
+| `ReactionStudio_0.1.0_arm64-portable.zip` | 20759104 | `4d321a16f84b5e7b5a5ca70e7867fd6469f32df9678b892a635289f4fcd5ea35` |
+
+Built by `scripts/package-windows.ps1` at `966cde2`. Each carries our FFmpeg + x264 DLLs and links the
+Visual C++ runtime statically; the package check (`dumpbin`) found every binary of the right
+architecture and every imported DLL either in the package or a Windows system DLL. Not code-signed:
+SmartScreen asks once ("More info → Run anyway"). Lab artefacts, not published.
 
 ## Test results (lab env rs-dev, Debian 13 LXC)
 
@@ -76,10 +97,11 @@ Plan 2 rulings, final-review fixes and deferred minor findings are listed in `do
 - Transcription test fragility: whisper `base` transcribes espeak-ng's "reaction studio test" as
   "This is a reaction to the O test."; tests assert on robust words only.
 - Architecture decisions: ADR-0001 (GPL-3.0 + x264), ADR-0002 (licence allow-list, Unlicense),
-  ADR-0003 (journal and timeline), ADR-0004 (capture containers).
+  ADR-0003 (journal and timeline), ADR-0004 (capture containers), ADR-0005 (native video
+  surface), ADR-0006 (capture backends), ADR-0007 (Windows toolchain).
 - Licensing: GPL-3.0 rules out App Store/TestFlight distribution for iOS (ADR-0001).
-- Known gaps: side-by-side, circle and styled PiP (Plan 2); real devices (Plan 2); Windows/macOS
-  builds (Plan 3); rotation/SAR handling (Plan 2).
+- Known gaps: side-by-side, circle and styled PiP; real devices (legion5, jasonyoga hardware tests
+  pending); macOS and mobile (Plan 5).
 - Remaining owner actions: raise the lab quota (32 GiB requested). Before the repo goes public,
-  scrub internal hostnames and IPs from the docs. Delete GitHub deploy key 173372476 when the lab
-  environment is destroyed.
+  scrub internal hostnames and IPs from the docs. Delete GitHub deploy keys 173372476 (Linux lab) and
+  173439884 (Windows VM) when those lab environments are destroyed.

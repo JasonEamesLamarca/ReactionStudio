@@ -27,4 +27,12 @@ Known gaps in the Linux app:
   software rendering only.
 
 Spec §20: simulated tests are not proof of real-device behaviour. Real capture on the two test
-laptops (Linux legion5, Windows ARM64 jasonyoga) happens once the desktop app records from devices.
+laptops (Linux legion5, Windows ARM64 jasonyoga) happens with the owner, using
+`docs/testing/hardware-test-legion5.md` and `docs/testing/hardware-test-jasonyoga.md`.
+
+Known gaps in the Windows app:
+- Camera through dshow only: no Media Foundation, and two cameras with the same name cannot be told
+  apart (ADR-0006).
+- Not code-signed: SmartScreen asks on first start ("More info → Run anyway").
+- The preview stage is a native child window above the WebView2 (ADR-0005); tested in a VM with no
+  GPU and no camera.
