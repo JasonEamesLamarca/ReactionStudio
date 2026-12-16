@@ -1,11 +1,12 @@
-//! Device lists: cameras through V4L2 ioctls on `/dev/video*`, microphones through cpal.
+//! Device lists: cameras through V4L2 ioctls on `/dev/video*` (Linux) or FFmpeg's dshow device
+//! list (Windows), microphones through cpal.
 use crate::camera::{CameraBackend, CameraSpec};
 use rs_core::{Error, Result};
 use rs_session::capture::VideoFormat;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CameraInfo {
-    /// Device node, e.g. `/dev/video0`.
+    /// Device node on Linux (`/dev/video0`), `dshow:<name>` on Windows.
     pub id: String,
     pub name: String,
     /// Discrete sizes and frame rates the device offers (any pixel format), sorted, no duplicates.
@@ -22,6 +23,7 @@ pub struct MicInfo {
 }
 
 /// Capture devices on `/dev/video*`. No devices (or no `/dev`) is an empty list, not an error.
+#[cfg(target_os = "linux")]
 pub fn list_cameras() -> Result<Vec<CameraInfo>> {
     let Ok(dir) = std::fs::read_dir("/dev") else {
         return Ok(Vec::new());
@@ -36,8 +38,52 @@ pub fn list_cameras() -> Result<Vec<CameraInfo>> {
     Ok(nodes.iter().filter_map(|n| v4l2::describe(n)).collect())
 }
 
+/// DirectShow video devices as FFmpeg lists them, by friendly name (id `dshow:<name>`). Formats
+/// are not listed: opening asks for 1280x720 at 30 fps and falls back to the device default.
+/// No devices is an empty list, not an error.
+#[cfg(windows)]
+pub fn list_cameras() -> Result<Vec<CameraInfo>> {
+    use ffmpeg_next::ffi;
+    rs_media::init();
+    let name = std::ffi::CString::new("dshow").expect("static name");
+    // SAFETY: static descriptor or null.
+    let fmt = unsafe { ffi::av_find_input_format(name.as_ptr()) };
+    if fmt.is_null() {
+        return Ok(Vec::new());
+    }
+    let mut list: *mut ffi::AVDeviceInfoList = std::ptr::null_mut();
+    // SAFETY: fmt is a valid input format; FFmpeg allocates `list`, freed below.
+    let r = unsafe { ffi::avdevice_list_input_sources(fmt as _, std::ptr::null(), std::ptr::null_mut(), &mut list) };
+    let mut out = Vec::new();
+    if r >= 0 && !list.is_null() {
+        // SAFETY: FFmpeg filled `list` with nb_devices valid entries.
+        unsafe {
+            let l = &*list;
+            for i in 0..l.nb_devices.max(0) as usize {
+                let d = &**l.devices.add(i);
+                let video = (0..d.nb_media_types.max(0) as usize)
+                    .any(|k| *d.media_types.add(k) == ffi::AVMediaType::AVMEDIA_TYPE_VIDEO);
+                if !video || d.device_description.is_null() {
+                    continue;
+                }
+                let n = std::ffi::CStr::from_ptr(d.device_description).to_string_lossy().into_owned();
+                out.push(CameraInfo { id: format!("dshow:{n}"), name: n, formats: Vec::new() });
+            }
+        }
+    }
+    // SAFETY: frees what avdevice_list_input_sources allocated (null is allowed).
+    unsafe { ffi::avdevice_free_list_devices(&mut list) };
+    Ok(out)
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+pub fn list_cameras() -> Result<Vec<CameraInfo>> {
+    Ok(Vec::new())
+}
+
 /// The FFmpeg `input_format` to ask a V4L2 device for so it delivers `want` exactly: raw YUYV
 /// when offered (no decode), else MJPEG. `None` when neither offers `want` (let the driver pick).
+#[cfg(target_os = "linux")]
 pub(crate) fn v4l2_input_format(device: &str, want: &VideoFormat) -> Option<&'static str> {
     let fmts = v4l2::formats_by_pixfmt(device)?;
     let offers = |fourcc: u32| fmts.iter().any(|(p, f)| *p == fourcc && f == want);
@@ -103,6 +149,7 @@ pub fn list_mics() -> Result<Vec<MicInfo>> {
 }
 
 /// Minimal V4L2 enumeration (linux/videodev2.h). Layouts are fixed by the kernel ABI.
+#[cfg(target_os = "linux")]
 mod v4l2 {
     use super::{CameraInfo, VideoFormat};
     use std::ffi::CString;
@@ -314,6 +361,10 @@ pub fn camera_spec(id: Option<&str>) -> Result<CameraSpec> {
                 fps: (30, 1),
             },
         }),
+        Some(dev) if dev.starts_with("dshow:") => Ok(CameraSpec {
+            backend: CameraBackend::Dshow { name: dev["dshow:".len()..].into() },
+            want: camera_format(&[]),
+        }),
         Some(dev) => {
             let offered = list_cameras()?
                 .into_iter()
@@ -329,10 +380,7 @@ pub fn camera_spec(id: Option<&str>) -> Result<CameraSpec> {
             let c = list_cameras()?.into_iter().next().ok_or_else(|| {
                 Error::Unsupported("no camera found (the camera id `test` records a test pattern)".into())
             })?;
-            Ok(CameraSpec {
-                want: camera_format(&c.formats),
-                backend: CameraBackend::V4l2 { device: c.id },
-            })
+            camera_spec(Some(&c.id))
         }
     }
 }
