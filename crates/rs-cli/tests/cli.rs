@@ -503,8 +503,19 @@ fn live_record_test_devices() {
     ]});
     std::fs::write(&script, v.to_string()).unwrap();
     let args = [
-        "session", "record", p, "--live", "--duration", "3", "--camera", "test", "--mic", "rs_test",
-        "--script", script.to_str().unwrap(), "--json",
+        "session",
+        "record",
+        p,
+        "--live",
+        "--duration",
+        "3",
+        "--camera",
+        "test",
+        "--mic",
+        "rs_test",
+        "--script",
+        script.to_str().unwrap(),
+        "--json",
     ];
     let o = bin(h)
         .env("ALSA_CONFIG_PATH", mic.alsa_config())
@@ -527,18 +538,23 @@ fn live_record_test_devices() {
     let j = journal(&proj, &r["session"]);
     let kinds: Vec<String> = j
         .iter()
-        .filter_map(|e| e["ev"].as_object().map(|o| o.keys().next().unwrap().clone()).or(e["ev"].as_str().map(String::from)))
+        .filter_map(|e| {
+            e["ev"]
+                .as_object()
+                .map(|o| o.keys().next().unwrap().clone())
+                .or(e["ev"].as_str().map(String::from))
+        })
         .collect();
-    assert_eq!(kinds.first().map(String::as_str), Some("SessionStart"), "{kinds:?}");
+    assert_eq!(
+        kinds.first().map(String::as_str),
+        Some("SessionStart"),
+        "{kinds:?}"
+    );
     assert_eq!(kinds.last().map(String::as_str), Some("Stop"), "{kinds:?}");
     for k in ["Play", "Pause", "Seek"] {
         assert!(kinds.iter().any(|x| x == k), "no {k} in {kinds:?}");
     }
-    let seek_to = j
-        .iter()
-        .find_map(|e| e["ev"]["Seek"]["to"].as_i64())
-        .unwrap() as f64
-        / 1e9;
+    let seek_to = j.iter().find_map(|e| e["ev"]["Seek"]["to"].as_i64()).unwrap() as f64 / 1e9;
     assert!((seek_to - 5.0).abs() <= 0.1, "seek to {seek_to}");
 
     ok_json(h, &["render", p, "--json"]);
@@ -559,7 +575,17 @@ fn live_record_sigint_stops() {
     let child = bin(h)
         .env("ALSA_CONFIG_PATH", mic.alsa_config())
         .args([
-            "session", "record", p, "--live", "--duration", "60", "--camera", "test", "--mic", "rs_test", "--json",
+            "session",
+            "record",
+            p,
+            "--live",
+            "--duration",
+            "60",
+            "--camera",
+            "test",
+            "--mic",
+            "rs_test",
+            "--json",
         ])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -569,7 +595,10 @@ fn live_record_sigint_stops() {
     let t0 = Instant::now();
     let started = || {
         std::fs::read_dir(&sessions)
-            .map(|it| it.filter_map(|e| e.ok()).any(|e| e.path().join("journal.jsonl").exists()))
+            .map(|it| {
+                it.filter_map(|e| e.ok())
+                    .any(|e| e.path().join("journal.jsonl").exists())
+            })
             .unwrap_or(false)
     };
     while !started() {

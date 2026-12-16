@@ -3141,9 +3141,11 @@ dependencies = [
  "ctrlc",
  "ffmpeg-next",
  "libc",
+ "rs-capture",
  "rs-core",
  "rs-export",
  "rs-media",
+ "rs-player",
  "rs-project",
  "rs-session",
  "rs-subtitles",
@@ -3226,7 +3228,9 @@ name = "rs-session"
 version = "0.1.0"
 dependencies = [
  "ffmpeg-next",
+ "libc",
  "rs-core",
+ "rs-export",
  "rs-media",
  "rs-testkit",
  "serde",

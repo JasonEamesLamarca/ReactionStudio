@@ -64,7 +64,10 @@ fn camera_format(offered: &[VideoFormat]) -> VideoFormat {
         fps: (30, 1),
     };
     let fps = |f: &VideoFormat| f.fps.0 as f64 / f.fps.1.max(1) as f64;
-    if offered.iter().any(|f| f.width == 1280 && f.height == 720 && (fps(f) - 30.0).abs() < 0.5) {
+    if offered
+        .iter()
+        .any(|f| f.width == 1280 && f.height == 720 && (fps(f) - 30.0).abs() < 0.5)
+    {
         return want;
     }
     offered
@@ -140,7 +143,9 @@ fn apply(ev: Event, player: &Player, live: &LiveSession) -> Result<()> {
 
 pub fn record(dir: &Path, a: LiveArgs, ctx: &Ctx) -> Result<Out> {
     if !(a.duration.is_finite() && a.duration > 0.0 && a.duration <= 24.0 * 3600.0) {
-        return Err(Error::InvalidInput("--duration must be between 0 and 24 h (seconds)".into()));
+        return Err(Error::InvalidInput(
+            "--duration must be between 0 and 24 h (seconds)".into(),
+        ));
     }
     let script = a
         .script
@@ -204,7 +209,10 @@ pub fn record(dir: &Path, a: LiveArgs, ctx: &Ctx) -> Result<Out> {
     };
     loop {
         let now = clock.now();
-        if now >= end || ctx.cancel.is_cancelled() || matches!(live.status().state, LiveState::Failed(ref m) if m.starts_with("disk")) {
+        if now >= end
+            || ctx.cancel.is_cancelled()
+            || matches!(live.status().state, LiveState::Failed(ref m) if m.starts_with("disk"))
+        {
             break;
         }
         while let Some(e) = pending.front().copied() {
@@ -225,7 +233,10 @@ pub fn record(dir: &Path, a: LiveArgs, ctx: &Ctx) -> Result<Out> {
         warnings.push(m.clone());
     }
     if st.dropped_frames > 0 {
-        warnings.push(format!("{} camera frames dropped (encoder too slow)", st.dropped_frames));
+        warnings.push(format!(
+            "{} camera frames dropped (encoder too slow)",
+            st.dropped_frames
+        ));
     }
     p.sessions.push(id);
     save(dir, &p)?;

@@ -102,10 +102,21 @@ pub fn render(minutes: f64, ctx: &Ctx) -> Result<Out> {
     });
     std::fs::write(&spec, v.to_string())?;
     let proj = h.join("proj");
-    let ps = proj.to_str().ok_or_else(|| Error::InvalidInput("temp path is not UTF-8".into()))?;
-    let srcs = src.to_str().ok_or_else(|| Error::InvalidInput("temp path is not UTF-8".into()))?;
-    let specs = spec.to_str().ok_or_else(|| Error::InvalidInput("temp path is not UTF-8".into()))?;
-    cli(h, &["project", "create", ps, "--source", srcs, "--name", "bench", "--json"])?;
+    let ps = proj
+        .to_str()
+        .ok_or_else(|| Error::InvalidInput("temp path is not UTF-8".into()))?;
+    let srcs = src
+        .to_str()
+        .ok_or_else(|| Error::InvalidInput("temp path is not UTF-8".into()))?;
+    let specs = spec
+        .to_str()
+        .ok_or_else(|| Error::InvalidInput("temp path is not UTF-8".into()))?;
+    cli(
+        h,
+        &[
+            "project", "create", ps, "--source", srcs, "--name", "bench", "--json",
+        ],
+    )?;
     ctx.note("recording a simulated session…");
     let t1 = Instant::now();
     cli(h, &["session", "record", ps, "--simulate", specs, "--json"])?;
@@ -129,7 +140,8 @@ pub fn render(minutes: f64, ctx: &Ctx) -> Result<Out> {
         }),
         format!(
             "render: {render_s:.1} s for {minutes} min ({rtf:.2}x real time), peak RSS {}",
-            peak.map(|m| format!("{m:.0} MiB")).unwrap_or_else(|| "n/a".into())
+            peak.map(|m| format!("{m:.0} MiB"))
+                .unwrap_or_else(|| "n/a".into())
         ),
     ))
 }

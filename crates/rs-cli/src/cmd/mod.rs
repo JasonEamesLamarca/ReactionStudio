@@ -5,7 +5,9 @@ mod live;
 mod project;
 mod work;
 
-use crate::{AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd};
+use crate::{
+    AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd,
+};
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
 use rs_project::format::Project;
