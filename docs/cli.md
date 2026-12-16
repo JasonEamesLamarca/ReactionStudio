@@ -24,7 +24,7 @@ reactionstudio project duplicate <src> <dst> --name <name>
 reactionstudio project archive <dir> -o <file.zip> [--include-source] [--include-exports]
 reactionstudio project restore <file.zip> <dst>
 reactionstudio session record <project> --simulate <spec.json>
-reactionstudio session record <project> --live --duration <s> [--camera <id>|test] [--mic <id>|default] [--script <events.json>]
+reactionstudio session record <project> --live --duration <s> [--camera <id>|test|test-barcode] [--mic <id>|default] [--script <events.json>]
 reactionstudio devices list
 reactionstudio benchmark render [--minutes 2]
 reactionstudio transcribe <project> [--session <id>] [--model base] [--language auto|xx] [--download-model]
@@ -73,8 +73,9 @@ player follows the script's actions at their session times (the `script` object 
 `Play`, `Pause`, `Seek`, `Rate`, `SessionPause`, `SessionResume`). Everything the player does is
 journaled, exactly as in the app. Ctrl-C stops the recording early and keeps the session (exit 0).
 
-- `--camera`: an id from `devices list` (a `/dev/video*` node), or `test` for a moving test
-  pattern (640x360, 30 fps). Default: the first camera. The camera is asked for 1280x720 at 30 fps
+- `--camera`: an id from `devices list` (a `/dev/video*` node), `test` for a moving test
+  pattern (640x360, 30 fps), or `test-barcode` for 640x360 frames that show their session frame
+  index (for `rs-sync-check`). Default: the first camera. The camera is asked for 1280x720 at 30 fps
   when it offers that, else its largest size up to 1920x1080.
 - `--mic`: an id or name from `devices list`, or `default` (the default).
 - The session stops by itself, keeping what was recorded, when less than 500 MiB of disk is left.
