@@ -76,9 +76,10 @@ pub(super) fn attach<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, stage:
 /// Read back the on-screen centre pixel of the area.
 #[cfg(feature = "selftest")]
 fn read_center(area: &gtk::DrawingArea) -> Option<[u8; 3]> {
+    use gtk::gdk::prelude::*;
     let win = area.window()?;
     let (w, h) = (area.allocated_width(), area.allocated_height());
-    let pb = gtk::gdk::pixbuf_get_from_window(&win, w / 2, h / 2, 1, 1)?;
+    let pb = win.pixbuf(w / 2, h / 2, 1, 1)?;
     let px = pb.read_pixel_bytes();
     Some([px[0], px[1], px[2]])
 }
