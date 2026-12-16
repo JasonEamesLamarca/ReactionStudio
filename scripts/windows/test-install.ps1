@@ -62,7 +62,10 @@ $p = Start-Process "$w\setup.exe" -ArgumentList '/S' -Wait -PassThru
 "$($p.ExitCode)" | Set-Content "$w\install.rc"
 $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter reactionstudio.exe -ErrorAction SilentlyContinue | Select-Object -First 1
 "$($exe.FullName)" | Set-Content "$w\installed.path"
-if ($exe) { Diag $exe.FullName 'installed' }
+if ($exe) {
+  Diag $exe.FullName 'installed'
+  (Get-ChildItem $exe.DirectoryName -File).Name | Sort-Object | Set-Content "$w\installed.files"
+}
 $pexe = Get-ChildItem "$w\portable" -Recurse -Filter reactionstudio.exe | Select-Object -First 1
 Diag $pexe.FullName 'portable'
 if ($exe) {
@@ -94,6 +97,12 @@ foreach ($n in 'installed', 'portable') {
   } else { $detail += ' ' + (Read-Or "result-$n.err") }
   Result $(if ($ok) { 'PASS' } else { 'FAIL' }) "diagnostics-$n" $detail
 }
+# the installer puts the same files in its folder as the portable ZIP (plus its uninstaller)
+$pdir = (Get-ChildItem (Join-Path $Work 'portable') -Recurse -Filter reactionstudio.exe | Select-Object -First 1).DirectoryName
+$want = @((Get-ChildItem $pdir -File).Name | Sort-Object)
+$got = @(if (Test-Path (Join-Path $Work 'installed.files')) { Get-Content (Join-Path $Work 'installed.files') | Where-Object { $_ -ne 'uninstall.exe' } })
+$diff = @(Compare-Object $want $got | ForEach-Object { "$($_.SideIndicator)$($_.InputObject)" })
+Result $(if ($diff.Count -eq 0) { 'PASS' } else { 'FAIL' }) 'installed-files' $(if ($diff.Count) { $diff -join ' ' } else { "$($want.Count) files, same as portable" })
 $urc = Read-Or 'uninstall.rc' 'none'; $left = Read-Or 'after-uninstall.exists' 'unknown'
 Result $(if ($urc -eq '0' -and $left -eq 'False') { 'PASS' } else { 'FAIL' }) 'uninstall' "exit $urc, exe still there: $left"
 if ($fails) { Write-Host "$fails FAIL"; exit 1 }

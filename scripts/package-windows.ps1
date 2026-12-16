@@ -68,7 +68,9 @@ function Invoke-Native([string]$what, [scriptblock]$cmd) {
 
 if ($CheckOnly) { Assert-Package $CheckOnly; exit 0 }
 
+$pkgArch = $Arch   # env.ps1 has its own $Arch parameter, which dot-sourcing would overwrite here
 . (Join-Path $PSScriptRoot 'windows\env.ps1') -Arch $rustArch -FfmpegRoot $FfmpegRoot
+$Arch = $pkgArch
 $ff = Join-Path $FfmpegRoot $rustArch
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $release = Join-Path $targetDir "$target\release"
@@ -115,6 +117,9 @@ try {
 
   foreach ($f in $setup, $zip) {
     $i = Get-Item $f
-    Write-Host ("{0}  {1} bytes  sha256 {2}" -f $i.Name, $i.Length, (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant())
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $st = [IO.File]::OpenRead($f)
+    try { $hex = -join ($sha.ComputeHash($st) | ForEach-Object { $_.ToString('x2') }) } finally { $st.Dispose() }
+    Write-Host ("{0}  {1} bytes  sha256 {2}" -f $i.Name, $i.Length, $hex)
   }
 } finally { Pop-Location }
