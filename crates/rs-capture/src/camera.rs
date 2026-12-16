@@ -363,10 +363,12 @@ fn run(
     let us = |ts: i64| -> i64 {
         (ts as i128 * tb.numerator() as i128 * 1_000_000 / tb.denominator().max(1) as i128) as i64
     };
-    let mut pkt = ff::Packet::empty();
     let mut decoded = ff::frame::Video::empty();
     let mut bad = DecodeErrors::default();
     while !sh.stop.load(Ordering::SeqCst) {
+        // a fresh packet per read: av_read_frame does not release what the packet held, so a
+        // reused one keeps every frame (about 10 MiB/s at 720p)
+        let mut pkt = ff::Packet::empty();
         match pkt.read(ictx) {
             Ok(()) => {}
             Err(ff::Error::Eof) => return Ok(()),
