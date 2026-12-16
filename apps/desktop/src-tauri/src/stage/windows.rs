@@ -14,16 +14,16 @@ use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, BitBlt, COLORONCOLOR, CreateCompatibleBitmap,
-    CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint, FillRect, GetStockObject,
-    HBRUSH, InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetStretchBltMode, StretchDIBits,
+    CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint, FillRect, GetStockObject, HBRUSH,
+    InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetStretchBltMode, StretchDIBits,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW, IDC_ARROW,
-    KillTimer, LoadCursorW, RegisterClassW, SIZE_MINIMIZED, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE,
-    SWP_NOZORDER, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_ERASEBKGND,
-    WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW, IDC_ARROW, KillTimer,
+    LoadCursorW, RegisterClassW, SIZE_MINIMIZED, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetTimer,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_ERASEBKGND, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_TIMER,
+    WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
 };
 
 /// Repaint interval; frames arriving faster than this are dropped by the slot. Windows rounds a
@@ -141,11 +141,29 @@ unsafe fn layout(st: &mut State) {
         SetWindowPos(st.child, null_mut(), 0, 0, w, top, SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(st.child, if st.shown { SW_SHOWNA } else { SW_HIDE });
         let bounds = if st.host == st.parent {
-            ::windows::Win32::Foundation::RECT { left: 0, top, right: w, bottom: h }
+            ::windows::Win32::Foundation::RECT {
+                left: 0,
+                top,
+                right: w,
+                bottom: h,
+            }
         } else {
             // the controller's bounds are relative to its host window
-            SetWindowPos(st.host, null_mut(), 0, top, w, h - top, SWP_NOZORDER | SWP_NOACTIVATE);
-            ::windows::Win32::Foundation::RECT { left: 0, top: 0, right: w, bottom: h - top }
+            SetWindowPos(
+                st.host,
+                null_mut(),
+                0,
+                top,
+                w,
+                h - top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+            ::windows::Win32::Foundation::RECT {
+                left: 0,
+                top: 0,
+                right: w,
+                bottom: h - top,
+            }
         };
         if let Err(e) = st.controller.SetBounds(bounds) {
             eprintln!("stage: webview bounds: {e}");
@@ -295,7 +313,11 @@ unsafe fn read_center(child: HWND) -> Option<[u8; 3]> {
         if c == CLR_INVALID {
             return None;
         }
-        Some([(c & 0xff) as u8, ((c >> 8) & 0xff) as u8, ((c >> 16) & 0xff) as u8])
+        Some([
+            (c & 0xff) as u8,
+            ((c >> 8) & 0xff) as u8,
+            ((c >> 16) & 0xff) as u8,
+        ])
     }
 }
 
