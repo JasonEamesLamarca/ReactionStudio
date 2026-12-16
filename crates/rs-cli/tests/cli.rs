@@ -2,8 +2,13 @@
 use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::process::{Command, Output};
+// only the SIGINT tests (Linux) drive a child process by hand
+#[cfg(target_os = "linux")]
+use std::{
+    process::Stdio,
+    time::{Duration, Instant},
+};
 
 fn bin(home: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_reactionstudio"));
