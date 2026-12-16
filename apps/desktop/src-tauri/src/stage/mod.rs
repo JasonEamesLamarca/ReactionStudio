@@ -24,6 +24,10 @@ pub struct Stage {
     /// Centre pixel (R, G, B) of the area as last read back from the screen (selftest only).
     #[cfg(feature = "selftest")]
     pub center_rgb: Arc<std::sync::Mutex<Option<[u8; 3]>>>,
+    /// Top of the webview in the window's client area, in pixels, as last measured (selftest
+    /// only; reported where the stage lays the webview out itself: Windows).
+    #[cfg(feature = "selftest")]
+    pub webview_y: Arc<std::sync::Mutex<Option<i32>>>,
 }
 
 impl Stage {

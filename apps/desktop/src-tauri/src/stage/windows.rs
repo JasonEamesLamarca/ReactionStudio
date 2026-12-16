@@ -219,6 +219,7 @@ unsafe fn tick(st: &mut State) {
         st.ticks += 1;
         if st.ticks % 30 == 0 {
             *st.stage.center_rgb.lock().unwrap() = unsafe { read_center(st.child) };
+            *st.stage.webview_y.lock().unwrap() = unsafe { webview_top(st) };
         }
     }
 }
@@ -295,5 +296,28 @@ unsafe fn read_center(child: HWND) -> Option<[u8; 3]> {
             return None;
         }
         Some([(c & 0xff) as u8, ((c >> 8) & 0xff) as u8, ((c >> 16) & 0xff) as u8])
+    }
+}
+
+/// Top of the webview in the app window's client area: its host window's offset plus the
+/// controller's bounds inside that host.
+#[cfg(feature = "selftest")]
+unsafe fn webview_top(st: &State) -> Option<i32> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    unsafe {
+        let mut bounds = ::windows::Win32::Foundation::RECT::default();
+        st.controller.Bounds(&mut bounds).ok()?;
+        if st.host == st.parent {
+            return Some(bounds.top);
+        }
+        let mut r: RECT = zeroed();
+        if GetWindowRect(st.host, &mut r) == 0 {
+            return None;
+        }
+        let mut p = POINT { x: r.left, y: r.top };
+        ScreenToClient(st.parent, &mut p);
+        Some(p.y + bounds.top)
     }
 }

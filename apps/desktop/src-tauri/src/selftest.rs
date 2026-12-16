@@ -72,6 +72,7 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
             "webview_visible": ui_ready.load(Ordering::Relaxed),
             "area_height": stage.area_height.load(Ordering::Relaxed),
             "center_rgb": *stage.center_rgb.lock().unwrap(),
+            "webview_y": *stage.webview_y.lock().unwrap(),
         });
         std::fs::write(&out, report.to_string()).expect("write selftest report");
         app.exit(0);

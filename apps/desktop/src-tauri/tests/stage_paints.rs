@@ -38,4 +38,8 @@ fn stage_paints() {
         .map(|x| x.as_u64().unwrap())
         .collect();
     assert!(c.iter().any(|&x| x > 200), "centre pixel {c:?}");
+    // where the stage moves the webview itself (Windows), the webview starts below the stage
+    if let Some(y) = v["webview_y"].as_i64() {
+        assert!(y >= v["area_height"].as_i64().unwrap(), "webview overlaps the stage: {v}");
+    }
 }
