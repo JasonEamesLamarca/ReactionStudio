@@ -57,6 +57,15 @@ function Assert-Package([string]$dir) {
   Write-Host "package check OK: $dir"
 }
 
+# Run a native tool: its stderr is progress, not an error (Windows PowerShell 5.1 would stop on it
+# under ErrorActionPreference=Stop); only its exit code counts.
+function Invoke-Native([string]$what, [scriptblock]$cmd) {
+  $old = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { & $cmd 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $old }
+  if ($LASTEXITCODE) { throw "$what failed (exit code $LASTEXITCODE)" }
+}
+
 if ($CheckOnly) { Assert-Package $CheckOnly; exit 0 }
 
 . (Join-Path $PSScriptRoot 'windows\env.ps1') -Arch $rustArch -FfmpegRoot $FfmpegRoot
@@ -67,8 +76,7 @@ $version = (Get-Content (Join-Path $root 'apps\desktop\src-tauri\tauri.conf.json
 
 Push-Location $root
 try {
-  cargo build --release -p rs-cli --target $target
-  if ($LASTEXITCODE) { throw "cargo build rs-cli failed ($LASTEXITCODE)" }
+  Invoke-Native 'cargo build rs-cli' { cargo build --release -p rs-cli --target $target }
 
   # Files shipped next to reactionstudio-app.exe: FFmpeg + x264 DLLs (with llvm-mingw's libc++
   # and libunwind), the CLI, the licence and the FFmpeg/x264 source record (GPL).
@@ -84,8 +92,7 @@ try {
 
   Push-Location (Join-Path $root 'apps\desktop')
   try {
-    npx tauri build --target $target --bundles nsis -c $overlay
-    if ($LASTEXITCODE) { throw "tauri build failed ($LASTEXITCODE)" }
+    Invoke-Native 'tauri build' { npx tauri build --target $target --bundles nsis -c $overlay }
   } finally { Pop-Location }
 
   $out = Join-Path $targetDir "package-windows\$Arch"
