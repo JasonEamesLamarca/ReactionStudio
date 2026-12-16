@@ -26,8 +26,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
 };
 
-/// Repaint interval; frames arriving faster than this are dropped by the slot.
-const TICK_MS: u32 = 16;
+/// Repaint interval; frames arriving faster than this are dropped by the slot. Windows rounds a
+/// timer up to the system tick (15.6 ms by default): asking for 16 ms gives 31 ms (32 Hz), asking
+/// for 10 ms (USER_TIMER_MINIMUM) gives one tick (64 Hz).
+const TICK_MS: u32 = 10;
 const TIMER_ID: usize = 1;
 /// Our subclass of the app window ("RSTG").
 const SUBCLASS_ID: usize = 0x5253_5447;
