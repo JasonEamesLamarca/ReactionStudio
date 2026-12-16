@@ -1,0 +1,33 @@
+//! Spike (Plan 2 Task 0): Rust paints frames on a native GTK drawing area next to the webview.
+//! Needs an X display: `xvfb-run -a cargo test -p rs-app --features selftest,tauri/custom-protocol
+//! --test stage_paints -- --ignored` after `npm run build` in apps/desktop.
+use std::process::Command;
+use std::time::Duration;
+
+#[test]
+#[ignore = "needs an X display and the built frontend"]
+fn stage_paints() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("stage-selftest.json");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_reactionstudio-app"))
+        .env("RS_STAGE_SELFTEST", &out)
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break s;
+        }
+        if std::time::Instant::now() > deadline {
+            child.kill().ok();
+            panic!("app did not exit within 60 s");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(status.success(), "app exit: {status:?}");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    eprintln!("selftest: {v}");
+    assert!(v["painted"].as_u64().unwrap() >= 150, "painted {v}");
+    assert_eq!(v["webview_visible"], serde_json::Value::Bool(true), "{v}");
+    assert!(v["area_height"].as_i64().unwrap() > 100, "{v}");
+}

@@ -1,33 +1,40 @@
 [package]
-name = "desktop"
-version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-edition = "2024"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+name = "rs-app"
+description = "ReactionStudio desktop app (Tauri 2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+default-run = "reactionstudio-app"
 
 [lib]
-# The `_lib` suffix may seem redundant but it is necessary
-# to make the lib name unique and wouldn't conflict with the bin name.
-# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "desktop_lib"
+# The `_lib` suffix avoids a lib/bin name clash on Windows (cargo#8519).
+name = "rs_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "reactionstudio-app"
+path = "src/main.rs"
+
+[features]
+# Paints a test pattern for 3 s, writes a JSON report to $RS_STAGE_SELFTEST and exits (Task 0 spike test).
+selftest = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+rs-core.workspace = true
+rs-media.workspace = true
 tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde.workspace = true
+serde_json.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
 
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-panic = "abort"
-strip = true
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
