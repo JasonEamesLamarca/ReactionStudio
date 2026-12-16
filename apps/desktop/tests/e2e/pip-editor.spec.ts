@@ -11,20 +11,20 @@ test("PiP style controls save shape, border, shadow, zoom and pan", async ({ pag
   await mockTauri(page);
   await openDemo(page);
   await page.getByLabel("Shape").selectOption("Circle");
-  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip }).Pip?.shape).toBe("Circle");
+  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip } | undefined)?.Pip?.shape).toBe("Circle");
   await page.getByLabel("Shape").selectOption("Rounded");
-  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip }).Pip?.shape).toEqual({ Rounded: { radius_frac: 0.15 } });
+  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip } | undefined)?.Pip?.shape).toEqual({ Rounded: { radius_frac: 0.15 } });
   await page.getByLabel("Border", { exact: true }).check();
-  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip }).Pip?.border).toEqual({ width_px: 4, rgb: [255, 255, 255] });
+  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip } | undefined)?.Pip?.border).toEqual({ width_px: 4, rgb: [255, 255, 255] });
   await page.getByLabel("Shadow").check();
-  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip }).Pip?.shadow).toBe(true);
+  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip } | undefined)?.Pip?.shadow).toBe(true);
   // the mock answers every save with the demo project, so each control is checked on its own
   await page.getByLabel("Zoom").fill("200");
   await page.getByLabel("Zoom").dispatchEvent("change");
-  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip }).Pip?.crop).toEqual({ zoom: 2, cx: 0.5, cy: 0.5 });
+  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip } | undefined)?.Pip?.crop).toEqual({ zoom: 2, cx: 0.5, cy: 0.5 });
   await page.getByLabel("Pan horizontal").fill("100");
   await page.getByLabel("Pan horizontal").dispatchEvent("change");
-  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip }).Pip?.crop.cx).toBe(1);
+  await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip } | undefined)?.Pip?.crop.cx).toBe(1);
 });
 
 test("side by side and split are selectable", async ({ page }) => {
