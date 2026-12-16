@@ -19,6 +19,8 @@ fn cli(home: &Path, args: &[&str]) {
 #[cfg(unix)]
 fn timed(home: &Path, args: &[&str]) -> (f64, u64) {
     let t0 = Instant::now();
+    // reaped by libc::wait4 below (std has no way to read the child's own rusage)
+    #[allow(clippy::zombie_processes)]
     let child = Command::new(BIN).env("XDG_DATA_HOME", home.join("data")).args(args).spawn().unwrap();
     let mut status = 0;
     let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
