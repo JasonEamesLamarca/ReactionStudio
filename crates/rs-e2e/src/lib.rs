@@ -64,6 +64,10 @@ pub fn grey_stddev(bgra: &[u8]) -> f64 {
     }
     let grey = |p: &[u8]| (0.0722 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.2126 * p[2] as f64) / 255.0;
     let mean = bgra.chunks_exact(4).map(grey).sum::<f64>() / n as f64;
-    let var = bgra.chunks_exact(4).map(|p| (grey(p) - mean).powi(2)).sum::<f64>() / n as f64;
+    let var = bgra
+        .chunks_exact(4)
+        .map(|p| (grey(p) - mean).powi(2))
+        .sum::<f64>()
+        / n as f64;
     var.sqrt()
 }

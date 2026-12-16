@@ -30,12 +30,22 @@ fn top_quarter_bgra() -> Result<Vec<u8>, String> {
         info.bmiHeader.biCompression = BI_RGB;
         let mut px = vec![0u8; (w * h * 4) as usize];
         SelectObject(mem, old);
-        let lines = GetDIBits(mem, bmp, 0, h as u32, px.as_mut_ptr() as _, &mut info, DIB_RGB_COLORS);
+        let lines = GetDIBits(
+            mem,
+            bmp,
+            0,
+            h as u32,
+            px.as_mut_ptr() as _,
+            &mut info,
+            DIB_RGB_COLORS,
+        );
         DeleteObject(bmp as _);
         DeleteDC(mem);
         ReleaseDC(std::ptr::null_mut(), screen);
         if copied == 0 || lines != h {
-            return Err(format!("screen copy failed (BitBlt {copied}, lines {lines} of {h})"));
+            return Err(format!(
+                "screen copy failed (BitBlt {copied}, lines {lines} of {h})"
+            ));
         }
         Ok(px)
     }
