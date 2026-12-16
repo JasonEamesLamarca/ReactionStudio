@@ -1,6 +1,6 @@
 //! The stage: a native drawing surface in the app window where Rust paints video frames.
 //! Frames never cross the webview IPC (spec §3, ADR-0005).
-use rs_export::layout::{Layout, pip_rect};
+use rs_export::layout::{Layout, crop_rect, halves, pip_rect};
 use rs_media::slot::{BgraFrame, FrameSlot};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
@@ -58,9 +58,10 @@ pub fn compose(
     layout: &Layout,
     mirror: bool,
 ) -> Option<BgraFrame> {
+    let whole = |f: &BgraFrame| (0, 0, f.width, f.height);
     let full_cam = |c: &BgraFrame| {
         let mut out = BgraFrame::new(c.width, c.height, c.pts);
-        blit(&mut out, c, (0, 0, c.width, c.height), 1.0, mirror);
+        blit(&mut out, c, whole(c), (0, 0, c.width, c.height), 1.0, mirror);
         out
     };
     match (src, cam) {
@@ -70,19 +71,35 @@ pub fn compose(
         (Some(s), Some(c)) => match layout {
             Layout::OriginalOnly => Some(s.clone()),
             Layout::ReactionOnly => Some(full_cam(c)),
-            // side by side is not exported yet: preview it as the default pip
-            Layout::SideBySide | Layout::Pip { .. } => {
-                let l = match layout {
-                    Layout::Pip { .. } => *layout,
-                    _ => Layout::default(),
+            Layout::SideBySide | Layout::Split => {
+                let fill = matches!(layout, Layout::Split);
+                let (ra, rb) = halves(s.width, s.height, (s.width, s.height), (c.width, c.height), fill);
+                let mut out = BgraFrame::new(s.width, s.height, s.pts); // opaque black
+                // Split crops each picture to fill its half (same centred crop as the export)
+                let region = |f: &BgraFrame, r: [u32; 4]| {
+                    if !fill {
+                        return whole(f);
+                    }
+                    let (fw, fh) = (f.width as u64, f.height as u64);
+                    let (rw, rh) = (r[2].max(1) as u64, r[3].max(1) as u64);
+                    if fw * rh > fh * rw {
+                        let w = (fh * rw / rh) as u32;
+                        ((f.width - w) / 2, 0, w, f.height)
+                    } else {
+                        let h = (fw * rh / rw) as u32;
+                        (0, (f.height - h) / 2, f.width, h)
+                    }
                 };
+                let rect = |r: [u32; 4]| (r[0], r[1], r[2], r[3]);
+                blit(&mut out, s, region(s, ra), rect(ra), 1.0, false);
+                blit(&mut out, c, region(c, rb), rect(rb), 1.0, mirror);
+                Some(out)
+            }
+            Layout::Pip { opacity, crop, .. } => {
                 let mut out = s.clone();
-                let opacity = match l {
-                    Layout::Pip { opacity, .. } => opacity.clamp(0.0, 1.0),
-                    _ => 1.0,
-                };
-                if let Some(r) = pip_rect(s.width, s.height, c.width, c.height, &l) {
-                    blit(&mut out, c, r, opacity, mirror);
+                let cr = crop_rect(c.width, c.height, crop);
+                if let Some(r) = pip_rect(s.width, s.height, cr.2, cr.3, layout) {
+                    blit(&mut out, c, cr, r, opacity.clamp(0.0, 1.0), mirror);
                 }
                 Some(out)
             }
@@ -90,19 +107,32 @@ pub fn compose(
     }
 }
 
-/// Draw `src` scaled (nearest pixel) into `rect` (x, y, w, h) of `dst`, blended at `opacity`.
-fn blit(dst: &mut BgraFrame, src: &BgraFrame, rect: (u32, u32, u32, u32), opacity: f32, mirror: bool) {
+/// Draw the `from` region (x, y, w, h) of `src` scaled (nearest pixel) into `rect` (x, y, w, h)
+/// of `dst`, blended at `opacity`; `mirror` flips the region horizontally.
+fn blit(
+    dst: &mut BgraFrame,
+    src: &BgraFrame,
+    from: (u32, u32, u32, u32),
+    rect: (u32, u32, u32, u32),
+    opacity: f32,
+    mirror: bool,
+) {
+    let (fx, fy, fw, fh) = from;
     let (rx, ry, rw, rh) = rect;
+    if rw == 0 || rh == 0 || fw == 0 || fh == 0 {
+        return;
+    }
     let a = (opacity * 255.0).round() as u32;
     for y in 0..rh.min(dst.height.saturating_sub(ry)) {
-        let sy = (y as u64 * src.height as u64 / rh as u64) as usize;
+        let sy = fy as usize + (y as u64 * fh as u64 / rh as u64) as usize;
         let srow = &src.data[sy * src.stride..];
         let drow_start = (ry + y) as usize * dst.stride;
         for x in 0..rw.min(dst.width.saturating_sub(rx)) {
-            let mut sx = (x as u64 * src.width as u64 / rw as u64) as usize;
+            let mut ox = (x as u64 * fw as u64 / rw as u64) as usize;
             if mirror {
-                sx = src.width as usize - 1 - sx;
+                ox = fw as usize - 1 - ox;
             }
+            let sx = fx as usize + ox;
             let sp = &srow[sx * 4..sx * 4 + 4];
             let di = drow_start + (rx + x) as usize * 4;
             let dp = &mut dst.data[di..di + 4];

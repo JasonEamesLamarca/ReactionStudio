@@ -170,6 +170,7 @@ fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
                 _ => Layout::default(),
             },
             LayoutArg::SideBySide => Layout::SideBySide,
+            LayoutArg::Split => Layout::Split,
             LayoutArg::ReactionOnly => Layout::ReactionOnly,
             LayoutArg::OriginalOnly => Layout::OriginalOnly,
         };

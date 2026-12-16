@@ -9,7 +9,7 @@ pub mod video;
 use audio::{MixSettings, RATE, render_commentary, render_tracks};
 use ff::Rational;
 use ffmpeg_next as ff;
-use layout::{Layout, fit, pip_rect};
+use layout::{Geometry, Layout, PipPlan, fit, filter_spec, pip_plan};
 use mux::{AudioOut, open_output, tag_stream, write_header};
 use rs_core::time::Ns;
 use rs_core::{CancelToken, Error, Result};
@@ -456,11 +456,6 @@ fn combined_with(
     cancel: &CancelToken,
     progress: &mut dyn FnMut(f64),
 ) -> Result<ExportReport> {
-    if matches!(s.layout, Layout::SideBySide) {
-        return Err(Error::Unsupported(
-            "side-by-side layout is not implemented yet".into(),
-        ));
-    }
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
     let tracks = render_tracks(tl, session, source, &s.mix, &stage.dir, cancel)?;
@@ -480,36 +475,15 @@ fn combined_with(
         sane_fps(src.fps)
     };
 
-    let (spec, labels): (String, Vec<&'static str>) = match s.layout {
-        Layout::Pip { opacity, .. } => {
-            let (x, y, pw, ph) = pip_rect(w, h, cam.width, cam.height, &s.layout).expect("pip layout");
-            let alpha = if opacity < 1.0 {
-                format!(
-                    ",format=yuva420p,colorchannelmixer=aa={:.3}",
-                    opacity.clamp(0.0, 1.0)
-                )
-            } else {
-                String::new()
-            };
-            (
-                format!(
-                    "[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[b];\
-                     [cam]scale={pw}:{ph}:flags=bicubic,format=yuv420p{alpha}[p];\
-                     [b][p]overlay=x={x}:y={y}:format=yuv420,format=yuv420p[out]"
-                ),
-                vec!["bg", "cam"],
-            )
-        }
-        Layout::OriginalOnly => (
-            format!("[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"),
-            vec!["bg"],
-        ),
-        Layout::ReactionOnly => (
-            format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"),
-            vec!["cam"],
-        ),
-        Layout::SideBySide => unreachable!("rejected above"),
+    let g = Geometry {
+        out: (w, h),
+        src: (src.width, src.height),
+        cam: (cam.width, cam.height),
     };
+    let (spec, labels) = filter_spec(&s.layout, &g);
+    let mut layers = pip_plan(&s.layout, &g)
+        .map(|p| layer_frames(&p))
+        .unwrap_or_default();
 
     let total = at(tl.duration);
     let track_list = [
@@ -547,6 +521,15 @@ fn combined_with(
             None
         };
         let mut frames: Vec<&mut ff::frame::Video> = bg.into_iter().chain(cf).collect();
+        // the style layers come in the order filter_spec lists them (mask, smask, bmask)
+        frames.extend(layers.iter_mut().map(|(_, f)| f));
+        if frames.len() != labels.len() {
+            return Err(Error::Media(format!(
+                "{} filter inputs, {} frames",
+                labels.len(),
+                frames.len()
+            )));
+        }
         if comp.is_none() {
             let inputs: Vec<(&'static str, &ff::frame::Video)> =
                 labels.iter().copied().zip(frames.iter().map(|f| &**f)).collect();
@@ -605,4 +588,43 @@ pub fn export_audio_tracks(
         s.commit()?;
     }
     Ok(outs.into_iter().map(|(p, _)| p).collect())
+}
+
+/// The constant overlay inputs of a styled PiP (see `layout::filter_spec`): `mask` (GRAY8 shape),
+/// `smask` (black shadow) and `bmask` (border ring), as YUVA420P with straight alpha.
+fn layer_frames(p: &PipPlan) -> Vec<(&'static str, ff::frame::Video)> {
+    use ff::format::Pixel;
+    fn plane(f: &mut ff::frame::Video, i: usize, w: usize, h: usize, px: impl Fn(usize, usize) -> u8) {
+        let stride = f.stride(i);
+        let d = f.data_mut(i);
+        for y in 0..h {
+            for x in 0..w {
+                d[y * stride + x] = px(x, y);
+            }
+        }
+    }
+    let yuva = |w: u32, h: u32, yuv: [u8; 3], alpha: &[u8]| {
+        let mut f = ff::frame::Video::new(Pixel::YUVA420P, w, h);
+        let (wu, hu) = (w as usize, h as usize);
+        plane(&mut f, 0, wu, hu, |_, _| yuv[0]);
+        plane(&mut f, 1, wu.div_ceil(2), hu.div_ceil(2), |_, _| yuv[1]);
+        plane(&mut f, 2, wu.div_ceil(2), hu.div_ceil(2), |_, _| yuv[2]);
+        plane(&mut f, 3, wu, hu, |x, y| alpha[y * wu + x]);
+        f
+    };
+    let mut out = Vec::new();
+    if p.shape != layout::PipShape::Rect {
+        let (.., pw, ph) = p.pip;
+        let m = layout::pip_mask(pw, ph, p.shape);
+        let mut f = ff::frame::Video::new(Pixel::GRAY8, pw, ph);
+        plane(&mut f, 0, pw as usize, ph as usize, |x, y| m[y * pw as usize + x]);
+        out.push(("mask", f));
+    }
+    if let (Some((.., sw, sh)), Some(a)) = (p.shadow, layout::shadow_alpha(p)) {
+        out.push(("smask", yuva(sw, sh, [16, 128, 128], &a)));
+    }
+    if let (Some((b, (.., ow, oh), _)), Some(a)) = (p.border, layout::border_alpha(p)) {
+        out.push(("bmask", yuva(ow, oh, layout::rgb_to_yuv(b.rgb), &a)));
+    }
+    out
 }

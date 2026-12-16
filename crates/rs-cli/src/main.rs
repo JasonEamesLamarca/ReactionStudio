@@ -214,6 +214,7 @@ enum AudioCmd {
 pub enum LayoutArg {
     Pip,
     SideBySide,
+    Split,
     ReactionOnly,
     OriginalOnly,
 }

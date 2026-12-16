@@ -26,11 +26,21 @@ export function errorKey(e: unknown): string {
 
 export type Corner = "TopLeft" | "TopRight" | "BottomLeft" | "BottomRight";
 export type PipPos = { Corner: Corner } | { Custom: { x_frac: number; y_frac: number } };
-export type Layout =
-  | { Pip: { pos: PipPos; width_frac: number; margin_px: number; opacity: number } }
-  | "SideBySide"
-  | "ReactionOnly"
-  | "OriginalOnly";
+export type PipShape = "Rect" | { Rounded: { radius_frac: number } } | "Circle";
+export type Border = { width_px: number; rgb: [number, number, number] };
+export type Crop = { zoom: number; cx: number; cy: number };
+export type Pip = {
+  pos: PipPos;
+  width_frac: number;
+  margin_px: number;
+  opacity: number;
+  shape?: PipShape;
+  border?: Border | null;
+  shadow?: boolean;
+  crop?: Crop;
+};
+export type Layout = { Pip: Pip } | "SideBySide" | "Split" | "ReactionOnly" | "OriginalOnly";
+export type LayoutPreset = { name: string; layout: Layout };
 export type ExportSettings = {
   container: "Mp4" | "Mkv";
   crf: number;
@@ -90,6 +100,8 @@ export type Settings = {
   advanced: boolean;
   models_dir: string | null;
   model_download: boolean;
+  /** Missing in settings saved before Plan 4. */
+  layout_presets?: LayoutPreset[];
 };
 export type JobProgress = { id: string; fraction: number; stage: string };
 export type JobDone = { id: string; outputs: string[] };
