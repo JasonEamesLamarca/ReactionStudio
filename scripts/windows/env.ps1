@@ -13,6 +13,9 @@ if (-not (Test-Path (Join-Path $llvm 'libclang.dll'))) { throw "LLVM (libclang f
 $env:LIBCLANG_PATH = $llvm
 # tests and the CLI run against the x64 FFmpeg DLLs (the lab cannot run ARM64)
 $env:PATH = (Join-Path $FfmpegRoot 'x86_64\bin') + ';' + $llvm + ';' + $env:PATH
+# test-only tools: eSpeak NG synthesises speech for the transcription tests
+$espeak = 'C:\Program Files\eSpeak NG'
+if (Test-Path (Join-Path $espeak 'espeak-ng.exe')) { $env:PATH = $espeak + ';' + $env:PATH }
 # ARM64 C/C++ dependencies (whisper.cpp) build with clang-cl and Ninja; x64 keeps MSVC
 $env:CMAKE_TOOLCHAIN_FILE_aarch64_pc_windows_msvc = (Join-Path $PSScriptRoot 'clang-cl-arm64.cmake')
 $env:CMAKE_GENERATOR_aarch64_pc_windows_msvc = 'Ninja'
