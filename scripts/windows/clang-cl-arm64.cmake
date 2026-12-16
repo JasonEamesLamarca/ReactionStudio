@@ -11,3 +11,6 @@ set(CMAKE_C_COMPILER_TARGET arm64-pc-windows-msvc)
 set(CMAKE_CXX_COMPILER_TARGET arm64-pc-windows-msvc)
 # the compiler checks only compile; linking happens in rustc with the MSVC linker
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+# The cmake crate passes its own CMAKE_CXX_FLAGS, which drops CMake's MSVC default /EHsc;
+# whisper.cpp uses C++ exceptions.
+string(APPEND CMAKE_CXX_FLAGS " /EHsc")
