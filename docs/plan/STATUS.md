@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-16 (Milestone B, branch `plan1-engine-cli`, head `d2b8f90`)
+Last updated: 2026-12-16 (Milestone B, branch `plan1-engine-cli`, head `ed22fc6`)
 
 | Area | Status |
 |---|---|
@@ -23,9 +23,10 @@ Last updated: 2026-12-16 (Milestone B, branch `plan1-engine-cli`, head `d2b8f90`
   (log `/work/logs/fix-ws.log`; a second run, `/work/logs/fix-ws2.log`, also 70/0).
 - Gates at the final tree `d2b8f90`: `cargo fmt --check` exit 0, `cargo clippy --workspace
   --all-targets -D warnings` exit 0 (verified on that tree before it was committed).
-- The commits after `ac1b743` change only `benches/render.rs` (a lint attribute) and formatting.
-  A final `cargo test --workspace` on `d2b8f90` was started but its result could not be read: the
-  lab API stopped accepting connections. Tests at `d2b8f90`: **inferred** to pass, **not checked**.
+- Final check at `ed22fc6` (2026-12-16): `cargo test --workspace` **exit 0, 70 passed, 0 failed**
+  (log `/work/logs/final-ws2.log`), `cargo fmt --all --check` exit 0, `cargo clippy --workspace
+  --all-targets -D warnings` exit 0. An earlier attempt at `d2b8f90` was cut off by a lab
+  control-plane restart before any test ran.
 - `cargo deny check`: advisories ok, bans ok, licenses ok, sources ok.
 
 New since Milestone A: rs-transcribe (4 + 2 download tests), rs-media audio_reader (2), rs-subtitles
