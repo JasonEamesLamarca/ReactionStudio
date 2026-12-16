@@ -94,7 +94,8 @@ fn timestamp_jump_is_bounded() {
     assert!(grown < 200 << 20, "reader grew by {} MiB", grown >> 20);
     let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
     assert!(peak(&a[4_800..43_200]) > 0.05, "tone before the jump");
-    assert!(peak(&b) < 1e-4, "silence in the gap");
+    // the last frame before the jump (pts 0.981 s, 1024 samples) runs to ~1.003 s
+    assert!(peak(&b[960..]) < 1e-4, "silence in the gap");
     r.seek(Ns::from_millis(3_601_100)).unwrap();
     let c = r.read(24_000).unwrap();
     assert!(peak(&c) > 0.05, "tone after the jump");
