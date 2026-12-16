@@ -14,3 +14,6 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 # The cmake crate passes its own CMAKE_CXX_FLAGS, which drops CMake's MSVC default /EHsc;
 # whisper.cpp uses C++ exceptions.
 string(APPEND CMAKE_CXX_FLAGS " /EHsc")
+# The Rust side links the C runtime statically (.cargo/config.toml, +crt-static); with this
+# toolchain the C/C++ objects otherwise default to the DLL runtime (/MD) and the link fails.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
