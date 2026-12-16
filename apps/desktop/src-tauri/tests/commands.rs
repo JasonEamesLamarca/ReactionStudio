@@ -4,13 +4,13 @@
 //! (`rs_testkit::mic`) is only checked for being listed.
 use rs_app::commands::{devices, export, player, project, record, settings};
 use rs_app::state::{AppConfig, AppState, EventSink};
+use rs_capture::TEST_MIC;
 use rs_media::slot::FrameSlot;
 use rs_media::{MediaSource, StreamKind, probe};
 use rs_session::journal::{Event, read_journal};
 use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
 #[cfg(target_os = "linux")]
 use rs_testkit::mic::TestMic;
-use rs_capture::TEST_MIC;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
@@ -787,7 +787,10 @@ fn test_mic_needs_test_devices() {
     })
     .unwrap();
     let d = devices::devices_list(&st).unwrap();
-    assert!(d.mics.iter().all(|m| m.id != TEST_MIC), "test mic listed while off: {d:?}");
+    assert!(
+        d.mics.iter().all(|m| m.id != TEST_MIC),
+        "test mic listed while off: {d:?}"
+    );
     let e = record::preview_start(
         &st,
         record::DeviceArgs {
@@ -805,9 +808,13 @@ fn test_mic_needs_test_devices() {
 fn job_end(a: &App, job: &str, secs: f64) -> (String, Value) {
     let end = Instant::now() + Duration::from_secs_f64(secs);
     loop {
-        if let Some((n, v)) = a.ev.0.lock().unwrap().iter().find(|(n, v)| {
-            (n == "job://done" || n == "job://failed") && v["id"] == job
-        }) {
+        if let Some((n, v)) =
+            a.ev.0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(n, v)| (n == "job://done" || n == "job://failed") && v["id"] == job)
+        {
             return (n.clone(), v.clone());
         }
         assert!(Instant::now() < end, "job {job} did not end within {secs} s");
