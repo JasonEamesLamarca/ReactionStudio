@@ -169,9 +169,7 @@ pub fn pip_mask(w: u32, h: u32, shape: PipShape) -> Vec<u8> {
     let radius = match shape {
         PipShape::Rect => return vec![255; n],
         PipShape::Circle => short / 2.0,
-        PipShape::Rounded { radius_frac } => {
-            finite(radius_frac, 0.0).clamp(0.0, 0.5) as f64 * short
-        }
+        PipShape::Rounded { radius_frac } => finite(radius_frac, 0.0).clamp(0.0, 0.5) as f64 * short,
     };
     if radius <= 0.0 {
         return vec![255; n];
@@ -342,14 +340,8 @@ pub fn filter_spec(l: &Layout, g: &Geometry) -> (String, Vec<&'static str>) {
     let (w, h) = g.out;
     let fin = ",format=yuv420p[out]";
     match l {
-        Layout::OriginalOnly => (
-            format!("[bg]scale={w}:{h}:flags=bicubic{fin}"),
-            vec!["bg"],
-        ),
-        Layout::ReactionOnly => (
-            format!("[cam]scale={w}:{h}:flags=bicubic{fin}"),
-            vec!["cam"],
-        ),
+        Layout::OriginalOnly => (format!("[bg]scale={w}:{h}:flags=bicubic{fin}"), vec!["bg"]),
+        Layout::ReactionOnly => (format!("[cam]scale={w}:{h}:flags=bicubic{fin}"), vec!["cam"]),
         Layout::SideBySide | Layout::Split => {
             let fill = matches!(l, Layout::Split);
             let (a, b) = halves(w, h, g.src, g.cam, fill);

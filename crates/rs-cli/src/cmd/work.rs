@@ -150,7 +150,10 @@ pub fn subtitles_set(dir: &Path, session: Option<&str>, file: &Path) -> Result<O
     d.edited = true;
     d.save(&p.cues_path(dir, id))?;
     let json = serde_json::to_value(&d).map_err(|e| Error::Media(e.to_string()))?;
-    Ok(Out::ok(json, format!("saved {} cues for session {id}", d.cues.len())))
+    Ok(Out::ok(
+        json,
+        format!("saved {} cues for session {id}", d.cues.len()),
+    ))
 }
 
 fn write_text(path: &Path, text: &str) -> Result<()> {
@@ -298,7 +301,11 @@ pub fn render(dir: &Path, session: Option<&str>, o: RenderOpts, ctx: &Ctx) -> Re
     };
     let exports = p.exports_dir(dir);
     std::fs::create_dir_all(&exports)?;
-    let doc = if o.no_subtitles { None } else { cue_doc(&p, dir, id)? };
+    let doc = if o.no_subtitles {
+        None
+    } else {
+        cue_doc(&p, dir, id)?
+    };
     let srt = match doc.filter(|d| !d.cues.is_empty()) {
         None => None,
         Some(d) => {
@@ -339,7 +346,8 @@ pub fn render(dir: &Path, session: Option<&str>, o: RenderOpts, ctx: &Ctx) -> Re
     let mut warnings = r1.warnings.clone();
     warnings.extend(r2.warnings.iter().cloned());
     if srt.is_none() && !o.no_subtitles {
-        warnings.push("no transcript or no subtitle cues for this session: exported without subtitles".into());
+        warnings
+            .push("no transcript or no subtitle cues for this session: exported without subtitles".into());
     }
     let mut text = format!("{}\n{}", reaction.display(), combined.display());
     for w in &warnings {

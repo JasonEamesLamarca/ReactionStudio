@@ -965,5 +965,8 @@ fn layout_presets_persist_and_validate() {
     }
     let App { tmp, .. } = a;
     let b = app_in(tmp);
-    assert_eq!(settings::settings_get(&b.st).unwrap().layout_presets, s.layout_presets);
+    assert_eq!(
+        settings::settings_get(&b.st).unwrap().layout_presets,
+        s.layout_presets
+    );
 }

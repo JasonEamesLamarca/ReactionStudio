@@ -9,7 +9,7 @@ pub mod video;
 use audio::{MixSettings, RATE, render_commentary, render_tracks};
 use ff::Rational;
 use ffmpeg_next as ff;
-use layout::{Geometry, Layout, PipPlan, fit, filter_spec, pip_plan};
+use layout::{Geometry, Layout, PipPlan, filter_spec, fit, pip_plan};
 use mux::{AudioOut, open_output, tag_stream, write_header};
 use rs_core::time::Ns;
 use rs_core::{CancelToken, Error, Result};

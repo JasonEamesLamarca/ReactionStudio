@@ -800,11 +800,27 @@ fn project_with_transcript(h: &Path) -> (PathBuf, String) {
     let p = proj.to_str().unwrap();
     ok_json(
         h,
-        &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "Subs", "--json"],
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "Subs",
+            "--json",
+        ],
     );
     let r = ok_json(
         h,
-        &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"],
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
     );
     let sid = r["session"].as_str().unwrap().to_string();
     let t = serde_json::json!({"language": "en", "segments": [
@@ -825,7 +841,13 @@ fn set_doc(h: &Path, proj: &Path, doc: &Value) -> Output {
     std::fs::write(&f, serde_json::to_vec_pretty(doc).unwrap()).unwrap();
     run(
         h,
-        &["subtitles", "set", proj.to_str().unwrap(), f.to_str().unwrap(), "--json"],
+        &[
+            "subtitles",
+            "set",
+            proj.to_str().unwrap(),
+            f.to_str().unwrap(),
+            "--json",
+        ],
     )
 }
 
@@ -902,7 +924,15 @@ fn export_uses_edited_cues() {
     assert_eq!(set_doc(h, &proj, &doc).status.code(), Some(0));
     ok_json(
         h,
-        &["render", p, "--preset", "ultrafast", "--encoder", "software", "--json"],
+        &[
+            "render",
+            p,
+            "--preset",
+            "ultrafast",
+            "--encoder",
+            "software",
+            "--json",
+        ],
     );
     let combined = proj.join("exports/combined.mp4");
     let o = Command::new("ffmpeg")

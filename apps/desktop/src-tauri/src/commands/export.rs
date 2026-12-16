@@ -1,6 +1,7 @@
 //! Exports and transcription as background jobs (see `jobs.rs` for their events).
 use crate::state::{ApiError, ApiResult, AppState, lock};
 use rs_core::{CancelToken, Error};
+use rs_export::SubtitleMeta;
 use rs_export::{
     Container, ExportSettings, export_audio_tracks, export_combined_with_progress, export_reaction,
 };
@@ -10,7 +11,6 @@ use rs_project::guard::guard_output;
 use rs_session::journal::read_journal;
 use rs_session::record::SessionDir;
 use rs_session::timeline::{CompositeTimeline, reconstruct};
-use rs_export::SubtitleMeta;
 use rs_subtitles::edit::iso639_2;
 use rs_subtitles::format::{to_ass, to_srt, to_vtt};
 use rs_subtitles::style::ass_header;
@@ -166,13 +166,21 @@ pub fn export_start(
             let tl = timeline(&c.sd)?;
             match kind {
                 ExportKind::Reaction => {
-                    let (srt, s) = if burn { srt_for(&c, &tl)? } else { (None, c.settings.clone()) };
+                    let (srt, s) = if burn {
+                        srt_for(&c, &tl)?
+                    } else {
+                        (None, c.settings.clone())
+                    };
                     progress(0.0, "reaction");
                     export_reaction(&c.sd, &tl, srt.as_deref(), &s, &outs[0], cancel)?;
                     progress(1.0, "reaction");
                 }
                 ExportKind::Combined => {
-                    let (srt, s) = if burn { srt_for(&c, &tl)? } else { (None, c.settings.clone()) };
+                    let (srt, s) = if burn {
+                        srt_for(&c, &tl)?
+                    } else {
+                        (None, c.settings.clone())
+                    };
                     export_combined_with_progress(
                         &c.sd,
                         &tl,

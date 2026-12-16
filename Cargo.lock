@@ -3297,9 +3297,12 @@ name = "rs-subtitles"
 version = "0.1.0"
 dependencies = [
  "rs-core",
+ "rs-project",
  "rs-session",
  "rs-transcribe",
  "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

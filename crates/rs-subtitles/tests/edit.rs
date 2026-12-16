@@ -22,11 +22,21 @@ fn doc(cues: Vec<Cue>) -> CueDoc {
 
 #[test]
 fn set_times_rejects_overlap_and_inverted() {
-    let mut d = doc(vec![cue(0, 1000, "a"), cue(2000, 3000, "b"), cue(4000, 5000, "c")]);
+    let mut d = doc(vec![
+        cue(0, 1000, "a"),
+        cue(2000, 3000, "b"),
+        cue(4000, 5000, "c"),
+    ]);
     let before = d.clone();
     assert!(d.set_times(1, ms(3500), ms(3000)).is_err(), "inverted");
-    assert!(d.set_times(1, ms(500), ms(2500)).is_err(), "starts before the previous end");
-    assert!(d.set_times(1, ms(2000), ms(4500)).is_err(), "ends after the next start");
+    assert!(
+        d.set_times(1, ms(500), ms(2500)).is_err(),
+        "starts before the previous end"
+    );
+    assert!(
+        d.set_times(1, ms(2000), ms(4500)).is_err(),
+        "ends after the next start"
+    );
     assert!(d.set_times(9, ms(0), ms(1)).is_err(), "no such cue");
     assert_eq!(d, before, "unchanged after errors");
     assert!(!d.edited);
@@ -68,7 +78,11 @@ fn merge_joins_and_rewraps() {
     assert_eq!((d.cues[0].start, d.cues[0].end), (ms(0), ms(2500)));
     let lines: Vec<&str> = d.cues[0].text.lines().collect();
     assert!(lines.len() >= 2, "re-wrapped: {:?}", d.cues[0].text);
-    assert!(lines.iter().all(|l| l.chars().count() <= CueRules::default().max_chars_per_line));
+    assert!(
+        lines
+            .iter()
+            .all(|l| l.chars().count() <= CueRules::default().max_chars_per_line)
+    );
     assert_eq!(lines.join(" "), format!("{a} {b}"));
 }
 
@@ -119,13 +133,21 @@ fn transcript(segs: &[(i64, i64, &str)]) -> Transcript {
 #[test]
 fn regenerate_range_only_touches_overlapping() {
     let rules = CueRules::default();
-    let t1 = transcript(&[(0, 2000, "first part"), (3000, 5000, "second part"), (6000, 8000, "third part")]);
+    let t1 = transcript(&[
+        (0, 2000, "first part"),
+        (3000, 5000, "second part"),
+        (6000, 8000, "third part"),
+    ]);
     let mut d = CueDoc::from_transcript(&t1, &rules);
     assert_eq!(d.cues.len(), 3);
     assert_eq!(d.language.as_deref(), Some("en"));
     d.set_text(0, "EDITED one").unwrap();
     d.set_text(2, "EDITED three").unwrap();
-    let t2 = transcript(&[(0, 2000, "first part"), (3000, 5000, "new middle"), (6000, 8000, "third part")]);
+    let t2 = transcript(&[
+        (0, 2000, "first part"),
+        (3000, 5000, "new middle"),
+        (6000, 8000, "third part"),
+    ]);
     d.regenerate(&t2, &rules, ms(2500), ms(5500)).unwrap();
     let texts: Vec<&str> = d.cues.iter().map(|c| c.text.as_str()).collect();
     assert_eq!(texts, ["EDITED one", "new middle", "EDITED three"]);

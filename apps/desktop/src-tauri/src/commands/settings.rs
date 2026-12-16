@@ -88,7 +88,9 @@ fn validate(s: &Settings) -> ApiResult<()> {
             return Err(ApiError::invalid("a preset name must be 1–64 characters"));
         }
         if !names.insert(n.to_lowercase()) {
-            return Err(ApiError::invalid(format!("there is already a preset named '{n}'")));
+            return Err(ApiError::invalid(format!(
+                "there is already a preset named '{n}'"
+            )));
         }
     }
     Ok(())

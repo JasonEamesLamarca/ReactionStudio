@@ -28,15 +28,38 @@ pub struct CueDoc {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op")]
 pub enum EditOp {
-    SetText { index: usize, text: String },
-    SetTimes { index: usize, start: Ns, end: Ns },
-    Split { index: usize, at: Ns },
-    Merge { index: usize },
-    Delete { index: usize },
-    ReplaceAll { find: String, replace: String, case_sensitive: bool },
-    SetLanguage { language: Option<String> },
+    SetText {
+        index: usize,
+        text: String,
+    },
+    SetTimes {
+        index: usize,
+        start: Ns,
+        end: Ns,
+    },
+    Split {
+        index: usize,
+        at: Ns,
+    },
+    Merge {
+        index: usize,
+    },
+    Delete {
+        index: usize,
+    },
+    ReplaceAll {
+        find: String,
+        replace: String,
+        case_sensitive: bool,
+    },
+    SetLanguage {
+        language: Option<String>,
+    },
     /// Regenerate the cues overlapping `[from, to)` from the transcript.
-    Regenerate { from: Ns, to: Ns },
+    Regenerate {
+        from: Ns,
+        to: Ns,
+    },
     /// Regenerate every cue from the transcript (the edits are lost).
     RegenerateAll,
 }
@@ -230,7 +253,12 @@ impl CueDoc {
         let mut next = self.clone();
         for c in &mut next.cues {
             let (t, n) = replace_in(&c.text, find, repl, case_sensitive);
-            let t = t.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
+            let t = t
+                .split('\n')
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n");
             if n > 0 && !t.is_empty() {
                 c.text = t;
                 count += n;
@@ -244,7 +272,9 @@ impl CueDoc {
     }
 
     pub fn set_language(&mut self, language: Option<String>) -> Result<()> {
-        let language = language.map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty());
+        let language = language
+            .map(|l| l.trim().to_lowercase())
+            .filter(|l| !l.is_empty());
         check_language(&language)?;
         self.edit(|d| {
             d.language = language;
@@ -258,7 +288,6 @@ impl CueDoc {
         if from >= to {
             return Err(invalid("the range to regenerate is empty"));
         }
-        let overlaps = |c: &Cue| c.start < to && c.end > from;
         self.edit(|d| {
             let kept_before: Vec<Cue> = d.cues.iter().filter(|c| c.end <= from).cloned().collect();
             let kept_after: Vec<Cue> = d.cues.iter().filter(|c| c.start >= to).cloned().collect();

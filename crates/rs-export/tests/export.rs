@@ -535,10 +535,7 @@ fn refs(b: &Built) -> (i32, i32) {
 
 fn export_with(b: &Built, layout: Layout) -> PathBuf {
     let out = b.dir.join("styled.mp4");
-    let s = ExportSettings {
-        layout,
-        ..settings()
-    };
+    let s = ExportSettings { layout, ..settings() };
     export_combined(
         &b.sd,
         &b.tl,
@@ -576,8 +573,18 @@ fn circle_pip_shows_source_at_pip_corner() {
     let l = styled(PipShape::Circle, None, false);
     let out = export_with(&b, l);
     let (x, y, pw, ph) = pip_rect(960, 540, 640, 360, &l).unwrap();
-    near(luma(&out, 1.0, x + 3, y + ph - 4), src, 12, "PiP corner shows the source");
-    near(luma(&out, 1.0, x + pw / 2, y + ph * 3 / 4), cam, 12, "PiP centre shows the camera");
+    near(
+        luma(&out, 1.0, x + 3, y + ph - 4),
+        src,
+        12,
+        "PiP corner shows the source",
+    );
+    near(
+        luma(&out, 1.0, x + pw / 2, y + ph * 3 / 4),
+        cam,
+        12,
+        "PiP centre shows the camera",
+    );
 }
 
 #[test]

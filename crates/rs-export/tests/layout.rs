@@ -33,19 +33,31 @@ fn pip_mask_rounded_radius_zero_is_rect() {
 
 #[test]
 fn crop_rect_zoom2_centre() {
-    let c = Crop { zoom: 2.0, cx: 0.5, cy: 0.5 };
+    let c = Crop {
+        zoom: 2.0,
+        cx: 0.5,
+        cy: 0.5,
+    };
     assert_eq!(crop_rect(1280, 720, &c), (320, 180, 640, 360));
     assert_eq!(crop_rect(1280, 720, &Crop::default()), (0, 0, 1280, 720));
 }
 
 #[test]
 fn crop_rect_pan_clamped_at_edge() {
-    let c = Crop { zoom: 4.0, cx: 1.0, cy: 1.0 };
+    let c = Crop {
+        zoom: 4.0,
+        cx: 1.0,
+        cy: 1.0,
+    };
     let (x, y, w, h) = crop_rect(1280, 720, &c);
     assert_eq!((w, h), (320, 180));
     assert_eq!((x, y), (960, 540));
     // out-of-range values are clamped, never outside the picture
-    let c = Crop { zoom: 9.0, cx: -3.0, cy: 7.0 };
+    let c = Crop {
+        zoom: 9.0,
+        cx: -3.0,
+        cy: 7.0,
+    };
     let (x, y, w, h) = crop_rect(1280, 720, &c);
     assert!(x + w <= 1280 && y + h <= 720 && w >= 2 && h >= 2);
     assert_eq!((x % 2, y % 2, w % 2, h % 2), (0, 0, 0, 0));

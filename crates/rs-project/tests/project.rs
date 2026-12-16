@@ -254,5 +254,9 @@ fn plan3_project_json_still_loads() {
     assert_eq!(pip["shape"], "Rect", "{pip}");
     assert_eq!(pip["border"], serde_json::Value::Null, "{pip}");
     assert_eq!(pip["shadow"], false, "{pip}");
-    assert_eq!(pip["crop"], serde_json::json!({"zoom": 1.0, "cx": 0.5, "cy": 0.5}), "{pip}");
+    assert_eq!(
+        pip["crop"],
+        serde_json::json!({"zoom": 1.0, "cx": 0.5, "cy": 0.5}),
+        "{pip}"
+    );
 }
