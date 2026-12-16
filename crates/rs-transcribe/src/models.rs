@@ -81,7 +81,12 @@ pub fn ensure_model(name: &str, dir: &Path, allow_download: bool) -> Result<Path
 }
 
 /// As [`ensure_model`]; a download stops with `Error::Cancelled` when `cancel` fires.
-pub fn ensure_model_with(name: &str, dir: &Path, allow_download: bool, cancel: &CancelToken) -> Result<PathBuf> {
+pub fn ensure_model_with(
+    name: &str,
+    dir: &Path,
+    allow_download: bool,
+    cancel: &CancelToken,
+) -> Result<PathBuf> {
     ensure_entry_with(&find(name)?, dir, allow_download, cancel)
 }
 
@@ -94,7 +99,12 @@ pub fn body_budget(size: u64) -> Duration {
     Duration::from_secs(120 + size.saturating_mul(8) / 1_000_000)
 }
 
-pub fn ensure_entry_with(m: &ModelEntry, dir: &Path, allow_download: bool, cancel: &CancelToken) -> Result<PathBuf> {
+pub fn ensure_entry_with(
+    m: &ModelEntry,
+    dir: &Path,
+    allow_download: bool,
+    cancel: &CancelToken,
+) -> Result<PathBuf> {
     let path = dir.join(file_name(m));
     if path.exists() {
         if verify(&path, m)? {

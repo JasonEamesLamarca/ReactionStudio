@@ -372,19 +372,76 @@ fn outputs_never_overwrite_originals() {
     let spec = sim_spec(h, 3.0, None);
     let proj = h.join("proj");
     let p = proj.to_str().unwrap();
-    ok_json(h, &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "G", "--json"]);
-    let r = ok_json(h, &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"]);
-    let mic = proj.join("sessions").join(r["session"].as_str().unwrap()).join("mic.mkv");
+    ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "G",
+            "--json",
+        ],
+    );
+    let r = ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let mic = proj
+        .join("sessions")
+        .join(r["session"].as_str().unwrap())
+        .join("mic.mkv");
     let (src_sum, mic_sum) = (sha(&src), sha(&mic));
     // the same file through a different spelling of the path
     let src_alias = proj.join("..").join(src.file_name().unwrap());
     for out in [&src, &src_alias, &mic] {
-        let o = run(h, &["export", p, "--asset", "timeline", "-o", out.to_str().unwrap(), "--json"]);
+        let o = run(
+            h,
+            &[
+                "export",
+                p,
+                "--asset",
+                "timeline",
+                "-o",
+                out.to_str().unwrap(),
+                "--json",
+            ],
+        );
         assert_eq!(o.status.code(), Some(3), "export -o {}", out.display());
-        let o = run(h, &["export", p, "--asset", "camera", "-o", out.to_str().unwrap(), "--json"]);
+        let o = run(
+            h,
+            &[
+                "export",
+                p,
+                "--asset",
+                "camera",
+                "-o",
+                out.to_str().unwrap(),
+                "--json",
+            ],
+        );
         assert_eq!(o.status.code(), Some(3), "export camera -o {}", out.display());
     }
-    let o = run(h, &["audio", "mix", p, "-o", mic.parent().unwrap().to_str().unwrap(), "--json"]);
+    let o = run(
+        h,
+        &[
+            "audio",
+            "mix",
+            p,
+            "-o",
+            mic.parent().unwrap().to_str().unwrap(),
+            "--json",
+        ],
+    );
     assert_eq!(o.status.code(), Some(3), "audio mix into the session directory");
     assert_eq!(sha(&src), src_sum, "source changed");
     assert_eq!(sha(&mic), mic_sum, "mic.mkv changed");

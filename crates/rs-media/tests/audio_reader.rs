@@ -78,7 +78,15 @@ fn timestamp_jump_is_bounded() {
     let tmp = tempfile::tempdir().unwrap();
     let p = tmp.path().join("gap.mkv");
     let st = std::process::Command::new("ffmpeg")
-        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=2:sample_rate=48000"])
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=f=440:d=2:sample_rate=48000",
+        ])
         .args(["-af", "asetpts=PTS+gte(T\\,1)*3600/TB", "-c:a", "pcm_f32le"])
         .arg(&p)
         .status()

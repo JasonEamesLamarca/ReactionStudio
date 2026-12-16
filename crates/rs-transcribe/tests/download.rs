@@ -10,7 +10,12 @@ use std::time::{Duration, Instant};
 fn body_budget_scales_with_size() {
     let small = 487_601_967u64;
     let need = Duration::from_secs(small * 8 / 1_000_000);
-    assert!(body_budget(small) >= need, "{:?} < {:?}", body_budget(small), need);
+    assert!(
+        body_budget(small) >= need,
+        "{:?} < {:?}",
+        body_budget(small),
+        need
+    );
     assert!(body_budget(1) >= Duration::from_secs(60));
 }
 
@@ -51,7 +56,11 @@ fn download_can_be_cancelled() {
     let t0 = Instant::now();
     let r = ensure_entry_with(&m, tmp.path(), true, &cancel);
     assert!(matches!(r, Err(Error::Cancelled)), "{r:?}");
-    assert!(t0.elapsed() < Duration::from_secs(10), "cancel took {:?}", t0.elapsed());
+    assert!(
+        t0.elapsed() < Duration::from_secs(10),
+        "cancel took {:?}",
+        t0.elapsed()
+    );
     let left: Vec<_> = std::fs::read_dir(tmp.path()).unwrap().collect();
     assert!(left.is_empty(), "files left: {left:?}");
 }
