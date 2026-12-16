@@ -58,16 +58,17 @@ pub fn nearest(frames: &[(f64, u32)], t: f64, fps: f64) -> Result<(f64, u32)> {
 /// "does the stage show a picture" measure (ImageMagick's `-colorspace Gray` +
 /// `%[fx:standard_deviation]` on Linux). Grey is Rec. 709 luma.
 pub fn grey_stddev(bgra: &[u8]) -> f64 {
-    let n = bgra.len() / 4;
-    if n == 0 {
+    let (px, _) = bgra.as_chunks::<4>();
+    let Some(first) = px.first() else {
         return 0.0;
-    }
-    let grey = |p: &[u8]| (0.0722 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.2126 * p[2] as f64) / 255.0;
-    let mean = bgra.chunks_exact(4).map(grey).sum::<f64>() / n as f64;
-    let var = bgra
-        .chunks_exact(4)
-        .map(|p| (grey(p) - mean).powi(2))
-        .sum::<f64>()
-        / n as f64;
-    var.sqrt()
+    };
+    let grey = |p: &[u8; 4]| (0.0722 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.2126 * p[2] as f64) / 255.0;
+    // shifted by the first pixel: exact for a flat image, and no loss from a large mean
+    let g0 = grey(first);
+    let n = px.len() as f64;
+    let (sum, sq) = px.iter().fold((0.0, 0.0), |(s, q), p| {
+        let d = grey(p) - g0;
+        (s + d, q + d * d)
+    });
+    (sq / n - (sum / n).powi(2)).max(0.0).sqrt()
 }
