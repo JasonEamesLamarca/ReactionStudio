@@ -4,12 +4,14 @@
 //! timestamps with any epoch). We also note the session clock when the data reaches us. That
 //! observation is always late (buffering, callback scheduling), by a varying amount. The mapper
 //! keeps a fixed offset (session = device + offset), anchored on the earliest-arriving data:
-//! - an observation *earlier* than its mapped time is impossible, so the mapping is late: it
-//!   re-anchors at once when that error passes 20 ms;
+//! - during the first 1 s of device time (acquisition) the anchor follows every observation that
+//!   is earlier than its mapped time, so nothing is ever stamped after it was seen (a delayed
+//!   first callback used to bias a whole session by up to 20 ms);
+//! - after that, an observation *earlier* than its mapped time by more than 20 ms re-anchors at
+//!   once;
 //! - otherwise it looks at the smallest lateness over each 1 s of device time, and re-anchors when
-//!   even that exceeds 20 ms (the device clock runs slow, or data was lost), or when it is below
-//!   -2 ms (the anchor itself was late: a delayed first callback would otherwise stamp the whole
-//!   session up to 20 ms in the future).
+//!   even that exceeds 20 ms (the device clock runs slow, or data was lost), or is below -2 ms
+//!   (the device clock runs fast).
 //!
 //! Between re-anchors mapped times advance exactly with the device clock, so audio chunk times
 //! stay continuous. The drift estimate compares the smallest lateness of the first and the latest
@@ -18,7 +20,7 @@ use rs_core::time::Ns;
 
 const THRESHOLD_NS: i64 = 20_000_000;
 const WINDOW_NS: i64 = 1_000_000_000;
-/// A window whose smallest lateness is below this shows that the anchor was late.
+/// A window whose smallest lateness is below this shows that the mapping runs late.
 const EARLY_NS: i64 = -2_000_000;
 
 #[derive(Debug, Default, Clone)]
@@ -31,6 +33,8 @@ pub struct Mapper {
     first: Option<(i64, i64)>,
     latest: Option<(i64, i64)>,
     reanchors: u64,
+    /// The first window (acquisition) has completed.
+    locked: bool,
 }
 
 impl Mapper {
@@ -48,6 +52,21 @@ impl Mapper {
             return;
         };
         let err = observed.0 - (dev + off);
+        if !self.locked {
+            // acquisition: the offset is the smallest lateness seen so far
+            if err < 0 {
+                self.offset = Some(off + err);
+            }
+            if dev - self.win_start >= WINDOW_NS {
+                let point = (dev, self.offset.unwrap_or(off));
+                self.first = Some(point);
+                self.latest = Some(point);
+                self.win_start = dev;
+                self.win_min = i64::MAX;
+                self.locked = true;
+            }
+            return;
+        }
         if err < -THRESHOLD_NS {
             self.offset = Some(off + err);
             self.reanchors += 1;
@@ -58,7 +77,7 @@ impl Mapper {
         self.win_min = self.win_min.min(err);
         if dev - self.win_start >= WINDOW_NS {
             let m = self.win_min;
-            if m > THRESHOLD_NS || m < EARLY_NS {
+            if !(EARLY_NS..=THRESHOLD_NS).contains(&m) {
                 self.offset = Some(off + m);
                 self.reanchors += 1;
             }
@@ -89,7 +108,7 @@ impl Mapper {
         }
     }
 
-    /// Times the offset was moved.
+    /// Times the offset was moved after acquisition (the first 1 s).
     pub fn reanchors(&self) -> u64 {
         self.reanchors
     }
