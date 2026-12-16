@@ -1,0 +1,19 @@
+# Build environment for ReactionStudio on Windows (lab VM and local builds).
+# Usage: . scripts\windows\env.ps1 -Arch x86_64|aarch64 [-FfmpegRoot C:\work\ffmpeg]
+# FFmpeg comes from scripts/build-ffmpeg-windows.sh, unpacked to <FfmpegRoot>\<arch>.
+param(
+  [ValidateSet('x86_64', 'aarch64')][string]$Arch = 'x86_64',
+  [string]$FfmpegRoot = 'C:\work\ffmpeg'
+)
+$ff = Join-Path $FfmpegRoot $Arch
+if (-not (Test-Path (Join-Path $ff 'lib\avcodec.lib'))) { throw "no FFmpeg build for $Arch in $ff" }
+$env:FFMPEG_DIR = $ff
+$llvm = 'C:\Program Files\LLVM\bin'
+if (-not (Test-Path (Join-Path $llvm 'libclang.dll'))) { throw "LLVM (libclang for bindgen) not found in $llvm" }
+$env:LIBCLANG_PATH = $llvm
+# tests and the CLI run against the x64 FFmpeg DLLs (the lab cannot run ARM64)
+$env:PATH = (Join-Path $FfmpegRoot 'x86_64\bin') + ';' + $llvm + ';' + $env:PATH
+# ARM64 C/C++ dependencies (whisper.cpp) build with clang-cl and Ninja; x64 keeps MSVC
+$env:CMAKE_TOOLCHAIN_FILE_aarch64_pc_windows_msvc = (Join-Path $PSScriptRoot 'clang-cl-arm64.cmake')
+$env:CMAKE_GENERATOR_aarch64_pc_windows_msvc = 'Ninja'
+$env:RS_TARGET = if ($Arch -eq 'aarch64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
