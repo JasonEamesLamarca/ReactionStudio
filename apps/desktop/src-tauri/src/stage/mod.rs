@@ -5,6 +5,7 @@ use rs_media::slot::{BgraFrame, FrameSlot};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
 
+pub mod geometry;
 #[cfg(target_os = "linux")]
 mod linux;
 
