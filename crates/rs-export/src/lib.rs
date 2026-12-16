@@ -254,7 +254,7 @@ pub fn export_reaction(
     rs_media::init();
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
-    let commentary = stage.dir.join("commentary.mkv");
+    let commentary = stage.dir.join("commentary.wav");
     render_commentary(tl, session, &s.mix, &commentary, cancel)?;
 
     let mut cam = VideoCursor::open(&MediaSource::File(session.camera()))?;

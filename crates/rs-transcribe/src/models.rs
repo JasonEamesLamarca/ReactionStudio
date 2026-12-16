@@ -1,5 +1,5 @@
 //! Whisper model catalog and verified installation.
-use rs_core::{Error, Result};
+use rs_core::{CancelToken, Error, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -80,7 +80,21 @@ pub fn ensure_model(name: &str, dir: &Path, allow_download: bool) -> Result<Path
     ensure_entry(&find(name)?, dir, allow_download)
 }
 
+/// As [`ensure_model`]; a download stops with `Error::Cancelled` when `cancel` fires.
+pub fn ensure_model_with(name: &str, dir: &Path, allow_download: bool, cancel: &CancelToken) -> Result<PathBuf> {
+    ensure_entry_with(&find(name)?, dir, allow_download, cancel)
+}
+
 pub fn ensure_entry(m: &ModelEntry, dir: &Path, allow_download: bool) -> Result<PathBuf> {
+    ensure_entry_with(m, dir, allow_download, &CancelToken::new())
+}
+
+/// Time allowed for a model body of `size` bytes: 2 minutes plus 1 Mbit/s.
+pub fn body_budget(size: u64) -> Duration {
+    Duration::from_secs(120 + size.saturating_mul(8) / 1_000_000)
+}
+
+pub fn ensure_entry_with(m: &ModelEntry, dir: &Path, allow_download: bool, cancel: &CancelToken) -> Result<PathBuf> {
     let path = dir.join(file_name(m));
     if path.exists() {
         if verify(&path, m)? {
@@ -97,13 +111,13 @@ pub fn ensure_entry(m: &ModelEntry, dir: &Path, allow_download: bool) -> Result<
         )));
     }
     std::fs::create_dir_all(dir)?;
-    download(m, &path)?;
+    download(m, &path, cancel)?;
     Ok(path)
 }
 
-fn download(m: &ModelEntry, dest: &Path) -> Result<()> {
+fn download(m: &ModelEntry, dest: &Path, cancel: &CancelToken) -> Result<()> {
     let part = dest.with_file_name(format!(".{}.part-{}", file_name(m), uuid::Uuid::new_v4()));
-    let r = fetch(m, &part);
+    let r = fetch(m, &part, cancel);
     match r {
         Ok(()) => {
             std::fs::rename(&part, dest)?;
@@ -116,7 +130,7 @@ fn download(m: &ModelEntry, dest: &Path) -> Result<()> {
     }
 }
 
-fn fetch(m: &ModelEntry, part: &Path) -> Result<()> {
+fn fetch(m: &ModelEntry, part: &Path, cancel: &CancelToken) -> Result<()> {
     let neterr = |e: ureq::Error| Error::Media(format!("download of {} failed: {e}", m.name));
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
@@ -125,7 +139,9 @@ fn fetch(m: &ModelEntry, part: &Path) -> Result<()> {
     let agent: ureq::Agent = ureq::config::Config::builder()
         .tls_config(tls)
         .timeout_connect(Some(Duration::from_secs(30)))
-        .timeout_recv_body(Some(Duration::from_secs(60)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        // a total budget for the body (ureq has no per-read timeout), scaled to the file size
+        .timeout_recv_body(Some(body_budget(m.size_bytes)))
         .build()
         .new_agent();
     let resp = agent.get(&m.url).call().map_err(neterr)?;
@@ -135,6 +151,7 @@ fn fetch(m: &ModelEntry, part: &Path) -> Result<()> {
     let mut total = 0u64;
     let mut buf = vec![0u8; 1 << 20];
     loop {
+        cancel.check()?;
         let n = body.read(&mut buf)?;
         if n == 0 {
             break;

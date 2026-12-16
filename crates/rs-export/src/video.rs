@@ -14,6 +14,8 @@ pub struct VideoCursor {
     ictx: format::context::Input,
     stream: usize,
     tb: f64,
+    /// Container start time (s), subtracted so media time 0 is the first frame.
+    start: f64,
     dec: ff::decoder::Video,
     cur: Option<(f64, frame::Video)>,
     next: Option<(f64, frame::Video)>,
@@ -37,6 +39,7 @@ impl VideoCursor {
             .ok_or_else(|| Error::Media("no video stream".into()))?;
         let stream = st.index();
         let tb = f64::from(st.time_base());
+        let start = rs_media::start_offset(&ictx);
         let r = st.avg_frame_rate();
         let fps = (r.numerator() > 0 && r.denominator() > 0)
             .then(|| (r.numerator() as u32, r.denominator() as u32));
@@ -50,6 +53,7 @@ impl VideoCursor {
             ictx,
             stream,
             tb,
+            start,
             dec,
             cur: None,
             next: None,
@@ -65,7 +69,7 @@ impl VideoCursor {
         loop {
             let mut f = frame::Video::empty();
             if self.dec.receive_frame(&mut f).is_ok() {
-                let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb;
+                let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb - self.start;
                 return Ok(Some((t, f)));
             }
             if self.drained {
@@ -91,7 +95,7 @@ impl VideoCursor {
     }
 
     fn seek(&mut self, t: f64) -> Result<()> {
-        let us = (t.max(0.0) * 1e6) as i64;
+        let us = ((t.max(0.0) + self.start) * 1e6) as i64;
         self.ictx.seek(us, ..us + 1).map_err(me)?;
         self.dec.flush();
         self.cur = None;
