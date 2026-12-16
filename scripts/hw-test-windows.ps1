@@ -61,9 +61,18 @@ $os = Get-CimInstance Win32_OperatingSystem
   '', '| Result | Check | Detail |', '|---|---|---|'
 ) | Set-Content -Encoding UTF8 $report
 
-# 1. diagnostics
+# 1. diagnostics, with the video encoders the build can use here
+$firstHw = 'libx264'
 $rc = Invoke-Cli 'diagnostics' @('diagnostics')
-if ($rc -eq 0) { Result 'PASS' 'diagnostics' 'diagnostics.json' } else { Result 'FAIL' 'diagnostics' "exit $rc (diagnostics.err)" }
+if ($rc -eq 0) {
+  Result 'PASS' 'diagnostics' 'diagnostics.json'
+  $encs = @((Read-Json 'diagnostics').hw_encoders)
+  $usable = @($encs | Where-Object { $_ -and $_.usable } | ForEach-Object { $_.name })
+  $unusable = @($encs | Where-Object { $_ -and -not $_.usable } | ForEach-Object { "$($_.name) ($($_.detail))" })
+  $hw = @($encs | Where-Object { $_ -and $_.usable -and $_.kind -ne 'Software' } | Select-Object -First 1)
+  if ($hw.Count -gt 0) { $firstHw = $hw[0].name }
+  Result 'INFO' 'hardware encoders' ("usable: {0}; not usable: {1}" -f $(if ($usable) { $usable -join ', ' } else { 'none' }), $(if ($unusable) { $unusable -join ', ' } else { 'none' }))
+} else { Result 'FAIL' 'diagnostics' "exit $rc (diagnostics.err)" }
 
 # 2. devices
 $rc = Invoke-Cli 'devices' @('devices', 'list')
@@ -129,10 +138,15 @@ if ($Source -and $rc -eq 0) {
       else { Result 'FAIL' 'live recording' $detail }
     }
     $t0 = Get-Date
-    $rc = Invoke-Cli 'render' @('render', $project)
+    $rc = Invoke-Cli 'render' @('render', $project, '--encoder', 'auto')
     if ($rc -eq 0) {
       Result 'PASS' 'render' ('{0:N0} s' -f ((Get-Date) - $t0).TotalSeconds)
       $r = Read-Json 'render'
+      # the automatic choice is the first usable hardware encoder (libx264 when there is none)
+      $rw = (@($r.warnings) | Where-Object { $_ }) -join '; '
+      $rwText = $(if ($rw) { "; warnings: $rw" } else { '' })
+      if ($r.encoder -eq $firstHw) { Result 'PASS' 'encoder auto' "$($r.encoder)$rwText" }
+      else { Result 'FAIL' 'encoder auto' "used $(if ($r.encoder) { $r.encoder } else { 'none reported' }), expected $firstHw$rwText" }
       Invoke-Cli 'combined' @('media', 'inspect', $r.combined) | Out-Null
       Invoke-Cli 'reaction' @('media', 'inspect', $r.reaction) | Out-Null
       $flags = @((Read-Json 'combined').streams | Where-Object { $_.kind -eq 'audio' } | ForEach-Object { [bool]$_.default })
