@@ -64,6 +64,10 @@ pub fn list_mics() -> Result<Vec<MicInfo>> {
     let mut out = Vec::new();
     for d in devices {
         let Ok(id) = d.id() else { continue };
+        if id.to_string() == "alsa:null" {
+            // ALSA's discard/zero-sample pcm: silence delivered faster than real time
+            continue;
+        }
         let name = d
             .description()
             .map(|x| x.name().to_string())

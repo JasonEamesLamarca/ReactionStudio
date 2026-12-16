@@ -233,7 +233,9 @@ pub(crate) fn write_mic(
         let start = *first.get_or_insert(ca.t);
         let pts = ((ca.t - start).0 as i128 * fmt.rate as i128 / 1_000_000_000) as i64;
         if q.buf.is_empty() {
-            q.pts = pts;
+            // never before what is already written (chunk times can step back when the device
+            // delivers faster than real time)
+            q.pts = pts.max(q.pts);
         } else {
             let gap = pts - (q.pts + (q.buf.len() / ch) as i64);
             if gap > (fmt.rate / 1000) as i64 {
