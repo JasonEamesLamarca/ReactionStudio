@@ -328,7 +328,7 @@ impl MicCapture {
         );
         f.set_rate(rate);
         let d = f.data_mut(0);
-        for (o, s) in d.chunks_exact_mut(2).zip(x) {
+        for (o, s) in d.as_chunks_mut::<2>().0.iter_mut().zip(x) {
             let v = (s * 32768.0).round().clamp(-32768.0, 32767.0) as i16;
             o.copy_from_slice(&v.to_le_bytes());
         }
@@ -366,7 +366,7 @@ impl AudioCapture for MicCapture {
             .samples
             .read_chunk(chunk * ch)
             .map_err(|e| io(format!("microphone ring: {e}")))?;
-        x.extend(rc.into_iter());
+        x.extend(rc);
         let mut clipped = 0u64;
         for s in &mut x {
             let v = *s * self.gain;
@@ -387,7 +387,7 @@ impl AudioCapture for MicCapture {
                     ff::ChannelLayout::default(self.dev_ch as i32),
                 );
                 src.set_rate(self.dev_rate);
-                for (o, s) in src.data_mut(0).chunks_exact_mut(4).zip(&x) {
+                for (o, s) in src.data_mut(0).as_chunks_mut::<4>().0.iter_mut().zip(&x) {
                     o.copy_from_slice(&s.to_le_bytes());
                 }
                 let mut out = ff::frame::Audio::empty();

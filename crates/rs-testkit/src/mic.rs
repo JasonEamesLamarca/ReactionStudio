@@ -57,6 +57,8 @@ impl TestMic {
             .env("PULSE_RUNTIME_PATH", &dir)
             .env("PULSE_STATE_PATH", &dir)
             .env("HOME", &dir)
+            // no D-Bus: a second private server (another test binary) would fail on the bus name
+            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", dir.join("no-bus").display()))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
