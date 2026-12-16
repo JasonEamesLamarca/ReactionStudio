@@ -50,8 +50,8 @@ fn maps_output_time_to_session_and_source() {
 }
 
 #[test]
-fn check_points_are_mid_play_segments() {
-    assert_eq!(check_points(&tl(), 3), vec![s(1.5), s(5.5)]);
+fn check_points_are_mid_segments_including_freezes() {
+    assert_eq!(check_points(&tl(), 3), vec![s(1.5), s(4.0), s(5.5)]);
 }
 
 #[test]
