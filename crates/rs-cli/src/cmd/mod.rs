@@ -88,6 +88,17 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
                     output,
                 },
         } => work::subtitles(&project, session.as_deref(), format, timeline, &output),
+        Cmd::Subtitles {
+            cmd: SubtitlesCmd::Show { project, session },
+        } => work::subtitles_show(&project, session.as_deref()),
+        Cmd::Subtitles {
+            cmd:
+                SubtitlesCmd::Set {
+                    project,
+                    file,
+                    session,
+                },
+        } => work::subtitles_set(&project, session.as_deref(), &file),
         Cmd::Audio {
             cmd:
                 AudioCmd::Mix {

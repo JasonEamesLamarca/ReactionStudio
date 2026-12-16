@@ -25,11 +25,13 @@ reactionstudio session record <project> --live --duration <s> [--camera <id>|tes
 reactionstudio devices list
 reactionstudio benchmark render [--minutes 2]
 reactionstudio transcribe <project> [--session <id>] [--model base] [--language auto|xx] [--download-model]
-reactionstudio subtitles export <project> [--session <id>] --format srt|vtt --timeline session|reaction|combined -o <file>
+reactionstudio subtitles show <project> [--session <id>]
+reactionstudio subtitles set <project> <cues.json> [--session <id>]
+reactionstudio subtitles export <project> [--session <id>] --format srt|vtt|ass --timeline session|reaction|combined -o <file>
 reactionstudio audio mix <project> [--session <id>] -o <dir>
-reactionstudio render <project> [--session <id>] [--layout pip|side-by-side|reaction-only|original-only]
+reactionstudio render <project> [--session <id>] [--layout pip|side-by-side|split|reaction-only|original-only]
                        [--corner tl|tr|bl|br] [--size 0.25] [--preset veryfast] [--crf 20] [--no-subtitles]
-reactionstudio export <project> [--session <id>] --asset mic|camera|transcript|srt|vtt|timeline -o <path>
+reactionstudio export <project> [--session <id>] --asset mic|camera|transcript|srt|vtt|ass|timeline -o <path>
 reactionstudio diagnostics
 ```
 
@@ -37,9 +39,15 @@ Without `--session`, commands use the most recent session.
 
 - `render` writes `exports/reaction.mp4` and `exports/combined.mp4` (`.mkv` when the project's
   container is Matroska). Layout options are saved in `project.json`, so the next render reuses them.
-  When the session has a transcript, both files get a subtitle track (`mov_text` in MP4, `subrip` in
-  Matroska) and the SRT is kept in `subtitles/<session>.srt`. Side-by-side is not implemented yet
-  (exit 3).
+  When the session has subtitles (edited cues, or a transcript), both files get a subtitle track
+  (`mov_text` in MP4, `subrip` in Matroska) tagged with the cue document's language and styled
+  with its style; the SRT is kept in `subtitles/<session>.srt`.
+- `subtitles show --json` prints the session's cue document: the edited one
+  (`subtitles/<session>.cues.json`), else one generated from the transcript. `subtitles set` checks
+  a document in that format (cues in order, none empty, none overlapping, `start < end`; exit 3
+  with the reason otherwise) and saves it as the edited cues. Edited cues are used by `render`,
+  `subtitles export` and `export --asset srt|vtt|ass`, and a new `transcribe` keeps them (its JSON
+  says `"cues_kept": true`).
 - `audio mix` writes `original.m4a`, `commentary.m4a` and `commentary_original.m4a` (the ducked mix).
 - `transcribe` never downloads a model unless `--download-model` is given. Models are checked against
   pinned SHA-256 hashes and cached in `$XDG_CACHE_HOME/reactionstudio/models`.

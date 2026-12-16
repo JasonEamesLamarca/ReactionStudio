@@ -93,6 +93,11 @@ impl Project {
         dir.join("subtitles")
     }
 
+    /// The edited subtitles of session `id` (`subtitles/<id>.cues.json`).
+    pub fn cues_path(&self, dir: &Path, id: Uuid) -> PathBuf {
+        self.subtitles_dir(dir).join(format!("{id}.cues.json"))
+    }
+
     /// Resolved source path; relative locations must stay inside the project directory.
     pub fn source_path(&self, dir: &Path) -> Result<PathBuf> {
         let loc = Path::new(&self.source.location);

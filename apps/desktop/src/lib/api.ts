@@ -93,7 +93,31 @@ export type ExportKind =
   | { type: "Reaction" }
   | { type: "Combined" }
   | { type: "AudioTracks" }
-  | { type: "Subtitles"; format: "srt" | "vtt" };
+  | { type: "Subtitles"; format: "srt" | "vtt" | "ass" };
+
+/** Nanoseconds on the session clock. */
+export type Cue = { start: number; end: number; text: string };
+export type SubtitleStyle = {
+  font: string;
+  size: number;
+  rgb: [number, number, number];
+  background: [number, number, number] | null;
+  opacity: number;
+  align: "Bottom" | "Middle" | "Top";
+  outline: number;
+  margin_v: number;
+};
+export type CueDoc = { version: number; language: string | null; cues: Cue[]; style: SubtitleStyle; edited: boolean };
+export type EditOp =
+  | { op: "SetText"; index: number; text: string }
+  | { op: "SetTimes"; index: number; start: number; end: number }
+  | { op: "Split"; index: number; at: number }
+  | { op: "Merge"; index: number }
+  | { op: "Delete"; index: number }
+  | { op: "ReplaceAll"; find: string; replace: string; case_sensitive: boolean }
+  | { op: "SetLanguage"; language: string | null }
+  | { op: "Regenerate"; from: number; to: number }
+  | { op: "RegenerateAll" };
 export type Settings = {
   theme: "system" | "light" | "dark";
   language: string;
@@ -132,6 +156,10 @@ export const api = {
   transcribeStart: (session: string, model: string, language: string) =>
     invoke<string>("transcribe_start", { session, model, language }),
   jobCancel: (id: string) => invoke<void>("job_cancel", { id }),
+  subtitlesGet: (session: string) => invoke<CueDoc>("subtitles_get", { session }),
+  subtitlesEdit: (session: string, op: EditOp) => invoke<CueDoc>("subtitles_edit", { session, op }),
+  subtitlesStyleSet: (session: string, style: SubtitleStyle) =>
+    invoke<CueDoc>("subtitles_style_set", { session, style }),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
 };

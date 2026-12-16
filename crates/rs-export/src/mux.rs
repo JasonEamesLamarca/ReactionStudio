@@ -32,12 +32,14 @@ fn aac_layout(layout: ff::ChannelLayout, rate: u32) -> ff::ChannelLayout {
     }
 }
 
-/// Title, language `und` and the default flag on an output stream (before the header is written).
+/// Title, language (ISO 639-2) and the default flag on an output stream (before the header is
+/// written).
 pub fn tag_stream(
     octx: &mut format::context::Output,
     index: usize,
     title: &str,
     default: bool,
+    language: &str,
 ) -> Result<()> {
     let mut st = octx
         .stream_mut(index)
@@ -45,7 +47,7 @@ pub fn tag_stream(
     let mut md = ff::Dictionary::new();
     md.set("title", title);
     md.set("handler_name", title);
-    md.set("language", "und");
+    md.set("language", language);
     st.set_metadata(md);
     // SAFETY: `st` points to a live AVStream owned by `octx`; only the disposition bit field is
     // written, before avformat_write_header reads it. ffmpeg-next exposes no setter for it.
@@ -102,7 +104,7 @@ impl AudioOut {
             format::Sample::F32(format::sample::Type::Planar),
             Some(bit_rate),
         )?;
-        tag_stream(octx, os.index, title, default)?;
+        tag_stream(octx, os.index, title, default, "und")?;
         let frame_size = (enc.frame_size() as usize).max(1);
         Ok(AudioOut {
             enc,

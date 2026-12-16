@@ -10,8 +10,11 @@ use rs_project::guard::guard_output;
 use rs_session::journal::read_journal;
 use rs_session::record::SessionDir;
 use rs_session::timeline::{CompositeTimeline, reconstruct};
-use rs_subtitles::format::{to_srt, to_vtt};
-use rs_subtitles::{Cue, CueRules, cues_from_transcript, map_to_output};
+use rs_export::SubtitleMeta;
+use rs_subtitles::edit::iso639_2;
+use rs_subtitles::format::{to_ass, to_srt, to_vtt};
+use rs_subtitles::style::ass_header;
+use rs_subtitles::{Cue, CueDoc, CueRules, map_to_output};
 use rs_transcribe::models::{default_model_dir, ensure_model_with};
 use rs_transcribe::run::{TranscribeOpts, Transcript, transcribe};
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,7 @@ use uuid::Uuid;
 pub enum SubFormat {
     Srt,
     Vtt,
+    Ass,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -46,6 +50,7 @@ struct Ctx {
     source: MediaSource,
     settings: ExportSettings,
     transcript: PathBuf,
+    cues_json: PathBuf,
     subtitles_dir: PathBuf,
 }
 
@@ -62,6 +67,7 @@ fn context(st: &AppState, session: &str) -> ApiResult<Ctx> {
         source: o.p.source_media(&o.dir)?,
         settings: o.p.export.clone(),
         transcript: o.p.transcripts_dir(&o.dir).join(format!("{id}.json")),
+        cues_json: o.p.cues_path(&o.dir, id),
         subtitles_dir: o.p.subtitles_dir(&o.dir),
     })
 }
@@ -87,21 +93,31 @@ fn read_transcript(path: &Path) -> rs_core::Result<Option<Transcript>> {
         .map_err(|e| Error::InvalidInput(format!("{}: {e}", path.display())))
 }
 
-/// Cues on the export timeline, or None without a transcript.
-fn cues(c: &Ctx, tl: &CompositeTimeline) -> rs_core::Result<Option<Vec<Cue>>> {
-    Ok(read_transcript(&c.transcript)?
-        .map(|t| map_to_output(&cues_from_transcript(&t, &CueRules::default()), tl)))
+/// The session's subtitles: the edited cue document, else one generated from the transcript;
+/// None when there is neither.
+fn cue_doc(c: &Ctx) -> rs_core::Result<Option<CueDoc>> {
+    if c.cues_json.is_file() {
+        return Ok(Some(CueDoc::load(&c.cues_json)?));
+    }
+    Ok(read_transcript(&c.transcript)?.map(|t| CueDoc::from_transcript(&t, &CueRules::default())))
 }
 
-/// The project's subtitles as an SRT file for burning in, if there is a transcript.
-fn srt_for(c: &Ctx, tl: &CompositeTimeline) -> rs_core::Result<Option<PathBuf>> {
-    let Some(cues) = cues(c, tl)? else {
-        return Ok(None);
+/// The subtitles on the export timeline as an SRT file for the subtitle track, and the settings
+/// carrying their language and style; `None` without subtitles.
+fn srt_for(c: &Ctx, tl: &CompositeTimeline) -> rs_core::Result<(Option<PathBuf>, ExportSettings)> {
+    let mut s = c.settings.clone();
+    let Some(d) = cue_doc(c)?.filter(|d| !d.cues.is_empty()) else {
+        return Ok((None, s));
     };
+    let cues: Vec<Cue> = map_to_output(&d.cues, tl);
     std::fs::create_dir_all(&c.subtitles_dir)?;
     let path = c.subtitles_dir.join(format!("{}.srt", c.id));
     atomic_write(&path, to_srt(&cues).as_bytes())?;
-    Ok(Some(path))
+    s.subtitles = SubtitleMeta {
+        language: Some(iso639_2(d.language.as_deref()).to_string()),
+        ass_header: Some(ass_header(&d.style)),
+    };
+    Ok((Some(path), s))
 }
 
 /// Start an export of `session` of the open project into `out_dir`. Returns the job id.
@@ -133,6 +149,7 @@ pub fn export_start(
             match format {
                 SubFormat::Srt => "srt",
                 SubFormat::Vtt => "vtt",
+                SubFormat::Ass => "ass",
             }
         ))],
     };
@@ -140,7 +157,7 @@ pub fn export_start(
     for o in &outs {
         guard(st, o)?;
     }
-    if matches!(kind, ExportKind::Subtitles { .. }) && !c.transcript.is_file() {
+    if matches!(kind, ExportKind::Subtitles { .. }) && !c.transcript.is_file() && !c.cues_json.is_file() {
         return Err(ApiError::invalid("this session has no transcript yet"));
     }
     Ok(st.inner.jobs.submit(Box::new(
@@ -149,19 +166,19 @@ pub fn export_start(
             let tl = timeline(&c.sd)?;
             match kind {
                 ExportKind::Reaction => {
-                    let srt = if burn { srt_for(&c, &tl)? } else { None };
+                    let (srt, s) = if burn { srt_for(&c, &tl)? } else { (None, c.settings.clone()) };
                     progress(0.0, "reaction");
-                    export_reaction(&c.sd, &tl, srt.as_deref(), &c.settings, &outs[0], cancel)?;
+                    export_reaction(&c.sd, &tl, srt.as_deref(), &s, &outs[0], cancel)?;
                     progress(1.0, "reaction");
                 }
                 ExportKind::Combined => {
-                    let srt = if burn { srt_for(&c, &tl)? } else { None };
+                    let (srt, s) = if burn { srt_for(&c, &tl)? } else { (None, c.settings.clone()) };
                     export_combined_with_progress(
                         &c.sd,
                         &tl,
                         &c.source,
                         srt.as_deref(),
-                        &c.settings,
+                        &s,
                         &outs[0],
                         cancel,
                         &mut |f| progress(f, "combined"),
@@ -175,10 +192,12 @@ pub fn export_start(
                     return Ok(files);
                 }
                 ExportKind::Subtitles { format } => {
-                    let cues = cues(&c, &tl)?.ok_or_else(|| Error::InvalidInput("no transcript".into()))?;
+                    let d = cue_doc(&c)?.ok_or_else(|| Error::InvalidInput("no transcript".into()))?;
+                    let cues = map_to_output(&d.cues, &tl);
                     let text = match format {
                         SubFormat::Srt => to_srt(&cues),
                         SubFormat::Vtt => to_vtt(&cues),
+                        SubFormat::Ass => to_ass(&cues, &d.style),
                     };
                     atomic_write(&outs[0], text.as_bytes())?;
                 }

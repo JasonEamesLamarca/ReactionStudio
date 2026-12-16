@@ -53,9 +53,9 @@ pub fn parse_srt(text: &str) -> Result<Vec<SubCue>> {
     Ok(cues)
 }
 
-/// Minimal ASS header; subtitle encoders derive their default style (and the MP4 `tx3g`
-/// sample description) from it.
-const ASS_HEADER: &str = "[Script Info]\nScriptType: v4.00+\nPlayResX: 384\nPlayResY: 288\n\n\
+/// Minimal ASS header (the default style); subtitle encoders derive their default style (and the
+/// MP4 `tx3g` sample description) from it. `SubtitleMeta::ass_header` replaces it.
+pub const ASS_HEADER: &str = "[Script Info]\nScriptType: v4.00+\nPlayResX: 384\nPlayResY: 288\n\n\
 [V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n\
 Style: Default,Arial,16,&Hffffff,&Hffffff,&H0,&H0,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n\n\
 [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
@@ -71,7 +71,12 @@ pub struct SubtitleOut {
 
 impl SubtitleOut {
     /// `container`: "mp4" → mov_text, "matroska" → subrip.
-    pub fn new(octx: &mut format::context::Output, srt: &Path, container: &str) -> Result<SubtitleOut> {
+    pub fn new(
+        octx: &mut format::context::Output,
+        srt: &Path,
+        container: &str,
+        meta: &crate::SubtitleMeta,
+    ) -> Result<SubtitleOut> {
         let cues = parse_srt(&std::fs::read_to_string(srt)?)?;
         let name = if container == "mp4" { "mov_text" } else { "subrip" };
         let codec = ff::encoder::find_by_name(name)
@@ -83,7 +88,7 @@ impl SubtitleOut {
         // context frees it in avcodec_free_context. The buffer is zeroed, so it is NUL-terminated.
         unsafe {
             let p = ctx.as_mut_ptr();
-            let hdr = ASS_HEADER.as_bytes();
+            let hdr = meta.ass_header.as_deref().unwrap_or(ASS_HEADER).as_bytes();
             let m = ff::ffi::av_mallocz(hdr.len() + 1) as *mut u8;
             if m.is_null() {
                 return Err(Error::Media("out of memory".into()));
@@ -101,7 +106,8 @@ impl SubtitleOut {
             .map_err(|e| Error::Media(format!("{name}: {e}")))?;
         ost.set_parameters(&*enc);
         ost.set_time_base(ff::Rational(1, 1000));
-        tag_stream(octx, index, "Subtitles", false)?;
+        let lang = meta.language.as_deref().unwrap_or("und");
+        tag_stream(octx, index, "Subtitles", false, lang)?;
         Ok(SubtitleOut {
             enc,
             index,

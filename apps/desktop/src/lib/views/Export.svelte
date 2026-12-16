@@ -5,6 +5,7 @@
   import { attempt } from "../controller";
   import { jobs, project } from "../stores";
   import JobQueue from "../components/JobQueue.svelte";
+  import SubtitleEditor from "../components/SubtitleEditor.svelte";
 
   const PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
   const HEIGHTS = [2160, 1440, 1080, 720, 480];
@@ -15,6 +16,7 @@
     { key: "export.audioTracks", kind: { type: "AudioTracks" } },
     { key: "export.srt", kind: { type: "Subtitles", format: "srt" } },
     { key: "export.vtt", kind: { type: "Subtitles", format: "vtt" } },
+    { key: "export.ass", kind: { type: "Subtitles", format: "ass" } },
   ];
 
   const sessions = $derived($project?.sessions ?? []);
@@ -125,6 +127,7 @@
     </label>
     <button type="button" onclick={transcribe}>{$t("export.transcribe")}</button>
   </div>
+  {#if session}<SubtitleEditor {session} />{/if}
 {/if}
 <JobQueue />
 

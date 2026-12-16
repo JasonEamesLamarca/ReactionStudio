@@ -72,6 +72,19 @@ pub struct ExportSettings {
     pub mix: MixSettings,
     #[serde(default)]
     pub encoder: EncoderChoice,
+    /// How the subtitle track is tagged and styled; set per render, never stored.
+    #[serde(skip)]
+    pub subtitles: SubtitleMeta,
+}
+
+/// The subtitle track's language tag and ASS style header (see `rs_subtitles::style`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SubtitleMeta {
+    /// ISO 639-2 code; `und` when `None`.
+    pub language: Option<String>,
+    /// The ASS script header the encoder derives its default style from; the Plan 3 header when
+    /// `None`.
+    pub ass_header: Option<String>,
 }
 
 impl Default for ExportSettings {
@@ -84,6 +97,7 @@ impl Default for ExportSettings {
             layout: Layout::default(),
             mix: MixSettings::default(),
             encoder: EncoderChoice::default(),
+            subtitles: SubtitleMeta::default(),
         }
     }
 }
@@ -287,13 +301,13 @@ fn open_writer(
     let mut octx = open_output(tmp, container)?;
     let tb = Rational(fps.1 as i32, fps.0 as i32);
     let (venc, vos) = VideoEnc::open(&mut octx, encoder, size.0, size.1, tb, tb.invert(), &quality(s))?;
-    tag_stream(&mut octx, vos.index, "Video", true)?;
+    tag_stream(&mut octx, vos.index, "Video", true, "und")?;
     let mut audio = Vec::new();
     for (p, title, default) in tracks {
         audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default)?);
     }
     let subs = subtitles
-        .map(|p| subs::SubtitleOut::new(&mut octx, p, container))
+        .map(|p| subs::SubtitleOut::new(&mut octx, p, container, &s.subtitles))
         .transpose()?;
     write_header(&mut octx, container)?;
     Ok(Writer {

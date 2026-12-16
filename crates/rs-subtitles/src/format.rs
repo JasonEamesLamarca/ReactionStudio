@@ -47,3 +47,32 @@ pub fn to_vtt(cues: &[Cue]) -> String {
     }
     out
 }
+
+/// `H:MM:SS.cc` (centiseconds, rounded down).
+fn ass_stamp(t: Ns) -> String {
+    let cs = t.0.max(0) / 10_000_000;
+    let (h, m, s, f) = (cs / 360_000, cs / 6000 % 60, cs / 100 % 60, cs % 100);
+    format!("{h}:{m:02}:{s:02}.{f:02}")
+}
+
+/// Text as ASS dialogue: lines joined with `\N`; braces (ASS override blocks) become parentheses.
+fn ass_text(text: &str) -> String {
+    lines(text)
+        .map(|l| l.replace('{', "(").replace('}', ")"))
+        .collect::<Vec<_>>()
+        .join("\\N")
+}
+
+/// A complete ASS script in `style`.
+pub fn to_ass(cues: &[Cue], style: &crate::style::SubtitleStyle) -> String {
+    let mut out = crate::style::ass_header(style);
+    for c in cues {
+        out.push_str(&format!(
+            "Dialogue: 0,{},{},Default,,0,0,0,,{}\n",
+            ass_stamp(c.start),
+            ass_stamp(c.end),
+            ass_text(&c.text)
+        ));
+    }
+    out
+}

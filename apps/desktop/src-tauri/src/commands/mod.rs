@@ -6,3 +6,4 @@ pub mod player;
 pub mod project;
 pub mod record;
 pub mod settings;
+pub mod subtitles;

@@ -10,7 +10,7 @@ use commands::export::ExportKind;
 use commands::player::PlayerCmd;
 use commands::record::{DeviceArgs, RecordArgs};
 use commands::settings::Settings;
-use commands::{devices, export, player, project, record, settings};
+use commands::{devices, export, player, project, record, settings, subtitles};
 use rs_export::ExportSettings;
 use state::{ApiResult, AppConfig, AppState, AudioFactory, EventSink};
 use std::path::PathBuf;
@@ -87,6 +87,9 @@ commands! {
     export_start(kind: ExportKind, session: String, out_dir: PathBuf, subtitles: Option<bool>) -> String = export::export_start;
     transcribe_start(session: String, model: String, language: String) -> String = export::transcribe_start;
     job_cancel(id: String) -> () = export::job_cancel;
+    subtitles_get(session: String) -> rs_subtitles::CueDoc = subtitles::subtitles_get;
+    subtitles_edit(session: String, op: rs_subtitles::EditOp) -> rs_subtitles::CueDoc = subtitles::subtitles_edit;
+    subtitles_style_set(session: String, style: rs_subtitles::style::SubtitleStyle) -> rs_subtitles::CueDoc = subtitles::subtitles_style_set;
     settings_get() -> Settings = settings::settings_get;
     settings_set(settings: Settings) -> Settings = settings::settings_set;
 }
@@ -119,6 +122,9 @@ pub fn run() {
             export_start,
             transcribe_start,
             job_cancel,
+            subtitles_get,
+            subtitles_edit,
+            subtitles_style_set,
             settings_get,
             settings_set
         ])

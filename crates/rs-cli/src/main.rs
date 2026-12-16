@@ -185,6 +185,19 @@ enum SessionCmd {
 
 #[derive(Subcommand)]
 enum SubtitlesCmd {
+    /// Print the session's subtitles (the edited cues, or cues generated from the transcript).
+    Show {
+        project: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Replace the session's subtitles with a cue document (JSON, as `show --json` prints it).
+    Set {
+        project: PathBuf,
+        file: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+    },
     Export {
         project: PathBuf,
         #[arg(long)]
@@ -231,6 +244,7 @@ pub enum CornerArg {
 pub enum SubFormat {
     Srt,
     Vtt,
+    Ass,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -248,6 +262,7 @@ pub enum Asset {
     Transcript,
     Srt,
     Vtt,
+    Ass,
     Timeline,
 }
 
