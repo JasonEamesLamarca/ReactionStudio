@@ -557,6 +557,17 @@ fn barcode_test_camera_frames_carry_their_session_time() {
     assert!(d.cameras.iter().any(|c| c.id == "test-barcode"), "{d:?}");
     let p = new_project(&a);
     player::player_open(&a.st, p.path.clone()).unwrap();
+    // as in the app: preview the devices, then record with them
+    record::preview_start(
+        &a.st,
+        record::DeviceArgs {
+            camera: Some("test-barcode".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+        },
+    )
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(1000));
     record::record_start(
         &a.st,
         record::RecordArgs {
