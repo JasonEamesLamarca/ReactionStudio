@@ -1,4 +1,6 @@
 //! Shared types for ReactionStudio: errors, time, cancellation.
+pub mod paths;
+pub mod sys;
 pub mod time;
 
 use std::sync::Arc;

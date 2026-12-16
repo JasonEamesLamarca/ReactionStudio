@@ -113,6 +113,7 @@ pub fn export_start(
     out_dir: PathBuf,
     subtitles: Option<bool>,
 ) -> ApiResult<String> {
+    rs_core::paths::check_local(&out_dir)?;
     let burn = subtitles.unwrap_or(true);
     let c = context(st, &session)?;
     let ext = match c.settings.container {

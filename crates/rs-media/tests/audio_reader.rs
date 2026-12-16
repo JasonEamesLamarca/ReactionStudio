@@ -58,6 +58,7 @@ fn upsampling_is_continuous() {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn rss_bytes() -> u64 {
     let s = std::fs::read_to_string("/proc/self/status").unwrap();
     let kb: u64 = s

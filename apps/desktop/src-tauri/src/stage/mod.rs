@@ -5,8 +5,11 @@ use rs_media::slot::{BgraFrame, FrameSlot};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
 
+pub mod geometry;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(windows)]
+mod windows;
 
 /// Thread-safe handle to the stage. The native widget itself lives on the UI thread.
 #[derive(Clone, Default)]
@@ -21,6 +24,10 @@ pub struct Stage {
     /// Centre pixel (R, G, B) of the area as last read back from the screen (selftest only).
     #[cfg(feature = "selftest")]
     pub center_rgb: Arc<std::sync::Mutex<Option<[u8; 3]>>>,
+    /// Top of the webview in the window's client area, in pixels, as last measured (selftest
+    /// only; reported where the stage lays the webview out itself: Windows).
+    #[cfg(feature = "selftest")]
+    pub webview_y: Arc<std::sync::Mutex<Option<i32>>>,
 }
 
 impl Stage {
@@ -30,7 +37,9 @@ impl Stage {
         stage.visible.store(true, std::sync::atomic::Ordering::Relaxed);
         #[cfg(target_os = "linux")]
         linux::attach(window, &stage)?;
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(windows)]
+        windows::attach(window, &stage)?;
+        #[cfg(not(any(target_os = "linux", windows)))]
         let _ = window;
         Ok(stage)
     }

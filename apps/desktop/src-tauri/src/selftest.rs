@@ -6,7 +6,7 @@ use rs_media::slot::BgraFrame;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 const BARS: [[u8; 3]; 7] = [
     [255, 255, 255],
@@ -37,11 +37,15 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
         // Pre-render the frames so the producer runs at 60 Hz even in debug builds.
         let frames: Vec<BgraFrame> = (0..16).map(|k| bars(640, 360, k * 40, Ns::ZERO)).collect();
         let period = Duration::from_micros(16_667);
+        // The UI shows the stage only in Studio with a project open (stage_show); the selftest
+        // stands in for that user, so it keeps the stage shown while it pushes frames.
+        let show = || stage.visible.store(true, Ordering::Relaxed);
         // Wait until the window is up and has painted once (startup time is reported, not counted).
         while stage.painted.load(Ordering::Relaxed) == 0 {
             if t_launch.elapsed() > Duration::from_secs(20) {
                 break;
             }
+            show();
             slot.put(frames[0].clone());
             std::thread::sleep(period);
         }
@@ -53,6 +57,7 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
         while t0.elapsed() < Duration::from_secs(3) {
             let mut f = frames[i as usize % frames.len()].clone();
             f.pts = Ns(i as i64 * 16_666_667);
+            show();
             slot.put(f);
             i += 1;
             if let Some(d) = (t0 + period * i).checked_duration_since(Instant::now()) {
@@ -60,13 +65,25 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
             }
         }
         std::thread::sleep(Duration::from_millis(600));
+        let area_height = stage.area_height.load(Ordering::Relaxed);
+        let webview_y = *stage.webview_y.lock().unwrap();
+        // Resize the window (review finding I1): the stage and the webview must be laid out again,
+        // the webview still below the stage. The measurements are taken afresh.
+        *stage.webview_y.lock().unwrap() = None;
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.set_size(tauri::LogicalSize::new(900.0, 640.0));
+        }
+        std::thread::sleep(Duration::from_millis(1500));
         let report = serde_json::json!({
             "pushed": i,
             "painted": stage.painted.load(Ordering::Relaxed) - painted0,
             "first_ms": first_ms,
             "webview_visible": ui_ready.load(Ordering::Relaxed),
-            "area_height": stage.area_height.load(Ordering::Relaxed),
+            "area_height": area_height,
             "center_rgb": *stage.center_rgb.lock().unwrap(),
+            "webview_y": webview_y,
+            "resized_area_height": stage.area_height.load(Ordering::Relaxed),
+            "resized_webview_y": *stage.webview_y.lock().unwrap(),
         });
         std::fs::write(&out, report.to_string()).expect("write selftest report");
         app.exit(0);

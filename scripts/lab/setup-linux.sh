@@ -30,3 +30,16 @@ for tool in cargo-deny tauri-driver; do
 done
 # Node 20+ must already be installed (the lab image has v26). Then, in apps/desktop:
 #   npm ci && npx playwright install --with-deps chromium
+# Windows FFmpeg cross-build (scripts/build-ffmpeg-windows.sh, ADR-0007): llvm-mingw, pinned release
+# and SHA-256 (the digest GitHub publishes for the asset), unpacked to /opt/llvm-mingw.
+LLVM_MINGW=llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64
+LLVM_MINGW_SHA256=7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
+if [ ! -x /opt/llvm-mingw/bin/x86_64-w64-mingw32-clang ]; then
+  curl --proto '=https' --tlsv1.2 -sSfL -o "/tmp/$LLVM_MINGW.tar.xz" \
+    "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$LLVM_MINGW.tar.xz"
+  echo "$LLVM_MINGW_SHA256  /tmp/$LLVM_MINGW.tar.xz" | sha256sum -c -
+  $SUDO mkdir -p /opt/llvm-mingw
+  $SUDO tar -xJf "/tmp/$LLVM_MINGW.tar.xz" -C /opt/llvm-mingw --strip-components=1
+  rm -f "/tmp/$LLVM_MINGW.tar.xz"
+fi
+# then: PATH=/opt/llvm-mingw/bin:$PATH scripts/build-ffmpeg-windows.sh <x86_64|aarch64> <out>

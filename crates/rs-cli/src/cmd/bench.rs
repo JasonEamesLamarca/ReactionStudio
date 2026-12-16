@@ -56,7 +56,30 @@ fn timed(home: &Path, args: &[&str]) -> Result<(f64, Option<u64>)> {
     Ok((t0.elapsed().as_secs_f64(), Some(rss)))
 }
 
-#[cfg(not(unix))]
+/// Run `render` in a child; (wall seconds, peak working set bytes).
+#[cfg(windows)]
+fn timed(home: &Path, args: &[&str]) -> Result<(f64, Option<u64>)> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    let t0 = Instant::now();
+    let mut child = Command::new(exe()?)
+        .env("XDG_DATA_HOME", home.join("data"))
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .spawn()?;
+    let status = child.wait()?;
+    let wall = t0.elapsed().as_secs_f64();
+    if !status.success() {
+        return Err(Error::Media(format!("benchmark render failed ({status})")));
+    }
+    // SAFETY: the child's handle stays open until `child` is dropped; zeroed counters with cb set.
+    let mut pmc: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+    pmc.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    let ok = unsafe { GetProcessMemoryInfo(child.as_raw_handle() as _, &mut pmc, pmc.cb) };
+    Ok((wall, (ok != 0).then_some(pmc.PeakWorkingSetSize as u64)))
+}
+
+#[cfg(not(any(unix, windows)))]
 fn timed(home: &Path, args: &[&str]) -> Result<(f64, Option<u64>)> {
     let t0 = Instant::now();
     cli(home, args)?;

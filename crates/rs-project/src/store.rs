@@ -78,6 +78,7 @@ fn path_issues(v: &Value) -> Vec<Issue> {
 
 /// Load `dir/project.json`. Newer versions, unsafe paths and malformed files are errors.
 pub fn load(dir: &Path) -> Result<Project> {
+    rs_core::paths::check_local(dir)?;
     let v = read_value(dir)?;
     if let Some(i) = version_issue(&v) {
         return Err(Error::InvalidInput(i.detail));
@@ -90,6 +91,7 @@ pub fn load(dir: &Path) -> Result<Project> {
 
 /// Write `dir/project.json` atomically (pretty JSON, trailing newline); creates the directory layout.
 pub fn save(dir: &Path, p: &Project) -> Result<()> {
+    rs_core::paths::check_local(dir)?;
     for sub in ["sessions", "transcripts", "subtitles", "exports"] {
         std::fs::create_dir_all(dir.join(sub))?;
     }

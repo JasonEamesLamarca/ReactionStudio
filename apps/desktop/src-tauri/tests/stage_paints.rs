@@ -38,4 +38,21 @@ fn stage_paints() {
         .map(|x| x.as_u64().unwrap())
         .collect();
     assert!(c.iter().any(|&x| x > 200), "centre pixel {c:?}");
+    // where the stage moves the webview itself (Windows), the webview starts below the stage
+    if let Some(y) = v["webview_y"].as_i64() {
+        assert!(
+            y >= v["area_height"].as_i64().unwrap(),
+            "webview overlaps the stage: {v}"
+        );
+        // after a window resize the layout follows: a new stage height, the webview still below
+        let rh = v["resized_area_height"].as_i64().unwrap();
+        assert!(
+            rh > 0 && rh != v["area_height"].as_i64().unwrap(),
+            "stage not laid out again: {v}"
+        );
+        let ry = v["resized_webview_y"]
+            .as_i64()
+            .expect("webview measured after the resize");
+        assert!(ry >= rh, "webview overlaps the stage after a resize: {v}");
+    }
 }

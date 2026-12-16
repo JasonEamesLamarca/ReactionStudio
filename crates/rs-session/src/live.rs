@@ -46,18 +46,7 @@ impl Default for LiveOptions {
     }
 }
 
-/// Bytes available to unprivileged users on the volume holding `p`.
-pub fn free_bytes(p: &Path) -> Result<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(p.as_os_str().as_bytes())
-        .map_err(|_| Error::InvalidInput("path contains NUL".into()))?;
-    // SAFETY: valid C string and a zeroed out-struct of the right type.
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return Err(Error::Io(std::io::Error::last_os_error()));
-    }
-    Ok(st.f_bavail as u64 * st.f_frsize as u64)
-}
+pub use rs_core::sys::free_bytes;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiveState {

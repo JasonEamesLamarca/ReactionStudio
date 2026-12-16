@@ -71,6 +71,7 @@ impl MediaSource {
         let mut opts = ff::Dictionary::new();
         let target = match self {
             MediaSource::File(p) => {
+                rs_core::paths::check_local(p)?;
                 opts.set("protocol_whitelist", "file");
                 // "file:" prefix so names like "concat:x" or "-x" are never read as protocols/options
                 let abs = std::path::absolute(p)?;

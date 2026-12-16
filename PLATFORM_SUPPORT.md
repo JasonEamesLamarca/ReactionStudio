@@ -8,7 +8,8 @@ environment), **hardware-tested** (run on a real device with real camera/microph
 |---|---|---|
 | Linux x86-64 | Headless engine + `reactionstudio` CLI | Implemented, lab-tested (Debian 13). Live capture (`session record --live`, `devices list`) is implemented; lab tests use the test-pattern camera and a virtual microphone. **Not hardware-tested.** |
 | Linux x86-64 | Desktop app (Tauri) | Implemented, lab-tested (Debian 13, Xvfb): back-end command tests, UI unit and browser tests, and a WebDriver end-to-end session (record with player actions, export, sync check) with test devices. `.deb` and `.AppImage` packages carry our FFmpeg + x264 libraries. **Not hardware-tested** (legion5 checklist: `docs/testing/hardware-test-legion5.md`). |
-| Windows x86-64 / ARM64 | Engine, CLI, app | Not started (Plan 3); the engine is written to be portable but has not been built on Windows |
+| Windows x86-64 | Engine, CLI, app | Implemented, lab-tested (Windows 11 VM): workspace tests, app command tests, the native video stage self-test. Per-user NSIS installer and portable ZIP (FFmpeg + x264 DLLs inside, static Visual C++ runtime) installed, run and uninstalled as a standard user. **Not hardware-tested.** |
+| Windows ARM64 | Engine, CLI, app | Implemented, cross-built only: the installer and portable ZIP pass the static package check (every binary ARM64, every DLL present). **Never run**: the lab has no ARM64 Windows machine; first run on jasonyoga. |
 | macOS | Engine, CLI, app | Not started; built only on GitHub Actions macOS runners, no hardware available |
 | Android | App | Not started (Plan 4) |
 | iOS | App | Not started (Plan 4); GPL-3.0 rules out App Store/TestFlight distribution (ADR-0001) |
@@ -26,4 +27,12 @@ Known gaps in the Linux app:
   software rendering only.
 
 Spec §20: simulated tests are not proof of real-device behaviour. Real capture on the two test
-laptops (Linux legion5, Windows ARM64 jasonyoga) happens once the desktop app records from devices.
+laptops (Linux legion5, Windows ARM64 jasonyoga) happens with the owner, using
+`docs/testing/hardware-test-legion5.md` and `docs/testing/hardware-test-jasonyoga.md`.
+
+Known gaps in the Windows app:
+- Camera through dshow only: no Media Foundation, and two cameras with the same name cannot be told
+  apart (ADR-0006).
+- Not code-signed: SmartScreen asks on first start ("More info → Run anyway").
+- The preview stage is a native child window above the WebView2 (ADR-0005); tested in a VM with no
+  GPU and no camera.

@@ -43,16 +43,18 @@ pub(super) fn attach<R: tauri::Runtime>(
                 Err(e) => eprintln!("stage: bad frame: {e}"),
             }
         }
-        let (aw, ah) = (w.allocated_width() as f64, w.allocated_height() as f64);
         height.store(w.allocated_height(), Ordering::Relaxed);
         cr.set_source_rgb(0.0, 0.0, 0.0);
         let _ = cr.paint();
         if let Some(s) = last.borrow().as_ref() {
             let (sw, sh) = (s.width() as f64, s.height() as f64);
-            let k = (aw / sw).min(ah / sh);
+            let (x, y, dw, dh) = super::geometry::fit(
+                (s.width() as u32, s.height() as u32),
+                (w.allocated_width(), w.allocated_height()),
+            );
             let _ = cr.save();
-            cr.translate((aw - sw * k) / 2.0, (ah - sh * k) / 2.0);
-            cr.scale(k, k);
+            cr.translate(x as f64, y as f64);
+            cr.scale(dw as f64 / sw, dh as f64 / sh);
             if cr.set_source_surface(s, 0.0, 0.0).is_ok() {
                 let _ = cr.paint();
             }

@@ -67,7 +67,7 @@ pub fn devices_list(st: &AppState) -> ApiResult<DevicesDto> {
             }],
         });
     }
-    let mics = rs_capture::list_mics()
+    let mut mics: Vec<MicDto> = rs_capture::list_mics()
         .unwrap_or_else(|e| {
             warnings.push(format!("microphones not listed: {e}"));
             Vec::new()
@@ -79,6 +79,13 @@ pub fn devices_list(st: &AppState) -> ApiResult<DevicesDto> {
             default: m.default,
         })
         .collect();
+    if st.inner.cfg.test_devices {
+        mics.push(MicDto {
+            id: rs_capture::TEST_MIC.into(),
+            name: "Test tone (1 kHz)".into(),
+            default: false,
+        });
+    }
     Ok(DevicesDto {
         cameras,
         mics,

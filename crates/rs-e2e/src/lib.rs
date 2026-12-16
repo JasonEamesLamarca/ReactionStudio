@@ -53,3 +53,22 @@ pub fn nearest(frames: &[(f64, u32)], t: f64, fps: f64) -> Result<(f64, u32)> {
         .filter(|f| (f.0 - t).abs() <= 0.5 / fps + 1e-6)
         .ok_or_else(|| Error::Media(format!("no readable barcode frame at {t:.3} s")))
 }
+
+/// Standard deviation of the grey levels of a BGRA (or BGRX) image, 0..1: the end-to-end test's
+/// "does the stage show a picture" measure (ImageMagick's `-colorspace Gray` +
+/// `%[fx:standard_deviation]` on Linux). Grey is Rec. 709 luma.
+pub fn grey_stddev(bgra: &[u8]) -> f64 {
+    let (px, _) = bgra.as_chunks::<4>();
+    let Some(first) = px.first() else {
+        return 0.0;
+    };
+    let grey = |p: &[u8; 4]| (0.0722 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.2126 * p[2] as f64) / 255.0;
+    // shifted by the first pixel: exact for a flat image, and no loss from a large mean
+    let g0 = grey(first);
+    let n = px.len() as f64;
+    let (sum, sq) = px.iter().fold((0.0, 0.0), |(s, q), p| {
+        let d = grey(p) - g0;
+        (s + d, q + d * d)
+    });
+    (sq / n - (sum / n).powi(2)).max(0.0).sqrt()
+}

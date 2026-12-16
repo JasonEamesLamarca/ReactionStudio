@@ -1,3 +1,6 @@
+// The virtual mic is a PulseAudio null sink through ALSA: Linux only. `test_mic.rs` covers the
+// software test mic everywhere.
+#![cfg(target_os = "linux")]
 //! Microphone capture against the paced virtual mic `rs_test` (see `rs_testkit::mic`), plus the
 //! device-to-session timestamp mapper.
 use rs_capture::{Mapper, Meter, MicCapture, MicSpec, list_mics};

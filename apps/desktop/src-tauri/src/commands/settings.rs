@@ -62,6 +62,9 @@ fn validate(s: &Settings) -> ApiResult<()> {
     {
         return Err(ApiError::invalid("the models folder must be an absolute path"));
     }
+    if let Some(d) = &s.models_dir {
+        rs_core::paths::check_local(d)?;
+    }
     Ok(())
 }
 
