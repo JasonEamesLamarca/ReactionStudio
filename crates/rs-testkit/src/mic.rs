@@ -50,7 +50,10 @@ impl TestMic {
                 "--disallow-exit=no",
                 "--log-target=stderr",
                 "-L",
-                &format!("module-native-protocol-unix socket={} auth-anonymous=1", sock.display()),
+                &format!(
+                    "module-native-protocol-unix socket={} auth-anonymous=1",
+                    sock.display()
+                ),
                 "-L",
                 "module-null-sink sink_name=rs_sink rate=48000 channels=1 format=s16le",
             ])
@@ -58,7 +61,10 @@ impl TestMic {
             .env("PULSE_STATE_PATH", &dir)
             .env("HOME", &dir)
             // no D-Bus: a second private server (another test binary) would fail on the bus name
-            .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", dir.join("no-bus").display()))
+            .env(
+                "DBUS_SESSION_BUS_ADDRESS",
+                format!("unix:path={}", dir.join("no-bus").display()),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

@@ -22,7 +22,9 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CameraBackend {
-    V4l2 { device: String },
+    V4l2 {
+        device: String,
+    },
     /// lavfi `testsrc2`: a moving test picture at the wanted size and rate.
     TestPattern,
 }
@@ -57,8 +59,15 @@ pub struct CameraCapture {
 fn ff_err(what: &str, e: ff::Error) -> Error {
     match e {
         ff::Error::Other { errno }
-            if [libc::ENOENT, libc::ENODEV, libc::ENXIO, libc::EACCES, libc::EBUSY, libc::EIO]
-                .contains(&errno) =>
+            if [
+                libc::ENOENT,
+                libc::ENODEV,
+                libc::ENXIO,
+                libc::EACCES,
+                libc::EBUSY,
+                libc::EIO,
+            ]
+            .contains(&errno) =>
         {
             Error::Io(std::io::Error::new(
                 std::io::Error::from_raw_os_error(errno).kind(),
@@ -139,11 +148,7 @@ impl CameraCapture {
                 )));
             }
         };
-        Ok(CameraCapture {
-            fmt,
-            shared,
-            preview,
-        })
+        Ok(CameraCapture { fmt, shared, preview })
     }
 
     /// Latest frame for display (BGRA); unread frames are replaced, never queued.
@@ -288,7 +293,8 @@ fn run(
         while dec.receive_frame(&mut decoded).is_ok() {
             let d = decoded.pts().map(us).or(dev_us).unwrap_or(observed.0 / 1000);
             mapper.observe(d, observed);
-            sh.drift_ppm.store(mapper.drift_ppm().to_bits(), Ordering::Relaxed);
+            sh.drift_ppm
+                .store(mapper.drift_ppm().to_bits(), Ordering::Relaxed);
             // frames must reach the writer in order even across a re-anchor
             let t = mapper.map(d).0.max(last_t.saturating_add(1));
             last_t = t;

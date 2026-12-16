@@ -37,7 +37,10 @@ fn test_pattern_delivers_frames() {
     let ts = run(&mut cam, 2.0);
     let n = ts.len();
     assert!((57..=63).contains(&n), "{n} frames in 2 s");
-    assert!(ts.windows(2).all(|w| w[1] > w[0]), "timestamps not strictly increasing");
+    assert!(
+        ts.windows(2).all(|w| w[1] > w[0]),
+        "timestamps not strictly increasing"
+    );
     let avg_ms = (ts[n - 1] - ts[0]) as f64 / (n - 1) as f64 / 1e6;
     assert!((avg_ms - 33.333).abs() <= 2.0, "average spacing {avg_ms} ms");
 }
@@ -79,7 +82,11 @@ fn lists_cameras_without_devices() {
         })
         .unwrap_or(false);
     if !nodes {
-        assert!(cams.is_empty(), "{:?}", cams.iter().map(|c| &c.id).collect::<Vec<_>>());
+        assert!(
+            cams.is_empty(),
+            "{:?}",
+            cams.iter().map(|c| &c.id).collect::<Vec<_>>()
+        );
     }
     for c in &cams {
         assert!(!c.id.is_empty() && !c.name.is_empty());

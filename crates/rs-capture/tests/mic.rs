@@ -60,8 +60,10 @@ fn record(amp: f32, gain_db: f32, secs: f64) -> Rec {
         let bytes = &c.frame.data(0)[..n * 2];
         samples.extend(
             bytes
-                .chunks_exact(2)
-                .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0),
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_le_bytes(*b) as f32 / 32768.0),
         );
         chunks.push((c.t.0, n));
     }
@@ -88,7 +90,8 @@ fn lists_test_mic() {
     let (_g, _m) = mic();
     let mics = list_mics().unwrap();
     assert!(
-        mics.iter().any(|d| d.id.contains("rs_test") || d.name.contains("rs_test")),
+        mics.iter()
+            .any(|d| d.id.contains("rs_test") || d.name.contains("rs_test")),
         "{:?}",
         mics.iter().map(|d| (&d.id, &d.name)).collect::<Vec<_>>()
     );
@@ -99,7 +102,11 @@ fn alsa_file_device_records_tone() {
     let r = record(0.5, 0.0, 2.0);
     let secs = r.samples.len() as f64 / RATE as f64;
     assert!(secs >= 1.9, "only {secs} s captured in {:?}", r.wall);
-    assert!(r.wall.as_secs_f64() >= 1.8, "capture not paced: {secs} s in {:?}", r.wall);
+    assert!(
+        r.wall.as_secs_f64() >= 1.8,
+        "capture not paced: {secs} s in {:?}",
+        r.wall
+    );
     let a = amp_after(&r, 0.25);
     assert!(a > 0.1, "1 kHz amplitude {a}");
     for w in r.chunks.windows(2) {
@@ -128,8 +135,16 @@ fn meter_reports_level() {
     let r = record(0.5, 0.0, 1.0);
     let want_peak = 20.0 * 0.5f32.log10();
     let want_rms = 20.0 * (0.5f32 / 2f32.sqrt()).log10();
-    assert!((r.meter.peak_db() - want_peak).abs() <= 1.0, "peak {} dB", r.meter.peak_db());
-    assert!((r.meter.rms_db() - want_rms).abs() <= 1.0, "rms {} dB", r.meter.rms_db());
+    assert!(
+        (r.meter.peak_db() - want_peak).abs() <= 1.0,
+        "peak {} dB",
+        r.meter.peak_db()
+    );
+    assert!(
+        (r.meter.rms_db() - want_rms).abs() <= 1.0,
+        "rms {} dB",
+        r.meter.rms_db()
+    );
 }
 
 #[test]
@@ -141,7 +156,11 @@ fn mapper_drift() {
         let dev_us = (sess as f64 * 1.001 / 1000.0) as i64;
         m.observe(dev_us, Ns(sess));
         let err_ms = (m.map(dev_us).0 - sess).abs() as f64 / 1e6;
-        assert!(err_ms <= 20.0, "mapped {err_ms} ms off at {} s", sess as f64 / 1e9);
+        assert!(
+            err_ms <= 20.0,
+            "mapped {err_ms} ms off at {} s",
+            sess as f64 / 1e9
+        );
     }
     let ppm = m.drift_ppm();
     assert!((ppm - 1000.0).abs() <= 50.0, "drift {ppm} ppm");
@@ -153,14 +172,28 @@ fn mapper_ignores_callback_jitter() {
     let mut m = Mapper::new();
     let mut seed = 12345u64;
     for k in 0..6000i64 {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let late = ((seed >> 33) % 30_000_000) as i64;
         let sess = k * 10_000_000;
         let dev_us = sess / 1000;
         m.observe(dev_us, Ns(sess + late));
         let err_ms = (m.map(dev_us).0 - sess).abs() as f64 / 1e6;
-        assert!(err_ms <= 30.0, "mapped {err_ms} ms off at {} s", sess as f64 / 1e9);
+        assert!(
+            err_ms <= 30.0,
+            "mapped {err_ms} ms off at {} s",
+            sess as f64 / 1e9
+        );
     }
-    assert!(m.reanchors() <= 1, "{} re-anchors from jitter alone", m.reanchors());
-    assert!(m.drift_ppm().abs() < 100.0, "drift {} ppm from jitter alone", m.drift_ppm());
+    assert!(
+        m.reanchors() <= 1,
+        "{} re-anchors from jitter alone",
+        m.reanchors()
+    );
+    assert!(
+        m.drift_ppm().abs() < 100.0,
+        "drift {} ppm from jitter alone",
+        m.drift_ppm()
+    );
 }

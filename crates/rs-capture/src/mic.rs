@@ -105,7 +105,9 @@ fn find_device(host: &cpal::Host, want: Option<&str>) -> Result<cpal::Device> {
             .default_input_device()
             .ok_or_else(|| Error::Unsupported("no default microphone".into()));
     };
-    let devices = host.input_devices().map_err(|e| io(format!("microphones: {e}")))?;
+    let devices = host
+        .input_devices()
+        .map_err(|e| io(format!("microphones: {e}")))?;
     for d in devices {
         let Ok(id) = d.id() else { continue };
         let name = d.description().map(|x| x.name().to_string()).ok();
@@ -124,8 +126,15 @@ fn pick_config(dev: &cpal::Device, want: AudioFormat) -> Result<(cpal::StreamCon
         for c in cfgs {
             let fits = c.channels() == want.channels
                 && (c.min_sample_rate()..=c.max_sample_rate()).contains(&want.rate)
-                && matches!(c.sample_format(), cpal::SampleFormat::F32 | cpal::SampleFormat::I16);
-            if fits && best.as_ref().is_none_or(|b| b.sample_format() != cpal::SampleFormat::F32) {
+                && matches!(
+                    c.sample_format(),
+                    cpal::SampleFormat::F32 | cpal::SampleFormat::I16
+                );
+            if fits
+                && best
+                    .as_ref()
+                    .is_none_or(|b| b.sample_format() != cpal::SampleFormat::F32)
+            {
                 best = Some(c.with_sample_rate(want.rate));
             }
         }
@@ -193,7 +202,8 @@ impl MicCapture {
             overruns: AtomicU64::new(0),
             closed: AtomicBool::new(false),
         });
-        let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(u32, u16, rtrb::Consumer<f32>, rtrb::Consumer<(u64, i64)>)>>();
+        let (ready_tx, ready_rx) =
+            std::sync::mpsc::channel::<Result<(u32, u16, rtrb::Consumer<f32>, rtrb::Consumer<(u64, i64)>)>>();
         let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
         let (st, sp) = (status.clone(), spec.clone());
         std::thread::Builder::new()
