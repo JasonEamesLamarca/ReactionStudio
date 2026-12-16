@@ -120,6 +120,7 @@ try {
     $sha = [Security.Cryptography.SHA256]::Create()
     $st = [IO.File]::OpenRead($f)
     try { $hex = -join ($sha.ComputeHash($st) | ForEach-Object { $_.ToString('x2') }) } finally { $st.Dispose() }
-    Write-Host ("{0}  {1} bytes  sha256 {2}" -f $i.Name, $i.Length, $hex)
+    Write-Host ("{0}  {1} bytes" -f $i.Name, $i.Length)
+    Write-Host "  sha256 $hex"
   }
 } finally { Pop-Location }

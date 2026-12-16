@@ -77,10 +77,21 @@ if ($exe) {
 }
 '@
 Set-Content (Join-Path $Work 'as-user.ps1') $inner
-$p = Start-Process powershell.exe -Credential $cred -LoadUserProfile -WorkingDirectory $Work -Wait -PassThru `
-  -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Work 'as-user.ps1'), $Work
+# A one-shot scheduled task as the user (Start-Process -Credential fails with 0xC0000142 from a
+# non-interactive session such as SSH).
+$task = 'rs-install-test'
+Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $Work `
+  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Work 'as-user.ps1')`" `"$Work`""
+Register-ScheduledTask -TaskName $task -Action $action -User "$env:COMPUTERNAME\$User" `
+  -Password $cred.GetNetworkCredential().Password -RunLevel Limited | Out-Null
 Remove-Variable pw, cred
-Result $(if ($p.ExitCode -eq 0) { 'PASS' } else { 'FAIL' }) 'run-as-user' "exit $($p.ExitCode)"
+Start-ScheduledTask -TaskName $task
+$deadline = (Get-Date).AddMinutes(10)
+do { Start-Sleep 2; $t = Get-ScheduledTask -TaskName $task } while ($t.State -eq 'Running' -or ((Get-Date) -lt $deadline -and $t.State -eq 'Queued'))
+$code = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult
+Unregister-ScheduledTask -TaskName $task -Confirm:$false
+Result $(if ($code -eq 0) { 'PASS' } else { 'FAIL' }) 'run-as-user' "exit $code"
 
 function Read-Or([string]$f, [string]$d = '') { if (Test-Path (Join-Path $Work $f)) { (Get-Content (Join-Path $Work $f) -Raw).Trim() } else { $d } }
 $irc = Read-Or 'install.rc' 'none'
