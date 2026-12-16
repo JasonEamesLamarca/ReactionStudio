@@ -491,7 +491,13 @@ fn journal(proj: &Path, session: &Value) -> Vec<Value> {
 fn live_record_test_devices() {
     let tmp = tempfile::tempdir().unwrap();
     let h = tmp.path();
+    // Linux records the virtual ALSA mic (real cpal path); elsewhere the software test mic
+    #[cfg(target_os = "linux")]
     let mic = rs_testkit::mic::TestMic::start().unwrap();
+    #[cfg(target_os = "linux")]
+    let mic_id = "rs_test";
+    #[cfg(not(target_os = "linux"))]
+    let mic_id = rs_capture::TEST_MIC;
     let proj = live_project(h);
     let p = proj.to_str().unwrap();
     let script = h.join("events.json");
@@ -512,16 +518,15 @@ fn live_record_test_devices() {
         "--camera",
         "test",
         "--mic",
-        "rs_test",
+        mic_id,
         "--script",
         script.to_str().unwrap(),
         "--json",
     ];
-    let o = bin(h)
-        .env("ALSA_CONFIG_PATH", mic.alsa_config())
-        .args(args)
-        .output()
-        .unwrap();
+    let mut cmd = bin(h);
+    #[cfg(target_os = "linux")]
+    cmd.env("ALSA_CONFIG_PATH", mic.alsa_config());
+    let o = cmd.args(args).output().unwrap();
     eprintln!(
         "stdout: {}\nstderr: {}",
         String::from_utf8_lossy(&o.stdout),
@@ -564,7 +569,8 @@ fn live_record_test_devices() {
     assert_eq!(streams(&c, "audio").len(), 3);
 }
 
-#[cfg(unix)]
+// SIGINT and the PulseAudio test mic are Linux-only
+#[cfg(target_os = "linux")]
 #[test]
 fn live_record_sigint_stops() {
     let tmp = tempfile::tempdir().unwrap();
