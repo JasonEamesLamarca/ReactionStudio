@@ -1,6 +1,6 @@
 //! Local path checks (Plan 3, Task 1; owner default 2026-12-16: network paths are refused).
 use rs_core::paths::{NETWORK_PATH_MESSAGE, check_local};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[test]
 fn network_path_message_is_the_owner_text() {
@@ -27,7 +27,7 @@ fn unc_paths_are_refused() {
 
 #[test]
 fn long_local_path_is_accepted() {
-    let mut p = PathBuf::from(std::env::temp_dir());
+    let mut p = std::env::temp_dir();
     while p.as_os_str().len() < 300 {
         p.push("a-rather-long-folder-name");
     }
