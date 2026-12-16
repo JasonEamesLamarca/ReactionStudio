@@ -382,6 +382,24 @@ fn diagnostics_lists_hw_encoders_compiled() {
     }
 }
 
+#[test]
+fn render_encoder_flag() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let src = source(h, 4.0);
+    let spec = sim_spec(h, 3.0, None);
+    let proj = h.join("proj");
+    let p = proj.to_str().unwrap();
+    ok_json(h, &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "Enc", "--json"]);
+    ok_json(h, &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"]);
+    let out = ok_json(h, &["render", p, "--preset", "ultrafast", "--encoder", "software", "--json"]);
+    assert_eq!(out["encoder"], "libx264", "{out}");
+    let pj: Value = serde_json::from_slice(&std::fs::read(proj.join("project.json")).unwrap()).unwrap();
+    assert_eq!(pj["export"]["encoder"], "Software", "{pj}");
+    let bad = run(h, &["render", p, "--encoder", "h264_bogus", "--json"]);
+    assert_ne!(bad.status.code(), Some(0));
+}
+
 /// The file's full contents: comparing them proves the file is unchanged, on every platform.
 fn sha(p: &Path) -> Vec<u8> {
     std::fs::read(p).unwrap()

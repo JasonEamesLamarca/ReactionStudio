@@ -1,7 +1,7 @@
 use rs_core::time::Ns;
 use rs_core::{CancelToken, Error};
 use rs_export::layout::pip_rect;
-use rs_export::{ExportSettings, export_combined, export_combined_with_progress, export_reaction};
+use rs_export::{EncoderChoice, ExportSettings, export_combined, export_combined_with_progress, export_reaction};
 use rs_media::{MediaSource, StreamKind, probe};
 use rs_session::journal::read_journal;
 use rs_session::record::{Script, SessionDir, record, sha256_file};
@@ -396,4 +396,66 @@ fn reaction_has_one_commentary_track() {
     let f = frame_indices(&r, Rect::full(640, 360)).unwrap();
     let at5 = f.iter().rev().find(|(t, _)| *t <= 5.0005).unwrap().1;
     assert!((at5 as i64 - 150).abs() <= 1, "{at5}");
+}
+
+/// The encoder `Auto` must pick here: the first usable hardware encoder, else libx264.
+fn auto_choice() -> &'static str {
+    rs_media::init();
+    rs_media::hwenc::probe().iter().find(|e| e.usable).unwrap().name
+}
+
+fn duration_s(p: &Path) -> f64 {
+    let o = Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"])
+        .arg(p)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&o.stdout).trim().parse().unwrap()
+}
+
+#[test]
+fn auto_without_hardware_uses_libx264() {
+    let b = build(&case(short_script()));
+    let r = b.dir.join("reaction.mp4");
+    let s = ExportSettings { encoder: EncoderChoice::Auto, ..settings() };
+    let rep = export_reaction(&b.sd, &b.tl, None, &s, &r, &CancelToken::new()).unwrap();
+    assert_eq!(rep.encoder, auto_choice());
+    let v: Vec<_> = ffprobe_streams(&r).into_iter().filter(|s| s["codec_type"] == "video").collect();
+    assert_eq!(v[0]["codec_name"], "h264");
+}
+
+#[test]
+fn named_unusable_encoder_falls_back_with_warning() {
+    rs_media::init();
+    let Some(bad) = rs_media::hwenc::probe().iter().find(|e| !e.usable) else {
+        eprintln!("every encoder is usable here: nothing to fall back from");
+        return;
+    };
+    let b = build(&case(short_script()));
+    let r = b.dir.join("reaction.mp4");
+    let s = ExportSettings { encoder: EncoderChoice::Named(bad.name.into()), ..settings() };
+    let rep = export_reaction(&b.sd, &b.tl, None, &s, &r, &CancelToken::new()).unwrap();
+    assert_eq!(rep.encoder, "libx264");
+    assert!(rep.warnings.iter().any(|w| w.contains(bad.name)), "{:?}", rep.warnings);
+}
+
+/// A hardware encoder that fails mid-export (simulated: `libx264-faulty` fails after 30 frames,
+/// feature `fault-inject`) still yields a complete libx264 file and one warning.
+#[test]
+fn hw_failure_mid_export_falls_back() {
+    let b = build(&case(short_script()));
+    let r = b.dir.join("combined.mp4");
+    let s = ExportSettings { encoder: EncoderChoice::Named("libx264-faulty".into()), ..settings() };
+    let rep = export_combined(&b.sd, &b.tl, &MediaSource::File(b.src.clone()), None, &s, &r, &CancelToken::new()).unwrap();
+    assert_eq!(rep.encoder, "libx264");
+    let w: Vec<_> = rep.warnings.iter().filter(|w| w.contains("libx264-faulty")).collect();
+    assert_eq!(w.len(), 1, "{:?}", rep.warnings);
+    let d = duration_s(&r);
+    let want = b.tl.duration.as_secs_f64();
+    assert!((d - want).abs() < 0.15, "duration {d} vs timeline {want}");
+    assert!(!staged_any(&b.dir), "temp files left behind");
+}
+
+fn staged_any(dir: &Path) -> bool {
+    std::fs::read_dir(dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains(".tmp-"))
 }

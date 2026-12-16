@@ -56,7 +56,7 @@ PKG_CONFIG_LIBDIR="$OUT/lib/pkgconfig" ./configure --prefix="$OUT" \
   --extra-cflags="-I$OUT/include" --enable-ffnvcodec --enable-nvenc --enable-amf --enable-mediafoundation
 grep -q 'CONFIG_NONFREE 0' config.h || { echo "nonfree enabled?!" >&2; exit 1; }
 for e in H264_NVENC H264_AMF H264_MF; do
-  grep -q "CONFIG_${e}_ENCODER 1" config.h || { echo "$e encoder not configured" >&2; exit 1; }
+  grep -q "CONFIG_${e}_ENCODER 1" config_components.h || { echo "$e encoder not configured" >&2; exit 1; }
 done
 make -j"$JOBS" && make install
 

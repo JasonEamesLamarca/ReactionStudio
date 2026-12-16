@@ -7,6 +7,10 @@ repository.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+# Test-only: an encoder alias `libx264-faulty` that fails after 30 frames (export fallback tests).
+fault-inject = []
+
 [dependencies]
 rs-core.workspace = true
 ffmpeg-next.workspace = true
