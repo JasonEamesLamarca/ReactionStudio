@@ -33,7 +33,12 @@ impl Events {
             assert!(
                 Instant::now() < end,
                 "no '{name}' event matched within {secs} s; got {:?}",
-                self.0.lock().unwrap().iter().map(|(n, v)| format!("{n} {v}")).collect::<Vec<_>>()
+                self.0
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .map(|(n, v)| format!("{n} {v}"))
+                    .collect::<Vec<_>>()
             );
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -125,9 +130,26 @@ fn wait_frame(stage: &FrameSlot, secs: f64) -> rs_media::slot::BgraFrame {
 /// Record about 2 s (preview first, so the devices are handed over), playing then pausing.
 fn record_session(a: &App, p: &project::ProjectDto) -> String {
     player::player_open(&a.st, p.path.clone()).unwrap();
-    record::preview_start(&a.st, record::DeviceArgs { camera: Some("test".into()), mic: Some("rs_test".into()), gain_db: 0.0 }).unwrap();
+    record::preview_start(
+        &a.st,
+        record::DeviceArgs {
+            camera: Some("test".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+        },
+    )
+    .unwrap();
     wait_frame(&a.stage, 5.0);
-    record::record_start(&a.st, record::RecordArgs { camera: Some("test".into()), mic: Some("rs_test".into()), gain_db: 0.0, mirror: true }).unwrap();
+    record::record_start(
+        &a.st,
+        record::RecordArgs {
+            camera: Some("test".into()),
+            mic: Some("rs_test".into()),
+            gain_db: 0.0,
+            mirror: true,
+        },
+    )
+    .unwrap();
     player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap();
     std::thread::sleep(Duration::from_millis(1500));
     player::player_cmd(&a.st, player::PlayerCmd::Pause).unwrap();
@@ -182,7 +204,9 @@ fn player_seek_updates_state_and_stage() {
     let s = player::player_state(&a.st).unwrap();
     assert!((s.position_ms - 2000.0).abs() < 50.0, "{s:?}");
     assert!(!s.playing);
-    a.ev.wait("player://state", 2.0, |v| (v["position_ms"].as_f64().unwrap() - 2000.0).abs() < 50.0);
+    a.ev.wait("player://state", 2.0, |v| {
+        (v["position_ms"].as_f64().unwrap() - 2000.0).abs() < 50.0
+    });
     let f = wait_frame(&a.stage, 2.0);
     assert_eq!((f.width, f.height), (640, 360));
     player::player_cmd(&a.st, player::PlayerCmd::Rate { r: 9.0 }).unwrap_err();
@@ -201,17 +225,32 @@ fn record_session_with_test_devices() {
     let a = app();
     let d = devices::devices_list(&a.st).unwrap();
     assert!(d.mics.iter().any(|m| m.id.contains("rs_test")), "{d:?}");
-    assert_eq!(d.cameras.last().map(|c| c.id.as_str()), Some("test"), "test devices on: {d:?}");
+    assert_eq!(
+        d.cameras.last().map(|c| c.id.as_str()),
+        Some("test"),
+        "test devices on: {d:?}"
+    );
     let p = new_project(&a);
     let id = record_session(&a, &p);
-    a.ev.wait("record://status", 1.0, |v| v["state"] == "recording" && v["camera_frames"].as_u64().unwrap() > 0);
+    a.ev.wait("record://status", 1.0, |v| {
+        v["state"] == "recording" && v["camera_frames"].as_u64().unwrap() > 0
+    });
     let o = project::project_open(&a.st, p.path.clone()).unwrap();
     assert_eq!(o.sessions, vec![id.clone()]);
-    let j = read_journal(&Path::new(&p.path).join("sessions").join(&id).join("journal.jsonl")).unwrap();
+    let j = read_journal(
+        &Path::new(&p.path)
+            .join("sessions")
+            .join(&id)
+            .join("journal.jsonl"),
+    )
+    .unwrap();
     let kinds: Vec<_> = j.iter().map(|e| e.ev).collect();
     assert!(matches!(kinds.first(), Some(Event::SessionStart)), "{kinds:?}");
     assert!(kinds.iter().any(|e| matches!(e, Event::Play { .. })), "{kinds:?}");
-    assert!(kinds.iter().any(|e| matches!(e, Event::Pause { .. })), "{kinds:?}");
+    assert!(
+        kinds.iter().any(|e| matches!(e, Event::Pause { .. })),
+        "{kinds:?}"
+    );
     assert!(matches!(kinds.last(), Some(Event::Stop)), "{kinds:?}");
     // a second start while nothing records is fine; stop without a recording is invalid
     assert_eq!(record::record_stop(&a.st).unwrap_err().code, "invalid");
@@ -223,7 +262,12 @@ fn record_start_twice_is_busy() {
     let a = app();
     let p = new_project(&a);
     player::player_open(&a.st, p.path.clone()).unwrap();
-    let args = || record::RecordArgs { camera: Some("test".into()), mic: Some("rs_test".into()), gain_db: 0.0, mirror: false };
+    let args = || record::RecordArgs {
+        camera: Some("test".into()),
+        mic: Some("rs_test".into()),
+        gain_db: 0.0,
+        mirror: false,
+    };
     record::record_start(&a.st, args()).unwrap();
     assert_eq!(record::record_start(&a.st, args()).unwrap_err().code, "busy");
     record::record_cancel(&a.st).unwrap();
@@ -273,7 +317,10 @@ fn job_cancel_stops_export() {
     export::job_cancel(&a.st, job.clone()).unwrap();
     let f = a.ev.wait("job://failed", 60.0, |v| v["id"] == job.as_str());
     assert_eq!(f["error"]["code"], "cancelled", "{f}");
-    assert_eq!(export::job_cancel(&a.st, "no-such-job".into()).unwrap_err().code, "invalid");
+    assert_eq!(
+        export::job_cancel(&a.st, "no-such-job".into()).unwrap_err().code,
+        "invalid"
+    );
 }
 
 #[test]
@@ -281,7 +328,13 @@ fn export_unknown_session_is_invalid() {
     let a = app();
     let p = new_project(&a);
     project::project_open(&a.st, p.path).unwrap();
-    let e = export::export_start(&a.st, export::ExportKind::Reaction, uuid::Uuid::new_v4().to_string(), a.tmp.path().to_path_buf()).unwrap_err();
+    let e = export::export_start(
+        &a.st,
+        export::ExportKind::Reaction,
+        uuid::Uuid::new_v4().to_string(),
+        a.tmp.path().to_path_buf(),
+    )
+    .unwrap_err();
     assert_eq!(e.code, "invalid", "{e:?}");
 }
 
@@ -289,7 +342,10 @@ fn export_unknown_session_is_invalid() {
 fn settings_persist_and_validate() {
     let a = app();
     let s = settings::settings_get(&a.st).unwrap();
-    assert_eq!((s.language.as_str(), s.theme.as_str(), s.advanced), ("en", "system", false));
+    assert_eq!(
+        (s.language.as_str(), s.theme.as_str(), s.advanced),
+        ("en", "system", false)
+    );
     let mut n = s.clone();
     n.language = "ca".into();
     n.theme = "dark".into();
@@ -315,14 +371,24 @@ fn project_settings_set_saves_export_settings() {
     let back = rs_project::store::load(Path::new(&p.path)).unwrap();
     assert_eq!(back.export, s);
     s.crf = 80;
-    assert_eq!(project::project_settings_set(&a.st, s).unwrap_err().code, "invalid");
+    assert_eq!(
+        project::project_settings_set(&a.st, s).unwrap_err().code,
+        "invalid"
+    );
 }
 
 #[test]
 fn capabilities_are_minimal() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
-    let files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(files, vec![std::ffi::OsString::from("main.json")], "only one capability file");
+    let files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(
+        files,
+        vec![std::ffi::OsString::from("main.json")],
+        "only one capability file"
+    );
     let v: Value = serde_json::from_slice(&std::fs::read(dir.join("main.json")).unwrap()).unwrap();
     assert_eq!(v["windows"], serde_json::json!(["main"]));
     assert!(v.get("remote").is_none(), "no remote URLs: {v}");
@@ -343,7 +409,10 @@ fn csp_allows_no_remote_content() {
     let csp = conf["app"]["security"]["csp"].as_str().unwrap();
     // http://ipc.localhost is Tauri's own IPC endpoint on some platforms, not a remote host
     let rest = csp.replace("http://ipc.localhost", "");
-    assert!(!rest.contains("http:") && !rest.contains("https:") && !rest.contains('*'), "{csp}");
+    assert!(
+        !rest.contains("http:") && !rest.contains("https:") && !rest.contains('*'),
+        "{csp}"
+    );
     assert_eq!(conf["bundle"]["targets"], serde_json::json!(["deb", "appimage"]));
 }
 
@@ -365,16 +434,29 @@ fn stage_compose_mirrors_preview_only() {
         }
     }
     let orig = cam.clone();
-    let layout = Layout::Pip { pos: PipPos::Corner(Corner::BottomRight), width_frac: 0.5, margin_px: 0, opacity: 1.0 };
+    let layout = Layout::Pip {
+        pos: PipPos::Corner(Corner::BottomRight),
+        width_frac: 0.5,
+        margin_px: 0,
+        opacity: 1.0,
+    };
     // the pip is the bottom-right 32x18 quarter
     let plain = rs_app::stage::compose(Some(&base), Some(&cam), &layout, false).unwrap();
     assert_eq!((plain.width, plain.height), (64, 36));
-    assert_eq!(px(&plain, 36, 27), [255, 255, 255, 255], "camera left half is white");
+    assert_eq!(
+        px(&plain, 36, 27),
+        [255, 255, 255, 255],
+        "camera left half is white"
+    );
     assert_eq!(px(&plain, 60, 27), [0, 0, 0, 255]);
     assert_eq!(px(&plain, 4, 4), [0, 0, 0, 255], "source outside the pip");
     let mirrored = rs_app::stage::compose(Some(&base), Some(&cam), &layout, true).unwrap();
     assert_eq!(px(&mirrored, 36, 27), [0, 0, 0, 255]);
-    assert_eq!(px(&mirrored, 60, 27), [255, 255, 255, 255], "mirrored: white on the right");
+    assert_eq!(
+        px(&mirrored, 60, 27),
+        [255, 255, 255, 255],
+        "mirrored: white on the right"
+    );
     assert_eq!(cam, orig, "the camera frame itself is never mirrored");
     // only the camera: it fills the stage; nothing at all: no frame
     let only = rs_app::stage::compose(None, Some(&cam), &layout, false).unwrap();

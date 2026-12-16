@@ -159,7 +159,6 @@ pub struct RenderOpts {
     pub no_subtitles: bool,
 }
 
-
 /// Apply the command-line overrides to the project's saved settings.
 fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
     let s = &mut p.export;

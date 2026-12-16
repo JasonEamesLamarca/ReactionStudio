@@ -113,7 +113,10 @@ fn worker(sh: &Shared) {
         let r = if token.is_cancelled() {
             Err(rs_core::Error::Cancelled)
         } else {
-            ev.emit("job://progress", json!({"id": id, "fraction": 0.0, "stage": "starting"}));
+            ev.emit(
+                "job://progress",
+                json!({"id": id, "fraction": 0.0, "stage": "starting"}),
+            );
             let mut last = Instant::now();
             let mut progress = |f: f64, stage: &str| {
                 if last.elapsed() >= Duration::from_millis(100) || f >= 1.0 {

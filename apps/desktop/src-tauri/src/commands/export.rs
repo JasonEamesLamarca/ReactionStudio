@@ -1,7 +1,9 @@
 //! Exports and transcription as background jobs (see `jobs.rs` for their events).
 use crate::state::{ApiError, ApiResult, AppState, lock};
 use rs_core::{CancelToken, Error};
-use rs_export::{Container, ExportSettings, export_audio_tracks, export_combined_with_progress, export_reaction};
+use rs_export::{
+    Container, ExportSettings, export_audio_tracks, export_combined_with_progress, export_reaction,
+};
 use rs_media::MediaSource;
 use rs_project::atomic::atomic_write;
 use rs_project::guard::guard_output;
@@ -13,8 +15,8 @@ use rs_subtitles::{Cue, CueRules, cues_from_transcript, map_to_output};
 use rs_transcribe::models::{default_model_dir, ensure_model_with};
 use rs_transcribe::run::{TranscribeOpts, Transcript, transcribe};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,9 +50,12 @@ struct Ctx {
 }
 
 fn context(st: &AppState, session: &str) -> ApiResult<Ctx> {
-    let id = Uuid::parse_str(session).map_err(|_| ApiError::invalid(format!("'{session}' is not a session id")))?;
+    let id = Uuid::parse_str(session)
+        .map_err(|_| ApiError::invalid(format!("'{session}' is not a session id")))?;
     let g = lock(&st.inner.project);
-    let o = g.as_ref().ok_or_else(|| ApiError::invalid("no project is open"))?;
+    let o = g
+        .as_ref()
+        .ok_or_else(|| ApiError::invalid("no project is open"))?;
     Ok(Ctx {
         id,
         sd: o.p.session(&o.dir, id)?,
@@ -63,7 +68,9 @@ fn context(st: &AppState, session: &str) -> ApiResult<Ctx> {
 
 fn guard(st: &AppState, out: &Path) -> ApiResult<()> {
     let g = lock(&st.inner.project);
-    let o = g.as_ref().ok_or_else(|| ApiError::invalid("no project is open"))?;
+    let o = g
+        .as_ref()
+        .ok_or_else(|| ApiError::invalid("no project is open"))?;
     Ok(guard_output(&o.p, &o.dir, out)?)
 }
 
@@ -127,56 +134,68 @@ pub fn export_start(st: &AppState, kind: ExportKind, session: String, out_dir: P
     if matches!(kind, ExportKind::Subtitles { .. }) && !c.transcript.is_file() {
         return Err(ApiError::invalid("this session has no transcript yet"));
     }
-    Ok(st.inner.jobs.submit(Box::new(move |cancel: &CancelToken, progress: &mut dyn FnMut(f64, &str)| {
-        std::fs::create_dir_all(&out_dir)?;
-        let tl = timeline(&c.sd)?;
-        match kind {
-            ExportKind::Reaction => {
-                let srt = srt_for(&c, &tl)?;
-                progress(0.0, "reaction");
-                export_reaction(&c.sd, &tl, srt.as_deref(), &c.settings, &outs[0], cancel)?;
-                progress(1.0, "reaction");
+    Ok(st.inner.jobs.submit(Box::new(
+        move |cancel: &CancelToken, progress: &mut dyn FnMut(f64, &str)| {
+            std::fs::create_dir_all(&out_dir)?;
+            let tl = timeline(&c.sd)?;
+            match kind {
+                ExportKind::Reaction => {
+                    let srt = srt_for(&c, &tl)?;
+                    progress(0.0, "reaction");
+                    export_reaction(&c.sd, &tl, srt.as_deref(), &c.settings, &outs[0], cancel)?;
+                    progress(1.0, "reaction");
+                }
+                ExportKind::Combined => {
+                    let srt = srt_for(&c, &tl)?;
+                    export_combined_with_progress(
+                        &c.sd,
+                        &tl,
+                        &c.source,
+                        srt.as_deref(),
+                        &c.settings,
+                        &outs[0],
+                        cancel,
+                        &mut |f| progress(f, "combined"),
+                    )?;
+                }
+                ExportKind::AudioTracks => {
+                    progress(0.0, "audio");
+                    let files =
+                        export_audio_tracks(&c.sd, &tl, &c.source, &c.settings.mix, &out_dir, cancel)?;
+                    progress(1.0, "audio");
+                    return Ok(files);
+                }
+                ExportKind::Subtitles { format } => {
+                    let cues = cues(&c, &tl)?.ok_or_else(|| Error::InvalidInput("no transcript".into()))?;
+                    let text = match format {
+                        SubFormat::Srt => to_srt(&cues),
+                        SubFormat::Vtt => to_vtt(&cues),
+                    };
+                    atomic_write(&outs[0], text.as_bytes())?;
+                }
             }
-            ExportKind::Combined => {
-                let srt = srt_for(&c, &tl)?;
-                export_combined_with_progress(
-                    &c.sd,
-                    &tl,
-                    &c.source,
-                    srt.as_deref(),
-                    &c.settings,
-                    &outs[0],
-                    cancel,
-                    &mut |f| progress(f, "combined"),
-                )?;
-            }
-            ExportKind::AudioTracks => {
-                progress(0.0, "audio");
-                let files = export_audio_tracks(&c.sd, &tl, &c.source, &c.settings.mix, &out_dir, cancel)?;
-                progress(1.0, "audio");
-                return Ok(files);
-            }
-            ExportKind::Subtitles { format } => {
-                let cues = cues(&c, &tl)?.ok_or_else(|| Error::InvalidInput("no transcript".into()))?;
-                let text = match format {
-                    SubFormat::Srt => to_srt(&cues),
-                    SubFormat::Vtt => to_vtt(&cues),
-                };
-                atomic_write(&outs[0], text.as_bytes())?;
-            }
-        }
-        Ok(outs)
-    })))
+            Ok(outs)
+        },
+    )))
 }
 
 /// Transcribe the session's microphone with a Whisper model. `language` is `auto` or a
 /// two-letter code. A missing model is downloaded only if the settings allow it.
-pub fn transcribe_start(st: &AppState, session: String, model: String, language: String) -> ApiResult<String> {
+pub fn transcribe_start(
+    st: &AppState,
+    session: String,
+    model: String,
+    language: String,
+) -> ApiResult<String> {
     let c = context(st, &session)?;
     let lang = match language.as_str() {
         "auto" => None,
         l if l.len() == 2 && l.chars().all(|ch| ch.is_ascii_lowercase()) => Some(l.to_string()),
-        l => return Err(ApiError::invalid(format!("language '{l}' is not 'auto' or a two-letter code"))),
+        l => {
+            return Err(ApiError::invalid(format!(
+                "language '{l}' is not 'auto' or a two-letter code"
+            )));
+        }
     };
     let s = lock(&st.inner.settings).clone();
     let models = match s.models_dir {
@@ -184,31 +203,33 @@ pub fn transcribe_start(st: &AppState, session: String, model: String, language:
         None => default_model_dir()?,
     };
     let offset = c.sd.meta()?.mic_start;
-    Ok(st.inner.jobs.submit(Box::new(move |cancel: &CancelToken, progress: &mut dyn FnMut(f64, &str)| {
-        progress(0.0, "model");
-        let model = ensure_model_with(&model, &models, s.model_download, cancel)?;
-        let o = TranscribeOpts {
-            model,
-            language: lang,
-            threads: std::thread::available_parallelism()
-                .map(|n| n.get() as u32)
-                .unwrap_or(4)
-                .min(8),
-            word_timestamps: true,
-            offset,
-        };
-        let p = RefCell::new(progress);
-        let t = transcribe(&c.sd.mic(), &o, cancel, &|f| {
-            let mut g = p.borrow_mut();
-            (*g)(f as f64, "transcribing");
-        })?;
-        let bytes = serde_json::to_vec_pretty(&t).map_err(|e| Error::Media(e.to_string()))?;
-        if let Some(d) = c.transcript.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        atomic_write(&c.transcript, &bytes)?;
-        Ok(vec![c.transcript.clone()])
-    })))
+    Ok(st.inner.jobs.submit(Box::new(
+        move |cancel: &CancelToken, progress: &mut dyn FnMut(f64, &str)| {
+            progress(0.0, "model");
+            let model = ensure_model_with(&model, &models, s.model_download, cancel)?;
+            let o = TranscribeOpts {
+                model,
+                language: lang,
+                threads: std::thread::available_parallelism()
+                    .map(|n| n.get() as u32)
+                    .unwrap_or(4)
+                    .min(8),
+                word_timestamps: true,
+                offset,
+            };
+            let p = RefCell::new(progress);
+            let t = transcribe(&c.sd.mic(), &o, cancel, &|f| {
+                let mut g = p.borrow_mut();
+                (*g)(f as f64, "transcribing");
+            })?;
+            let bytes = serde_json::to_vec_pretty(&t).map_err(|e| Error::Media(e.to_string()))?;
+            if let Some(d) = c.transcript.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            atomic_write(&c.transcript, &bytes)?;
+            Ok(vec![c.transcript.clone()])
+        },
+    )))
 }
 
 pub fn job_cancel(st: &AppState, id: String) -> ApiResult<()> {

@@ -38,7 +38,11 @@ struct Drain<T> {
     handle: JoinHandle<T>,
 }
 
-fn drain<T: Send + 'static>(name: &str, mut dev: T, step: fn(&mut T) -> rs_core::Result<bool>) -> ApiResult<Drain<T>> {
+fn drain<T: Send + 'static>(
+    name: &str,
+    mut dev: T,
+    step: fn(&mut T) -> rs_core::Result<bool>,
+) -> ApiResult<Drain<T>> {
     let stop = Arc::new(AtomicBool::new(false));
     let failed = Arc::new(Mutex::new(None));
     let (s, f) = (stop.clone(), failed.clone());
@@ -60,11 +64,7 @@ fn drain<T: Send + 'static>(name: &str, mut dev: T, step: fn(&mut T) -> rs_core:
             }
             dev
         })?;
-    Ok(Drain {
-        stop,
-        failed,
-        handle,
-    })
+    Ok(Drain { stop, failed, handle })
 }
 
 impl<T> Drain<T> {
@@ -112,7 +112,9 @@ fn key(camera: &Option<String>, mic: &Option<String>, gain_db: f32) -> Key {
 fn open_devices(inner: &Inner, k: &Key) -> ApiResult<(CameraCapture, MicCapture)> {
     let gain_db = f32::from_bits(k.2);
     if !(-30.0..=30.0).contains(&gain_db) {
-        return Err(ApiError::invalid(format!("gain {gain_db} dB is outside -30–30 dB")));
+        return Err(ApiError::invalid(format!(
+            "gain {gain_db} dB is outside -30–30 dB"
+        )));
     }
     let cam = CameraCapture::open(&camera_spec(k.0.as_deref())?, inner.clock.clone())
         .map_err(|e| ApiError::from(e).prefixed("camera"))?;
@@ -149,7 +151,10 @@ pub fn preview_start(st: &AppState, a: DeviceArgs) -> ApiResult<()> {
         return Err(ApiError::busy("a recording is running"));
     }
     let k = key(&a.camera, &a.mic, a.gain_db);
-    if lock(&inner.preview).as_ref().is_some_and(|p| p.key == k && p.health() == (true, true)) {
+    if lock(&inner.preview)
+        .as_ref()
+        .is_some_and(|p| p.key == k && p.health() == (true, true))
+    {
         return Ok(());
     }
     stop_preview(inner);
@@ -188,9 +193,16 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
     }
     let (dir, src, path, id) = {
         let g = lock(&inner.project);
-        let o = g.as_ref().ok_or_else(|| ApiError::invalid("no project is open"))?;
+        let o = g
+            .as_ref()
+            .ok_or_else(|| ApiError::invalid("no project is open"))?;
         let id = uuid::Uuid::new_v4();
-        (o.dir.clone(), o.p.source_media(&o.dir)?, o.p.session_path(&o.dir, id), id)
+        (
+            o.dir.clone(),
+            o.p.source_media(&o.dir)?,
+            o.p.session_path(&o.dir, id),
+            id,
+        )
     };
     let k = key(&a.camera, &a.mic, a.gain_db);
     let handed = match lock(&inner.preview).take() {

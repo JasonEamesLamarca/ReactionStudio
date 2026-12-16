@@ -42,7 +42,9 @@ impl EventSink for TauriEvents {
 fn system_audio() -> AudioFactory {
     Arc::new(|clock| match rs_player::CpalOutput::open_default() {
         Ok(o) => Ok(Box::new(o) as Box<dyn rs_player::AudioOutput>),
-        Err(_) => Ok(Box::new(rs_player::NullOutput::new(48_000, 2, clock)) as Box<dyn rs_player::AudioOutput>),
+        Err(_) => {
+            Ok(Box::new(rs_player::NullOutput::new(48_000, 2, clock)) as Box<dyn rs_player::AudioOutput>)
+        }
     })
 }
 

@@ -37,16 +37,28 @@ pub struct PlayerStateDto {
 pub enum PlayerCmd {
     Play,
     Pause,
-    Seek { to_ms: f64 },
-    Rate { r: f64 },
+    Seek {
+        to_ms: f64,
+    },
+    Rate {
+        r: f64,
+    },
     /// Pause and move `n` frames (negative: back).
-    Step { n: i32 },
+    Step {
+        n: i32,
+    },
     /// 0–2.
-    Volume { v: f32 },
+    Volume {
+        v: f32,
+    },
     /// Audio stream (container index), or none for silence.
-    Audio { idx: Option<usize> },
+    Audio {
+        idx: Option<usize>,
+    },
     /// Text subtitle stream (container index), or none.
-    Subtitle { idx: Option<usize> },
+    Subtitle {
+        idx: Option<usize>,
+    },
 }
 
 fn state_dto(p: &Player) -> PlayerStateDto {
@@ -76,7 +88,9 @@ pub fn player_open(st: &AppState, project: PathBuf) -> ApiResult<PlayerInfo> {
     project_open(st, project)?;
     let src = {
         let g = lock(&st.inner.project);
-        let o = g.as_ref().ok_or_else(|| ApiError::invalid("no project is open"))?;
+        let o = g
+            .as_ref()
+            .ok_or_else(|| ApiError::invalid("no project is open"))?;
         o.p.source_media(&o.dir)?
     };
     // close the old player first: two players would fight over the audio device

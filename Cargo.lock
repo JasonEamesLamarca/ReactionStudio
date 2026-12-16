@@ -3101,13 +3101,22 @@ name = "rs-app"
 version = "0.1.0"
 dependencies = [
  "gtk",
+ "rs-capture",
  "rs-core",
+ "rs-export",
  "rs-media",
+ "rs-player",
+ "rs-project",
+ "rs-session",
+ "rs-subtitles",
+ "rs-testkit",
+ "rs-transcribe",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tempfile",
+ "uuid",
 ]
 
 [[package]]

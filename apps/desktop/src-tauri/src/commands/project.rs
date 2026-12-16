@@ -177,15 +177,23 @@ pub fn project_open(st: &AppState, path: PathBuf) -> ApiResult<ProjectDto> {
 /// Save the open project's export settings (layout, mix, quality).
 pub fn project_settings_set(st: &AppState, export: ExportSettings) -> ApiResult<ProjectDto> {
     if export.crf > 51 {
-        return Err(ApiError::invalid(format!("quality (crf) {} is outside 0–51", export.crf)));
+        return Err(ApiError::invalid(format!(
+            "quality (crf) {} is outside 0–51",
+            export.crf
+        )));
     }
     if !rs_export::PRESETS.contains(&export.preset.as_str()) {
-        return Err(ApiError::invalid(format!("unknown x264 preset '{}'", export.preset)));
+        return Err(ApiError::invalid(format!(
+            "unknown x264 preset '{}'",
+            export.preset
+        )));
     }
     if let Some(h) = export.max_height
         && !(144..=4320).contains(&h)
     {
-        return Err(ApiError::invalid(format!("maximum height {h} is outside 144–4320")));
+        return Err(ApiError::invalid(format!(
+            "maximum height {h} is outside 144–4320"
+        )));
     }
     if let rs_export::layout::Layout::Pip {
         width_frac, opacity, ..
@@ -195,7 +203,9 @@ pub fn project_settings_set(st: &AppState, export: ExportSettings) -> ApiResult<
         return Err(ApiError::invalid("pip size must be 5–100 % and opacity 0–100 %"));
     }
     let mut g = lock(&st.inner.project);
-    let o = g.as_mut().ok_or_else(|| ApiError::invalid("no project is open"))?;
+    let o = g
+        .as_mut()
+        .ok_or_else(|| ApiError::invalid("no project is open"))?;
     let mut p = o.p.clone();
     p.export = export;
     save(&o.dir, &p)?;

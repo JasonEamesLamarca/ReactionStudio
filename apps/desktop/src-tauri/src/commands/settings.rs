@@ -52,7 +52,10 @@ fn validate(s: &Settings) -> ApiResult<()> {
         return Err(ApiError::invalid(format!("unknown theme '{}'", s.theme)));
     }
     if !LANGUAGES.contains(&s.language.as_str()) {
-        return Err(ApiError::invalid(format!("unsupported language '{}'", s.language)));
+        return Err(ApiError::invalid(format!(
+            "unsupported language '{}'",
+            s.language
+        )));
     }
     if let Some(d) = &s.models_dir
         && !d.is_absolute()
