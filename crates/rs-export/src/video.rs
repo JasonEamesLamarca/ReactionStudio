@@ -21,6 +21,9 @@ pub struct VideoCursor {
     next: Option<(f64, frame::Video)>,
     eof: bool,
     drained: bool,
+    /// Rotation / pixel-aspect correction, `None` when the picture is already upright and square.
+    display: Option<rs_media::display::Transformer>,
+    /// Display size (after rotation and pixel aspect; never larger than the coded picture).
     pub width: u32,
     pub height: u32,
     pub fps: Option<(u32, u32)>,
@@ -48,7 +51,9 @@ impl VideoCursor {
             .decoder()
             .video()
             .map_err(me)?;
-        let (width, height) = (dec.width(), dec.height());
+        let tf = rs_media::display::DisplayTransform::from_stream(&st);
+        let (width, height) = tf.display_size(dec.width(), dec.height());
+        let display = (!tf.is_identity()).then(|| tf.transformer());
         Ok(VideoCursor {
             ictx,
             stream,
@@ -59,6 +64,7 @@ impl VideoCursor {
             next: None,
             eof: false,
             drained: false,
+            display,
             width,
             height,
             fps,
@@ -70,6 +76,9 @@ impl VideoCursor {
             let mut f = frame::Video::empty();
             if self.dec.receive_frame(&mut f).is_ok() {
                 let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb - self.start;
+                if let Some(d) = self.display.as_mut() {
+                    f = d.run(&f, self.width, self.height)?;
+                }
                 return Ok(Some((t, f)));
             }
             if self.drained {

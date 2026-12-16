@@ -32,22 +32,29 @@ fn bars(w: u32, h: u32, shift: u32, pts: Ns) -> BgraFrame {
 
 pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::path::PathBuf) {
     std::thread::spawn(move || {
-        let t0 = Instant::now();
+        let t_launch = Instant::now();
         let slot = stage.slot();
-        let mut first_ms = None;
-        // Pre-render the frames so the producer runs at 60 Hz even in debug builds; pace on
-        // absolute deadlines so per-frame work does not add up.
+        // Pre-render the frames so the producer runs at 60 Hz even in debug builds.
         let frames: Vec<BgraFrame> = (0..16).map(|k| bars(640, 360, k * 40, Ns::ZERO)).collect();
         let period = Duration::from_micros(16_667);
+        // Wait until the window is up and has painted once (startup time is reported, not counted).
+        while stage.painted.load(Ordering::Relaxed) == 0 {
+            if t_launch.elapsed() > Duration::from_secs(20) {
+                break;
+            }
+            slot.put(frames[0].clone());
+            std::thread::sleep(period);
+        }
+        let first_ms = t_launch.elapsed().as_millis() as u64;
+        let painted0 = stage.painted.load(Ordering::Relaxed);
+        // Measure: 3 s at 60 Hz, paced on absolute deadlines.
+        let t0 = Instant::now();
         let mut i = 0u32;
         while t0.elapsed() < Duration::from_secs(3) {
             let mut f = frames[i as usize % frames.len()].clone();
             f.pts = Ns(i as i64 * 16_666_667);
             slot.put(f);
             i += 1;
-            if first_ms.is_none() && stage.painted.load(Ordering::Relaxed) > 0 {
-                first_ms = Some(t0.elapsed().as_millis() as u64);
-            }
             if let Some(d) = (t0 + period * i).checked_duration_since(Instant::now()) {
                 std::thread::sleep(d);
             }
@@ -55,7 +62,7 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
         std::thread::sleep(Duration::from_millis(600));
         let report = serde_json::json!({
             "pushed": i,
-            "painted": stage.painted.load(Ordering::Relaxed),
+            "painted": stage.painted.load(Ordering::Relaxed) - painted0,
             "first_ms": first_ms,
             "webview_visible": ui_ready.load(Ordering::Relaxed),
             "area_height": stage.area_height.load(Ordering::Relaxed),
