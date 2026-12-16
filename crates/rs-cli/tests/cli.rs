@@ -147,6 +147,18 @@ fn end_to_end() {
     assert!(text.contains("test"), "transcript: {text}");
     assert!(proj.join("transcripts").join(format!("{sid}.json")).is_file());
 
+    // edited cues survive a second transcription (retranscribe_keeps_edited_cues)
+    let mut doc = ok_json(h, &["subtitles", "show", p, "--json"]);
+    doc["cues"][0]["text"] = Value::from("my own words");
+    let f = h.join("edited.json");
+    std::fs::write(&f, serde_json::to_vec(&doc).unwrap()).unwrap();
+    ok_json(h, &["subtitles", "set", p, f.to_str().unwrap(), "--json"]);
+    let cues_json = proj.join("subtitles").join(format!("{sid}.cues.json"));
+    let before = std::fs::read(&cues_json).unwrap();
+    let t2 = ok_json(h, &["transcribe", p, "--model", "base", "--json"]);
+    assert_eq!(t2["cues_kept"], true, "{t2}");
+    assert_eq!(std::fs::read(&cues_json).unwrap(), before, "cues.json changed");
+
     let out = ok_json(h, &["render", p, "--preset", "veryfast", "--json"]);
     let combined = proj.join("exports/combined.mp4");
     let reaction = proj.join("exports/reaction.mp4");
@@ -776,4 +788,132 @@ fn encoder_probe_keeps_stderr_quiet() {
     assert!(v["hw_encoders"].as_array().is_some_and(|a| !a.is_empty()));
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(!err.contains("h264_"), "probe noise on stderr: {err}");
+}
+
+// ---- Plan 4 Task 3: subtitle editing ---------------------------------------------------------
+
+/// A project with one simulated 4 s session and a hand-written transcript (no Whisper).
+fn project_with_transcript(h: &Path) -> (PathBuf, String) {
+    let src = source(h, 6.0);
+    let spec = sim_spec(h, 4.0, None);
+    let proj = h.join("proj");
+    let p = proj.to_str().unwrap();
+    ok_json(
+        h,
+        &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "Subs", "--json"],
+    );
+    let r = ok_json(
+        h,
+        &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"],
+    );
+    let sid = r["session"].as_str().unwrap().to_string();
+    let t = serde_json::json!({"language": "en", "segments": [
+        {"start": 500_000_000i64, "end": 1_500_000_000i64, "text": "first line", "confidence": 0.9, "words": []},
+        {"start": 2_000_000_000i64, "end": 3_000_000_000i64, "text": "second line", "confidence": 0.9, "words": []}
+    ]});
+    std::fs::create_dir_all(proj.join("transcripts")).unwrap();
+    std::fs::write(
+        proj.join("transcripts").join(format!("{sid}.json")),
+        t.to_string(),
+    )
+    .unwrap();
+    (proj, sid)
+}
+
+fn set_doc(h: &Path, proj: &Path, doc: &Value) -> Output {
+    let f = h.join("doc.json");
+    std::fs::write(&f, serde_json::to_vec_pretty(doc).unwrap()).unwrap();
+    run(
+        h,
+        &["subtitles", "set", proj.to_str().unwrap(), f.to_str().unwrap(), "--json"],
+    )
+}
+
+#[test]
+fn subtitles_show_set_roundtrip() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let (proj, sid) = project_with_transcript(h);
+    let p = proj.to_str().unwrap();
+    let mut doc = ok_json(h, &["subtitles", "show", p, "--json"]);
+    assert_eq!(doc["cues"].as_array().unwrap().len(), 2, "{doc}");
+    assert_eq!(doc["edited"], false);
+    doc["cues"][0]["text"] = Value::from("changed text");
+    assert_eq!(set_doc(h, &proj, &doc).status.code(), Some(0));
+    let back = ok_json(h, &["subtitles", "show", p, "--json"]);
+    assert_eq!(back["cues"][0]["text"], "changed text");
+    assert_eq!(back["edited"], true);
+    assert!(proj.join("subtitles").join(format!("{sid}.cues.json")).is_file());
+}
+
+#[test]
+fn subtitles_set_rejects_overlap() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let (proj, _) = project_with_transcript(h);
+    let mut doc = ok_json(h, &["subtitles", "show", proj.to_str().unwrap(), "--json"]);
+    doc["cues"][1]["start"] = doc["cues"][0]["start"].clone();
+    let o = set_doc(h, &proj, &doc);
+    assert_ne!(o.status.code(), Some(0));
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(all.contains("overlaps"), "{all}");
+    // nothing was saved
+    let back = ok_json(h, &["subtitles", "show", proj.to_str().unwrap(), "--json"]);
+    assert_eq!(back["edited"], false);
+}
+
+#[test]
+fn subtitles_export_ass() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let (proj, _) = project_with_transcript(h);
+    let out = h.join("subs.ass");
+    ok_json(
+        h,
+        &[
+            "subtitles",
+            "export",
+            proj.to_str().unwrap(),
+            "--format",
+            "ass",
+            "-o",
+            out.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let a = std::fs::read_to_string(&out).unwrap();
+    assert!(a.starts_with("[Script Info]"), "{a}");
+    assert!(a.contains("Dialogue: 0,") && a.contains("first line"), "{a}");
+}
+
+#[test]
+fn export_uses_edited_cues() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let (proj, _) = project_with_transcript(h);
+    let p = proj.to_str().unwrap();
+    let mut doc = ok_json(h, &["subtitles", "show", p, "--json"]);
+    doc["cues"][0]["text"] = Value::from("EDITED TEXT");
+    doc["language"] = Value::from("ca");
+    assert_eq!(set_doc(h, &proj, &doc).status.code(), Some(0));
+    ok_json(
+        h,
+        &["render", p, "--preset", "ultrafast", "--encoder", "software", "--json"],
+    );
+    let combined = proj.join("exports/combined.mp4");
+    let o = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&combined)
+        .args(["-map", "0:s:0", "-f", "srt", "-"])
+        .output()
+        .unwrap();
+    let srt = String::from_utf8_lossy(&o.stdout);
+    assert!(srt.contains("EDITED TEXT"), "{srt}");
+    assert!(!srt.contains("first line"), "{srt}");
+    let s = streams(&ffprobe(&combined, &[]), "subtitle")[0].clone();
+    assert_eq!(s["tags"]["language"], "cat", "{s}");
 }

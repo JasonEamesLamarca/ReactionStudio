@@ -35,6 +35,19 @@ export const status = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+export const subtitleDoc = {
+  version: 1,
+  language: "en",
+  edited: false,
+  cues: [
+    { start: 1_000_000_000, end: 2_000_000_000, text: "first line" },
+    { start: 2_500_000_000, end: 4_000_000_000, text: "second line" },
+  ],
+  style: {
+    font: "Arial", size: 16, rgb: [255, 255, 255], background: null, opacity: 1, align: "Bottom", outline: 1, margin_v: 10,
+  },
+};
+
 export const baseResponses: Record<string, unknown> = {
   settings_get: { theme: "system", language: "en", advanced: true, models_dir: null, model_download: false },
   settings_set: null,
@@ -66,6 +79,9 @@ export const baseResponses: Record<string, unknown> = {
   record_resume: null,
   record_cancel: null,
   export_start: "job-1",
+  subtitles_get: subtitleDoc,
+  subtitles_edit: subtitleDoc,
+  subtitles_style_set: subtitleDoc,
   transcribe_start: "job-2",
   job_cancel: null,
 };
