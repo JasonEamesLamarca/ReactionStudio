@@ -177,7 +177,10 @@ enum ProjectCmd {
         include_exports: bool,
     },
     /// Unpack a project archive into a new (or empty) folder.
-    Restore { zip: PathBuf, dst: PathBuf },
+    Restore {
+        zip: PathBuf,
+        dst: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]

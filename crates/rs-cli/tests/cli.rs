@@ -964,7 +964,15 @@ fn project_duplicate_archive_restore_roundtrip() {
     let copy = h.join("copy");
     let d = ok_json(
         h,
-        &["project", "duplicate", p, copy.to_str().unwrap(), "--name", "Copy", "--json"],
+        &[
+            "project",
+            "duplicate",
+            p,
+            copy.to_str().unwrap(),
+            "--name",
+            "Copy",
+            "--json",
+        ],
     );
     assert_eq!(d["name"], "Copy");
     assert_ne!(d["id"], original_id["id"]);
@@ -973,29 +981,57 @@ fn project_duplicate_archive_restore_roundtrip() {
     let zip = h.join("archives").join("subs project.zip");
     let a = ok_json(
         h,
-        &["project", "archive", p, "-o", zip.to_str().unwrap(), "--include-source", "--json"],
+        &[
+            "project",
+            "archive",
+            p,
+            "-o",
+            zip.to_str().unwrap(),
+            "--include-source",
+            "--json",
+        ],
     );
     assert!(a["files"].as_u64().unwrap() >= 4, "{a}");
-    assert_eq!(a["bytes"].as_u64().unwrap(), std::fs::metadata(&zip).unwrap().len());
+    assert_eq!(
+        a["bytes"].as_u64().unwrap(),
+        std::fs::metadata(&zip).unwrap().len()
+    );
 
     let restored = h.join("restored");
     let r = ok_json(
         h,
-        &["project", "restore", zip.to_str().unwrap(), restored.to_str().unwrap(), "--json"],
+        &[
+            "project",
+            "restore",
+            zip.to_str().unwrap(),
+            restored.to_str().unwrap(),
+            "--json",
+        ],
     );
     // the original is in the index, so the restored copy gets a new id
     assert_ne!(r["id"], original_id["id"]);
     let v = ok_json(h, &["project", "validate", restored.to_str().unwrap(), "--json"]);
     assert_eq!(v["valid"], true, "{v}");
     let list = ok_json(h, &["project", "list", "--json"]);
-    let ids: Vec<&Value> = list["projects"].as_array().unwrap().iter().map(|e| &e["id"]).collect();
+    let ids: Vec<&Value> = list["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["id"])
+        .collect();
     for id in [&original_id["id"], &d["id"], &r["id"]] {
         assert!(ids.contains(&id), "{id} not in {list}");
     }
     // restoring into a non-empty folder is refused with exit 3
     let o = run(
         h,
-        &["project", "restore", zip.to_str().unwrap(), restored.to_str().unwrap(), "--json"],
+        &[
+            "project",
+            "restore",
+            zip.to_str().unwrap(),
+            restored.to_str().unwrap(),
+            "--json",
+        ],
     );
     assert_eq!(o.status.code(), Some(3));
 }

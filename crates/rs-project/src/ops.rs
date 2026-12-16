@@ -44,7 +44,10 @@ fn staging_beside(dst: &Path, what: &str) -> Result<PathBuf> {
         .ok_or_else(|| invalid(format!("{} has no file name", dst.display())))?
         .to_string_lossy()
         .into_owned();
-    let parent = dst.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = dst
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent)?;
     Ok(parent.join(format!(".{name}.rs-{what}-{}", Uuid::new_v4().simple())))
 }
@@ -231,7 +234,8 @@ pub fn archive(dir: &Path, out: &Path, o: &ArchiveOptions) -> Result<ArchiveRepo
         z.write_all(&pj)?;
         for (name, path) in &entries {
             let size = std::fs::metadata(path)?.len();
-            z.start_file(name.as_str(), options_for(name, size)).map_err(zip_err)?;
+            z.start_file(name.as_str(), options_for(name, size))
+                .map_err(zip_err)?;
             std::io::copy(&mut BufReader::new(File::open(path)?), &mut z)?;
         }
         let w = z.finish().map_err(zip_err)?;
@@ -254,8 +258,12 @@ pub fn archive(dir: &Path, out: &Path, o: &ArchiveOptions) -> Result<ArchiveRepo
 pub fn restore(zip: &Path, dst: &Path, index: &Index) -> Result<Project> {
     ensure_empty(dst)?;
     let f = File::open(zip)?;
-    let mut ar = zip::ZipArchive::new(BufReader::new(f))
-        .map_err(|e| invalid(format!("{} is not a readable project archive: {e}", zip.display())))?;
+    let mut ar = zip::ZipArchive::new(BufReader::new(f)).map_err(|e| {
+        invalid(format!(
+            "{} is not a readable project archive: {e}",
+            zip.display()
+        ))
+    })?;
     // check every name before writing anything
     let mut names = Vec::with_capacity(ar.len());
     for i in 0..ar.len() {
@@ -265,7 +273,8 @@ pub fn restore(zip: &Path, dst: &Path, index: &Index) -> Result<Project> {
         if e.is_symlink()
             || name.contains('\\')
             || !is_contained(&rel)
-            || e.enclosed_name().is_none_or(|p| p != rel.components().collect::<PathBuf>())
+            || e.enclosed_name()
+                .is_none_or(|p| p != rel.components().collect::<PathBuf>())
         {
             return Err(invalid(format!(
                 "archive entry '{name}' would be written outside the project (unsafe); nothing was restored"
@@ -274,7 +283,10 @@ pub fn restore(zip: &Path, dst: &Path, index: &Index) -> Result<Project> {
         names.push((rel, e.is_dir()));
     }
     if !names.iter().any(|(r, d)| !d && r == Path::new(PROJECT_FILE)) {
-        return Err(invalid(format!("{} has no {PROJECT_FILE} at its root", zip.display())));
+        return Err(invalid(format!(
+            "{} has no {PROJECT_FILE} at its root",
+            zip.display()
+        )));
     }
     let staging = staging_beside(dst, "restore")?;
     let p = staged(&staging, || {

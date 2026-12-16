@@ -187,7 +187,12 @@ pub struct ArchiveDto {
 
 /// Write the project in `path` to the zip file `out`, with the original video if
 /// `include_source` (see `rs_project::ops::archive`).
-pub fn project_archive(_st: &AppState, path: PathBuf, out: PathBuf, include_source: bool) -> ApiResult<ArchiveDto> {
+pub fn project_archive(
+    _st: &AppState,
+    path: PathBuf,
+    out: PathBuf,
+    include_source: bool,
+) -> ApiResult<ArchiveDto> {
     rs_core::paths::check_local(&path)?;
     let o = rs_project::ops::ArchiveOptions {
         include_source,

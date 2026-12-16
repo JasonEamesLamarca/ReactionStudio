@@ -59,7 +59,10 @@ fn project(root: &Path, src_name: &str) -> (PathBuf, Project, PathBuf) {
     p.sessions.push(id);
     save(&dir, &p).unwrap();
     for (rel, body) in [
-        (format!("transcripts/{id}.json"), "{\"language\":\"en\",\"segments\":[]}"),
+        (
+            format!("transcripts/{id}.json"),
+            "{\"language\":\"en\",\"segments\":[]}",
+        ),
         (format!("subtitles/{id}.cues.json"), "{\"cues\":[]}"),
         ("exports/combined.mp4".to_string(), "not really a video"),
     ] {
@@ -85,7 +88,10 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (String, std::time::SystemTime)> {
                 stack.push(p);
             } else {
                 let m = std::fs::metadata(&p).unwrap().modified().unwrap();
-                out.insert(p.strip_prefix(dir).unwrap().to_path_buf(), (sha256_file(&p).unwrap(), m));
+                out.insert(
+                    p.strip_prefix(dir).unwrap().to_path_buf(),
+                    (sha256_file(&p).unwrap(), m),
+                );
             }
         }
     }
@@ -105,7 +111,11 @@ fn names(dir: &Path) -> Vec<String> {
 fn render(dir: &Path) {
     let p = load(dir).unwrap();
     let sd = p.session(dir, p.sessions[0]).unwrap();
-    let tl = reconstruct(&read_journal(&sd.journal()).unwrap(), sd.meta().unwrap().source_duration).unwrap();
+    let tl = reconstruct(
+        &read_journal(&sd.journal()).unwrap(),
+        sd.meta().unwrap().source_duration,
+    )
+    .unwrap();
     let out = dir.join("exports").join("check.mp4");
     std::fs::create_dir_all(out.parent().unwrap()).unwrap();
     let s = ExportSettings {
@@ -113,7 +123,16 @@ fn render(dir: &Path) {
         encoder: rs_export::EncoderChoice::Software,
         ..ExportSettings::default()
     };
-    export_combined(&sd, &tl, &p.source_media(dir).unwrap(), None, &s, &out, &CancelToken::new()).unwrap();
+    export_combined(
+        &sd,
+        &tl,
+        &p.source_media(dir).unwrap(),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
     assert!(std::fs::metadata(&out).unwrap().len() > 1000);
 }
 
@@ -133,14 +152,23 @@ fn duplicate_copies_sessions_not_exports_or_source() {
     assert!(p.session(&dst, id).unwrap().journal().is_file());
     assert!(dst.join(format!("transcripts/{id}.json")).is_file());
     assert!(dst.join(format!("subtitles/{id}.cues.json")).is_file());
-    assert!(!dst.join("exports/combined.mp4").exists(), "exports are not copied");
+    assert!(
+        !dst.join("exports/combined.mp4").exists(),
+        "exports are not copied"
+    );
     // the source is referenced, not copied
-    assert_eq!(PathBuf::from(&q.source.location), std::path::absolute(&src).unwrap());
+    assert_eq!(
+        PathBuf::from(&q.source.location),
+        std::path::absolute(&src).unwrap()
+    );
     assert!(snapshot(&dst).values().all(|(h, _)| *h != p.source.sha256));
     assert_eq!(load(&dst).unwrap(), q);
     assert!(validate(&dst).unwrap().is_empty(), "{:?}", validate(&dst));
     let rows = idx.list().unwrap();
-    assert!(rows.iter().any(|r| r.id == q.id && r.path == std::path::absolute(&dst).unwrap()));
+    assert!(
+        rows.iter()
+            .any(|r| r.id == q.id && r.path == std::path::absolute(&dst).unwrap())
+    );
     // the original is untouched and still valid
     assert_eq!(load(&dir).unwrap(), p);
     // never into a non-empty directory
@@ -202,18 +230,33 @@ fn archive_never_touches_project_or_source() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let (dir, _, src) = project(root, "my source.mp4");
-    let before = (snapshot(&dir), sha256_file(&src).unwrap(), std::fs::metadata(&src).unwrap().modified().unwrap());
+    let before = (
+        snapshot(&dir),
+        sha256_file(&src).unwrap(),
+        std::fs::metadata(&src).unwrap().modified().unwrap(),
+    );
     let opts = ArchiveOptions {
         include_source: true,
         include_exports: true,
     };
     archive(&dir, &root.join("c.zip"), &opts).unwrap();
-    let after = (snapshot(&dir), sha256_file(&src).unwrap(), std::fs::metadata(&src).unwrap().modified().unwrap());
+    let after = (
+        snapshot(&dir),
+        sha256_file(&src).unwrap(),
+        std::fs::metadata(&src).unwrap().modified().unwrap(),
+    );
     assert_eq!(before, after);
     // and an archive is never written over the original or into sessions/
     assert!(archive(&dir, &src, &opts).is_err());
     let id = load(&dir).unwrap().sessions[0];
-    assert!(archive(&dir, &dir.join("sessions").join(id.to_string()).join("x.zip"), &opts).is_err());
+    assert!(
+        archive(
+            &dir,
+            &dir.join("sessions").join(id.to_string()).join("x.zip"),
+            &opts
+        )
+        .is_err()
+    );
     assert_eq!(sha256_file(&src).unwrap(), before.1);
 }
 
@@ -223,7 +266,8 @@ fn handmade_zip(dir: &Path, out: &Path, extra: &[(&str, &[u8])]) {
     let mut z = zip::ZipWriter::new(f);
     let o = zip::write::SimpleFileOptions::default();
     z.start_file("project.json", o).unwrap();
-    z.write_all(&std::fs::read(dir.join("project.json")).unwrap()).unwrap();
+    z.write_all(&std::fs::read(dir.join("project.json")).unwrap())
+        .unwrap();
     for (name, body) in extra {
         z.start_file(*name, o).unwrap();
         z.write_all(body).unwrap();
@@ -246,7 +290,10 @@ fn restore_refuses_zip_slip() {
         let e = restore(&zip, &dst, &index(root)).unwrap_err().to_string();
         assert!(e.contains("outside") || e.contains("unsafe"), "{bad}: {e}");
         assert!(!dst.exists(), "{bad}: dst created");
-        assert!(!root.join("evil").exists() && !work.join("evil").exists(), "{bad}: escaped");
+        assert!(
+            !root.join("evil").exists() && !work.join("evil").exists(),
+            "{bad}: escaped"
+        );
         assert_eq!(names(&work), before, "{bad}: leftovers");
     }
     assert!(index(root).list().unwrap().is_empty());
@@ -295,7 +342,8 @@ fn restore_detects_source_mismatch() {
             let n = body.len() / 2;
             body[n] ^= 0xff;
         }
-        z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
         z.write_all(&body).unwrap();
     }
     z.finish().unwrap();
