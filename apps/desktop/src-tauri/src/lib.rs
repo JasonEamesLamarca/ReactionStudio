@@ -1,0 +1,166 @@
+//! ReactionStudio desktop app.
+pub mod commands;
+pub mod jobs;
+#[cfg(feature = "selftest")]
+mod selftest;
+pub mod stage;
+pub mod state;
+
+use commands::export::ExportKind;
+use commands::player::PlayerCmd;
+use commands::record::{DeviceArgs, RecordArgs};
+use commands::settings::Settings;
+use commands::{devices, export, player, project, record, settings};
+use rs_export::ExportSettings;
+use state::{ApiResult, AppConfig, AppState, AudioFactory, EventSink};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{Emitter, Manager, State};
+
+/// Set once the web UI has loaded and can call into Rust.
+#[derive(Default)]
+struct UiReady(Arc<AtomicBool>);
+
+#[tauri::command]
+fn ui_ready(state: tauri::State<'_, UiReady>) {
+    state.0.store(true, Ordering::Relaxed);
+}
+
+/// Show or hide the video stage (the UI shows it only in the Studio view).
+#[tauri::command]
+fn stage_show(stage: tauri::State<'_, stage::Stage>, visible: bool) {
+    stage.visible.store(visible, Ordering::Relaxed);
+}
+
+/// Events go to every window of the app.
+struct TauriEvents(tauri::AppHandle);
+
+impl EventSink for TauriEvents {
+    fn emit(&self, name: &str, payload: serde_json::Value) {
+        // a closed window cannot receive events; nothing else to do with the error
+        let _ = self.0.emit(name, payload);
+    }
+}
+
+/// The system's default output, or silence (with the picture still playing) when there is no
+/// usable output device.
+fn system_audio() -> AudioFactory {
+    Arc::new(|clock| match rs_player::CpalOutput::open_default() {
+        Ok(o) => Ok(Box::new(o) as Box<dyn rs_player::AudioOutput>),
+        Err(_) => {
+            Ok(Box::new(rs_player::NullOutput::new(48_000, 2, clock)) as Box<dyn rs_player::AudioOutput>)
+        }
+    })
+}
+
+// Tauri commands: thin wrappers, run off the UI thread (`async`).
+macro_rules! commands {
+    ($( $name:ident ( $( $arg:ident : $ty:ty ),* ) -> $ret:ty = $path:path ;)*) => {
+        $(
+            #[tauri::command(async)]
+            fn $name(st: State<'_, AppState> $(, $arg: $ty)*) -> ApiResult<$ret> {
+                $path(&st $(, $arg)*)
+            }
+        )*
+    };
+}
+
+commands! {
+    project_list() -> Vec<project::ProjectEntry> = project::project_list;
+    project_create(source_path: PathBuf, name: String) -> project::ProjectDto = project::project_create;
+    project_open(path: PathBuf) -> project::ProjectDto = project::project_open;
+    project_settings_set(export: ExportSettings) -> project::ProjectDto = project::project_settings_set;
+    media_inspect(path: PathBuf) -> project::MediaInfoDto = project::media_inspect;
+    player_open(project: PathBuf) -> player::PlayerInfo = player::player_open;
+    player_cmd(cmd: PlayerCmd) -> player::PlayerStateDto = player::player_cmd;
+    player_state() -> player::PlayerStateDto = player::player_state;
+    devices_list() -> devices::DevicesDto = devices::devices_list;
+    preview_start(args: DeviceArgs) -> () = record::preview_start;
+    preview_stop() -> () = record::preview_stop;
+    record_start(args: RecordArgs) -> String = record::record_start;
+    record_pause() -> () = record::record_pause;
+    record_resume() -> () = record::record_resume;
+    record_stop() -> String = record::record_stop;
+    record_cancel() -> () = record::record_cancel;
+    export_start(kind: ExportKind, session: String, out_dir: PathBuf, subtitles: Option<bool>) -> String = export::export_start;
+    transcribe_start(session: String, model: String, language: String) -> String = export::transcribe_start;
+    job_cancel(id: String) -> () = export::job_cancel;
+    settings_get() -> Settings = settings::settings_get;
+    settings_set(settings: Settings) -> Settings = settings::settings_set;
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(UiReady::default())
+        .invoke_handler(tauri::generate_handler![
+            ui_ready,
+            stage_show,
+            project_list,
+            project_create,
+            project_open,
+            project_settings_set,
+            media_inspect,
+            player_open,
+            player_cmd,
+            player_state,
+            devices_list,
+            preview_start,
+            preview_stop,
+            record_start,
+            record_pause,
+            record_resume,
+            record_stop,
+            record_cancel,
+            export_start,
+            transcribe_start,
+            job_cancel,
+            settings_get,
+            settings_set
+        ])
+        .setup(|app| {
+            let win = app.get_webview_window("main").ok_or("main window missing")?;
+            let stage = stage::Stage::attach(&win)?;
+            #[cfg(feature = "selftest")]
+            if let Some(out) = std::env::var_os("RS_STAGE_SELFTEST") {
+                let ready = app.state::<UiReady>().0.clone();
+                selftest::start(app.handle().clone(), stage.clone(), ready, out.into());
+            }
+            let paths = app.path();
+            // the CLI's project index, so projects made there show up here
+            let data_dir = rs_project::store::Index::default_path()?
+                .parent()
+                .map(PathBuf::from)
+                .ok_or("no data directory")?;
+            let projects_dir = paths
+                .video_dir()
+                .or_else(|_| paths.home_dir())?
+                .join("ReactionStudio");
+            let st = AppState::new(AppConfig {
+                config_dir: paths.app_config_dir()?,
+                data_dir,
+                projects_dir,
+                events: Arc::new(TauriEvents(app.handle().clone())),
+                audio: system_audio(),
+                stage: stage.slot(),
+                // end-to-end tests only; adds the test pattern, never replaces real devices
+                test_devices: std::env::var_os("RS_TEST_DEVICES").is_some_and(|v| v == "1"),
+            })?;
+            app.manage(st);
+            app.manage(stage);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // closing the window while recording stops and saves the session first (it blocks
+            // until the files are closed)
+            if let tauri::WindowEvent::CloseRequested { .. } = event
+                && let Some(st) = window.try_state::<AppState>()
+            {
+                commands::record::stop_for_exit(&st);
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

@@ -159,18 +159,6 @@ pub struct RenderOpts {
     pub no_subtitles: bool,
 }
 
-const PRESETS: [&str; 9] = [
-    "ultrafast",
-    "superfast",
-    "veryfast",
-    "faster",
-    "fast",
-    "medium",
-    "slow",
-    "slower",
-    "veryslow",
-];
-
 /// Apply the command-line overrides to the project's saved settings.
 fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
     let s = &mut p.export;
@@ -212,7 +200,7 @@ fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
         }
     }
     if let Some(pr) = &o.preset {
-        if !PRESETS.contains(&pr.as_str()) {
+        if !rs_export::PRESETS.contains(&pr.as_str()) {
             return Err(Error::InvalidInput(format!("unknown x264 preset '{pr}'")));
         }
         s.preset = pr.clone();

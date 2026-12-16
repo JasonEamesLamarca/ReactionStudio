@@ -1,0 +1,50 @@
+[package]
+name = "rs-app"
+description = "ReactionStudio desktop app (Tauri 2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+default-run = "reactionstudio-app"
+
+[lib]
+# The `_lib` suffix avoids a lib/bin name clash on Windows (cargo#8519).
+name = "rs_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "reactionstudio-app"
+path = "src/main.rs"
+
+[features]
+# Paints a test pattern for 3 s, writes a JSON report to $RS_STAGE_SELFTEST and exits (Task 0 spike test).
+selftest = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+rs-core.workspace = true
+rs-media.workspace = true
+rs-capture.workspace = true
+rs-export.workspace = true
+rs-player.workspace = true
+rs-project.workspace = true
+rs-session.workspace = true
+rs-subtitles.workspace = true
+rs-transcribe.workspace = true
+uuid.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+rs-testkit.workspace = true

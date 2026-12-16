@@ -38,6 +38,19 @@ impl JournalWriter {
         Ok(JournalWriter { file, last: None })
     }
 
+    /// Continue an existing journal (after a crash). A final line without its newline is cut off
+    /// first, so the next entry starts on a line of its own.
+    pub fn reopen(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path)?;
+        if !text.is_empty() && !text.ends_with('\n') {
+            let keep = text.rfind('\n').map(|i| i + 1).unwrap_or(0);
+            OpenOptions::new().write(true).open(path)?.set_len(keep as u64)?;
+        }
+        let last = read_journal(path)?.last().map(|e| e.t);
+        let file = OpenOptions::new().append(true).open(path)?;
+        Ok(JournalWriter { file, last })
+    }
+
     pub fn append(&mut self, e: &Entry) -> Result<()> {
         if self.last.is_some_and(|l| e.t < l) {
             return Err(Error::InvalidInput("journal time went backwards".into()));

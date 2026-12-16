@@ -21,6 +21,9 @@ reactionstudio project create <dir> --source <file> --name <name>
 reactionstudio project validate <dir>
 reactionstudio project list
 reactionstudio session record <project> --simulate <spec.json>
+reactionstudio session record <project> --live --duration <s> [--camera <id>|test] [--mic <id>|default] [--script <events.json>]
+reactionstudio devices list
+reactionstudio benchmark render [--minutes 2]
 reactionstudio transcribe <project> [--session <id>] [--model base] [--language auto|xx] [--download-model]
 reactionstudio subtitles export <project> [--session <id>] --format srt|vtt --timeline session|reaction|combined -o <file>
 reactionstudio audio mix <project> [--session <id>] -o <dir>
@@ -40,13 +43,38 @@ Without `--session`, commands use the most recent session.
 - `audio mix` writes `original.m4a`, `commentary.m4a` and `commentary_original.m4a` (the ducked mix).
 - `transcribe` never downloads a model unless `--download-model` is given. Models are checked against
   pinned SHA-256 hashes and cached in `$XDG_CACHE_HOME/reactionstudio/models`.
-- `project create`, `session record` and `render` register the project in the index
+- `project create` and `session record` register the project in the index
   (`$XDG_DATA_HOME/reactionstudio/index.sqlite`); `project list` reads it. If the index cannot be
   written, the command still succeeds and reports a warning.
 
+## Live recording (`--live`)
+
+Records the camera and microphone while a headless player plays the project's source (no sound
+output, no window). Without `--script` the source simply plays from the start; with one, the
+player follows the script's actions at their session times (the `script` object below:
+`Play`, `Pause`, `Seek`, `Rate`, `SessionPause`, `SessionResume`). Everything the player does is
+journaled, exactly as in the app. Ctrl-C stops the recording early and keeps the session (exit 0).
+
+- `--camera`: an id from `devices list` (a `/dev/video*` node), or `test` for a moving test
+  pattern (640x360, 30 fps). Default: the first camera. The camera is asked for 1280x720 at 30 fps
+  when it offers that, else its largest size up to 1920x1080.
+- `--mic`: an id or name from `devices list`, or `default` (the default).
+- The session stops by itself, keeping what was recorded, when less than 500 MiB of disk is left.
+  A camera or microphone that fails mid-recording is reported as a warning; the other device keeps
+  recording.
+
+`devices list` prints the cameras (with the sizes and frame rates they offer) and microphones.
+
+## Benchmark
+
+`benchmark render [--minutes 2]` generates a 1080p30 source with stereo audio, records a simulated
+session of the same length and times `render` (reaction + combined) in its own process. It prints
+the real-time factor and the render's peak memory (Linux). Work files go to the system temp
+directory, or `BENCH_DIR`.
+
 ## Simulated recording (`--simulate`)
 
-Real camera and microphone capture arrive with the desktop app (Plan 2). The simulator records a
+The simulator records a
 barcode camera and a synthetic microphone, driven by a script of user actions on the session clock
 (nanoseconds):
 

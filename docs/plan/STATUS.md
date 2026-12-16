@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-16 (Milestone B, branch `plan1-engine-cli`, head `ed22fc6`)
+Last updated: 2026-12-16 (Plan 2, Linux desktop app, branch `plan2-linux-desktop`; Plan 1 merged to `main`)
 
 | Area | Status |
 |---|---|
@@ -15,7 +15,26 @@ Last updated: 2026-12-16 (Milestone B, branch `plan1-engine-cli`, head `ed22fc6`
 | Plan 1, Task 11 (project format, atomic saves, validation, SQLite index) | PASS in the lab |
 | Plan 1, Task 12 (`reactionstudio` CLI, subtitle tracks in exports) | PASS in the lab |
 | Plan 1, Task 13 (benchmark, deny/advisories, final review) | PASS: benchmark recorded, `cargo deny check` all ok, review findings fixed (see below) |
-| Phases 2–4 (UI, platforms, mobile) | NOT EXECUTED |
+| Plan 2, Tasks 1–4 (app shell, native video stage, player engine, live capture) | PASS in the lab |
+| Plan 2, Task 5 (CLI: `devices list`, `session record --live`, `benchmark render`) | PASS in the lab (test camera, virtual microphone) |
+| Plan 2, Task 6 (app back end: commands, jobs, events) | PASS in the lab |
+| Plan 2, Task 7 (UI: views, i18n en/es/ca/fr, accessibility) | PASS in the lab: Vitest 34/34, Playwright 8/8 on 3 runs |
+| Plan 2, Task 8 (WebDriver end-to-end, real app under Xvfb) | PASS in the lab: 3 of 3 runs; sync camera error ≤ 20.8 ms, source within 1 frame |
+| Plan 2, Task 9 (packages, hardware test kit) | PASS in the lab: `.deb` and `.AppImage` built and checked; `hw-test-linux.sh --test-devices` against the installed `.deb`: 8 PASS, 2 NOT EXECUTED (ffprobe not installed in the lab; A/V sync is a manual step) |
+| Plan 2 final review fix pass (C1, I1–I9) | PASS in the lab at `156f5b3`: workspace 146/146, clippy ×2, deny, fmt, svelte-check 0, vitest 34/34, Playwright 12/12, WebDriver 3/3 (camera sync error ≤ 6.7 ms), packages rebuilt and checked |
+| Linux hardware test (legion5) | NOT EXECUTED: needs the owner's go-ahead (`docs/testing/hardware-test-legion5.md`) |
+| Phases 3–4 (Windows/macOS, mobile) | NOT EXECUTED |
+
+## Plan 2 packages (lab build, Debian 13, release)
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `ReactionStudio_0.1.0_amd64.deb` (package `reaction-studio`) | 24250994 | `247fc808e93350712b916a3986eb5b67db46beb34ae40f0d647a9dcad023abc3` |
+| `ReactionStudio_0.1.0_amd64.AppImage` | 111114744 | `e2de9a26d96e676a6abd4d32ab9977bc467455f9f48069f4baf5dd98b50274f9` |
+
+Built by `scripts/package-linux.sh` at `156f5b3` (after the final-review fixes); both carry our FFmpeg + x264 libraries in
+`/usr/lib/reactionstudio` (checked: nothing resolves outside the package without `LD_LIBRARY_PATH`).
+They are lab artefacts, not published. Simulated devices only: no real camera or microphone yet.
 
 ## Test results (lab env rs-dev, Debian 13 LXC)
 
@@ -50,6 +69,7 @@ jumps; MPEG-TS start time ignored (frozen start, unreachable end); source channe
 sub-millisecond subtitle cues failing the render; CLI `-o` able to overwrite the original video or
 session captures. Deferred to Plan 2: rotation (display matrix) and non-square pixels in sources.
 Other minor findings and every implementation decision are listed in `docs/plan/plan1-decisions.md`.
+Plan 2 rulings, final-review fixes and deferred minor findings are listed in `docs/plan/plan2-decisions.md`.
 
 ## Notes
 

@@ -14,7 +14,10 @@ ffmpeg-next.workspace = true
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+libc.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 rs-testkit.workspace = true
+# live-session tests export what they record (dev-only cycle; rs-export depends on rs-session)
+rs-export.workspace = true

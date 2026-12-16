@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 /// Register the project in the index. The index is a convenience list, so a failure is reported
 /// as a warning and does not fail the command.
-fn index(p: &Project, dir: &Path) -> Option<String> {
+pub(super) fn index(p: &Project, dir: &Path) -> Option<String> {
     let r = Index::default_path()
         .and_then(|path| Index::open(&path))
         .and_then(|i| i.upsert(p, dir));

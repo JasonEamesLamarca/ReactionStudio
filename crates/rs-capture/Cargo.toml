@@ -1,0 +1,21 @@
+[package]
+name = "rs-capture"
+description = "Real capture devices: camera (libavdevice), microphone (cpal), device lists"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rs-core.workspace = true
+rs-media.workspace = true
+rs-session.workspace = true
+ffmpeg-next.workspace = true
+cpal.workspace = true
+rtrb.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+rs-testkit.workspace = true

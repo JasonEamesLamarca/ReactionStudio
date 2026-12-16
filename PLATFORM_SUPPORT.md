@@ -6,8 +6,8 @@ environment), **hardware-tested** (run on a real device with real camera/microph
 
 | Platform | Component | Status |
 |---|---|---|
-| Linux x86-64 | Headless engine + `reactionstudio` CLI | Implemented, lab-tested (Debian 13), **simulated devices only**. No real camera or microphone capture yet. |
-| Linux x86-64 | Desktop app (Tauri) | Not started (Plan 2) |
+| Linux x86-64 | Headless engine + `reactionstudio` CLI | Implemented, lab-tested (Debian 13). Live capture (`session record --live`, `devices list`) is implemented; lab tests use the test-pattern camera and a virtual microphone. **Not hardware-tested.** |
+| Linux x86-64 | Desktop app (Tauri) | Implemented, lab-tested (Debian 13, Xvfb): back-end command tests, UI unit and browser tests, and a WebDriver end-to-end session (record with player actions, export, sync check) with test devices. `.deb` and `.AppImage` packages carry our FFmpeg + x264 libraries. **Not hardware-tested** (legion5 checklist: `docs/testing/hardware-test-legion5.md`). |
 | Windows x86-64 / ARM64 | Engine, CLI, app | Not started (Plan 3); the engine is written to be portable but has not been built on Windows |
 | macOS | Engine, CLI, app | Not started; built only on GitHub Actions macOS runners, no hardware available |
 | Android | App | Not started (Plan 4) |
@@ -15,8 +15,15 @@ environment), **hardware-tested** (run on a real device with real camera/microph
 
 Known platform-specific gaps in the CLI:
 - `diagnostics` reports free disk space only on Unix and memory only on Linux (`null` elsewhere).
-- The render benchmark (`cargo bench -p rs-cli --bench render`) measures peak RSS with `wait4`
+- The render benchmark (`reactionstudio benchmark render`) measures peak RSS with `wait4`
   and runs on Unix only.
+
+Known gaps in the Linux app:
+- Side-by-side layout is previewed as picture-in-picture and not exported yet (exit 3 in the CLI).
+- In the lab the microphone's first audio arrived up to 1.8 s after the first camera frame; exports
+  stay in sync, but the start of the commentary can be silent (ADR-0006). To be measured on hardware.
+- The app's preview stage is a GTK drawing area above the webview (ADR-0005); tested under Xvfb with
+  software rendering only.
 
 Spec §20: simulated tests are not proof of real-device behaviour. Real capture on the two test
 laptops (Linux legion5, Windows ARM64 jasonyoga) happens once the desktop app records from devices.

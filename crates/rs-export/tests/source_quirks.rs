@@ -10,7 +10,7 @@ use rs_session::record::{Script, record};
 use rs_session::sim::{SimCamera, SimMic};
 use rs_session::timeline::reconstruct;
 use rs_testkit::analyze::{Rect, beep_onsets, frame_indices};
-use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
+use rs_testkit::fixtures::{AudioFixture, FixtureSpec, rotated_fixture, source_video};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -175,4 +175,27 @@ fn channel_layout_kept() {
     assert_eq!(a[0]["channels"], 4);
     assert_eq!(a[1]["channels"], 2, "track 2");
     assert_eq!(a[2]["channels"], 2, "track 3");
+}
+
+/// A phone clip with rotation metadata exports upright, at its display size (180x320), with the
+/// source picture readable (Plan 1 deferred finding, Plan 2 Task 1).
+#[test]
+fn rotated_source_exports_upright() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = rotated_fixture(tmp.path()).unwrap();
+    let out = export(tmp.path(), &src, Layout::OriginalOnly);
+    let v = probe_json(&out);
+    let vs = v["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["codec_type"] == "video")
+        .unwrap();
+    assert_eq!(
+        (vs["width"].as_u64(), vs["height"].as_u64()),
+        (Some(180), Some(320))
+    );
+    let idx = frame_indices(&out, Rect::full(180, 320)).unwrap();
+    assert!(idx.len() >= 150, "readable upright frames: {}", idx.len());
+    assert_eq!(idx[0].1, 0);
 }

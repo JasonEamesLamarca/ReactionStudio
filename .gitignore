@@ -20,3 +20,5 @@ recordings/
 # test machine inventories contain serial numbers
 TestMachines/
 .superpowers/
+apps/desktop/test-results/
+apps/desktop/playwright-report/
