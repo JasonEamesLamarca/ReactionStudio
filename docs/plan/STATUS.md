@@ -49,7 +49,7 @@ jumps; MPEG-TS start time ignored (frozen start, unreachable end); source channe
 (PCM intermediates are now WAV/RF64); model download limited to 60 s total and not cancellable;
 sub-millisecond subtitle cues failing the render; CLI `-o` able to overwrite the original video or
 session captures. Deferred to Plan 2: rotation (display matrix) and non-square pixels in sources.
-Other minor findings are listed in the Plan 1 final report.
+Other minor findings and every implementation decision are listed in `docs/plan/plan1-decisions.md`.
 
 ## Notes
 
