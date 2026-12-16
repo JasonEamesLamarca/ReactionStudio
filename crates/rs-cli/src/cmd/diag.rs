@@ -117,6 +117,7 @@ pub fn diagnostics() -> Result<Out> {
             "libavcodec": version(ff::codec::version()),
             "libavformat": version(ff::format::version()),
             "license": lic, "configuration": conf,
+            "abi_check": match rs_media::check_ffmpeg_abi() { Ok(()) => "ok".to_string(), Err(e) => e.to_string() },
         },
         "encoders": encoders,
         "cpu": {"logical": std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1), "arch": std::env::consts::ARCH},

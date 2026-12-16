@@ -287,6 +287,12 @@ fn main() {
         );
     }
     rs_media::init();
+    match rs_media::check_ffmpeg_abi() {
+        Ok(()) => {}
+        // a build without recorded header versions still runs; diagnostics reports it
+        Err(rs_core::Error::Unsupported(_)) => {}
+        Err(e) => fail(cli.json, "processing", &e.to_string(), 4),
+    }
     match cmd::run(cli.cmd, &ctx) {
         Ok(out) => {
             if cli.json {

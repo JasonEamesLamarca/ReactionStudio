@@ -354,6 +354,7 @@ fn diagnostics_reports_gpl_x264() {
     for e in ["libx264", "aac", "mov_text", "subrip"] {
         assert_eq!(v["encoders"][e], true, "encoder {e}");
     }
+    assert_eq!(v["ffmpeg"]["abi_check"], "ok", "{v}");
     assert!(v["cpu"]["logical"].as_u64().unwrap() >= 1);
     assert!(v["disk"]["free_bytes"].as_u64().is_some(), "{v}");
 }
