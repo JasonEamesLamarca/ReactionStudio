@@ -35,8 +35,11 @@ no ARM64 Windows machine in the lab.
 ## Consequences
 - One place (the Linux LXC) builds FFmpeg for Linux and both Windows architectures from the same
   pinned sources. The Windows VM needs no MSYS2.
-- MSVC-built Rust binaries import `VCRUNTIME140.dll` and, through whisper.cpp, `MSVCP140.dll`. The
-  packages must provide them (Task 5).
+- MSVC-built binaries would import `VCRUNTIME140.dll` and, through whisper.cpp, `MSVCP140.dll`.
+  Instead the C/C++ runtime is linked statically (`.cargo/config.toml`, `+crt-static` for both
+  Windows targets; the cmake and cc crates follow it), so the packages need no Visual C++
+  Redistributable, which a per-user install could not install without administrator rights.
+  `scripts/package-windows.ps1` fails if any binary still imports them.
 - ARM64 binaries are built and checked statically only; they first run on jasonyoga.
 
 ## Evidence (lab, 2026-12-16)
