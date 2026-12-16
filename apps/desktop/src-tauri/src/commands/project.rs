@@ -114,6 +114,8 @@ pub fn project_list(st: &AppState) -> ApiResult<Vec<ProjectEntry>> {
 /// A new project for `source_path` in a new folder under the projects folder; it becomes the
 /// open project.
 pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiResult<ProjectDto> {
+    // before any file access: a network path can stall it
+    rs_core::paths::check_local(&source_path)?;
     if !source_path.is_file() {
         return Err(ApiError::invalid(format!(
             "source {} not found",
@@ -160,6 +162,7 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
 
 /// Open the project in `path`; it becomes the open project.
 pub fn project_open(st: &AppState, path: PathBuf) -> ApiResult<ProjectDto> {
+    rs_core::paths::check_local(&path)?;
     if !path.join("project.json").is_file() {
         return Err(ApiError::invalid(format!(
             "{} is not a ReactionStudio project",
@@ -249,6 +252,7 @@ pub fn project_settings_set(st: &AppState, export: ExportSettings) -> ApiResult<
 }
 
 pub fn media_inspect(_st: &AppState, path: PathBuf) -> ApiResult<MediaInfoDto> {
+    rs_core::paths::check_local(&path)?;
     if !path.is_file() {
         return Err(ApiError::invalid(format!("{} not found", path.display())));
     }

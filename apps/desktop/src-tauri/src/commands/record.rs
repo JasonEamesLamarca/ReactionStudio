@@ -147,6 +147,11 @@ fn open_devices(inner: &Inner, k: &Key) -> ApiResult<(Camera, Option<Arc<FrameSl
         let slot = c.preview();
         (Box::new(c), Some(slot))
     };
+    if k.1.as_deref() == Some(rs_capture::TEST_MIC) && !inner.cfg.test_devices {
+        return Err(ApiError::invalid(
+            "the test microphone needs RS_TEST_DEVICES=1",
+        ));
+    }
     let mic = MicCapture::open(
         &MicSpec {
             device: k.1.clone(),
