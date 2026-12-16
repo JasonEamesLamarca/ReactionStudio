@@ -74,7 +74,7 @@ pub fn diagnostics() -> Result<Out> {
     let encoders = json!({
         "libx264": enc("libx264"), "aac": enc("aac"), "mov_text": enc("mov_text"), "subrip": enc("subrip"),
         "h264_nvenc": enc("h264_nvenc"), "h264_vaapi": enc("h264_vaapi"), "h264_qsv": enc("h264_qsv"),
-        "h264_videotoolbox": enc("h264_videotoolbox"), "h264_mf": enc("h264_mf"), "h264_mediacodec": enc("h264_mediacodec"),
+        "h264_videotoolbox": enc("h264_videotoolbox"), "h264_mf": enc("h264_mf"), "h264_amf": enc("h264_amf"), "h264_mediacodec": enc("h264_mediacodec"),
     });
     let cwd = std::env::current_dir()?;
     let models = rs_transcribe::models::default_model_dir().ok();

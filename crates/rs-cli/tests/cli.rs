@@ -364,6 +364,24 @@ fn diagnostics_reports_gpl_x264() {
     assert!(v["disk"]["free_bytes"].as_u64().is_some(), "{v}");
 }
 
+/// The FFmpeg build carries the platform's hardware H.264 encoders (ADR-0008). Compiled in only:
+/// whether this machine can use them is `hw_encoders` (probed).
+#[test]
+fn diagnostics_lists_hw_encoders_compiled() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = ok_json(tmp.path(), &["diagnostics", "--json"]);
+    let mut want = vec!["h264_nvenc"];
+    if cfg!(target_os = "linux") {
+        want.push("h264_vaapi");
+    }
+    if cfg!(windows) {
+        want.extend(["h264_amf", "h264_mf"]);
+    }
+    for e in want {
+        assert_eq!(v["encoders"][e], true, "encoder {e} not compiled in: {}", v["encoders"]);
+    }
+}
+
 /// The file's full contents: comparing them proves the file is unchanged, on every platform.
 fn sha(p: &Path) -> Vec<u8> {
     std::fs::read(p).unwrap()
