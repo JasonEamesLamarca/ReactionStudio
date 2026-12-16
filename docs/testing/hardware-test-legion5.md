@@ -5,7 +5,7 @@ output. legion5 runs Pop!_OS 26.04 (x86-64). Allow about 45 minutes. Close heavy
 laptop had about 3.3 GB of free memory when last measured.
 
 The test only installs the app and writes into one report folder in your home. It changes nothing
-else. Remove the app afterwards with `sudo apt remove reactionstudio`.
+else. Remove the app afterwards with `sudo apt remove reaction-studio`.
 
 ## 0. What you need
 - The `.deb` from the lab build (its SHA-256 is in `docs/plan/STATUS.md`).
@@ -16,8 +16,8 @@ else. Remove the app afterwards with `sudo apt remove reactionstudio`.
 
 ## 1. Install
 ```sh
-sha256sum reactionstudio_0.1.0_amd64.deb      # compare with STATUS.md
-sudo apt install ./reactionstudio_0.1.0_amd64.deb
+sha256sum ReactionStudio_0.1.0_amd64.deb      # compare with STATUS.md
+sudo apt install ./ReactionStudio_0.1.0_amd64.deb
 reactionstudio diagnostics
 reactionstudio devices list
 ```

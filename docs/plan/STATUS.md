@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-16 (Milestone B, branch `plan1-engine-cli`, head `ed22fc6`)
+Last updated: 2026-12-16 (Plan 2, Linux desktop app, branch `plan2-linux-desktop`; Plan 1 merged to `main`)
 
 | Area | Status |
 |---|---|
@@ -15,7 +15,25 @@ Last updated: 2026-12-16 (Milestone B, branch `plan1-engine-cli`, head `ed22fc6`
 | Plan 1, Task 11 (project format, atomic saves, validation, SQLite index) | PASS in the lab |
 | Plan 1, Task 12 (`reactionstudio` CLI, subtitle tracks in exports) | PASS in the lab |
 | Plan 1, Task 13 (benchmark, deny/advisories, final review) | PASS: benchmark recorded, `cargo deny check` all ok, review findings fixed (see below) |
-| Phases 2–4 (UI, platforms, mobile) | NOT EXECUTED |
+| Plan 2, Tasks 1–4 (app shell, native video stage, player engine, live capture) | PASS in the lab |
+| Plan 2, Task 5 (CLI: `devices list`, `session record --live`, `benchmark render`) | PASS in the lab (test camera, virtual microphone) |
+| Plan 2, Task 6 (app back end: commands, jobs, events) | PASS in the lab |
+| Plan 2, Task 7 (UI: views, i18n en/es/ca/fr, accessibility) | PASS in the lab: Vitest 34/34, Playwright 8/8 on 3 runs |
+| Plan 2, Task 8 (WebDriver end-to-end, real app under Xvfb) | PASS in the lab: 3 of 3 runs; sync camera error ≤ 20.8 ms, source within 1 frame |
+| Plan 2, Task 9 (packages, hardware test kit) | PASS in the lab: `.deb` and `.AppImage` built and checked; `hw-test-linux.sh --test-devices` all PASS against the installed `.deb` |
+| Linux hardware test (legion5) | NOT EXECUTED: needs the owner's go-ahead (`docs/testing/hardware-test-legion5.md`) |
+| Phases 3–4 (Windows/macOS, mobile) | NOT EXECUTED |
+
+## Plan 2 packages (lab build, Debian 13, release)
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `ReactionStudio_0.1.0_amd64.deb` (package `reaction-studio`) | 24242902 | `9a38e3643178c8132c433f8459eb21d0ab718df47678aefbf616a97988f3d696` |
+| `ReactionStudio_0.1.0_amd64.AppImage` | 111110648 | `c9749f2cfcfce432f3ee1d46c85aeed6157fb17b494e0141ce3d21965ac3214c` |
+
+Built by `scripts/package-linux.sh` at `50b0bcd`; both carry our FFmpeg + x264 libraries in
+`/usr/lib/reactionstudio` (checked: nothing resolves outside the package without `LD_LIBRARY_PATH`).
+They are lab artefacts, not published. Simulated devices only: no real camera or microphone yet.
 
 ## Test results (lab env rs-dev, Debian 13 LXC)
 
