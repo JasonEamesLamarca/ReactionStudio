@@ -354,6 +354,10 @@ impl LiveSession {
                 while !s.stop.load(Ordering::SeqCst) {
                     match camera.next_frame() {
                         Ok(Some(f)) => {
+                            // a frame that arrives after the stop belongs to no session
+                            if s.stop.load(Ordering::SeqCst) {
+                                break;
+                            }
                             if s.is_paused(f.t) {
                                 continue;
                             }
@@ -383,6 +387,9 @@ impl LiveSession {
                 while !s.stop.load(Ordering::SeqCst) {
                     match mic.next_chunk() {
                         Ok(Some(c)) => {
+                            if s.stop.load(Ordering::SeqCst) {
+                                break;
+                            }
                             s.mic_peak.store(peak_db(&c).to_bits(), Ordering::Relaxed);
                             if s.is_paused(c.t) {
                                 continue;
