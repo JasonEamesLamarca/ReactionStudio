@@ -6,10 +6,10 @@ use crate::state::{ApiError, ApiResult, AppState, Inner, Recording, lock};
 use rs_capture::{CameraCapture, Meter, MicCapture, MicSpec, camera_spec};
 use rs_core::time::Ns;
 use rs_media::slot::FrameSlot;
-use rs_session::sim::{Paced, SimCamera};
 use rs_project::store::{load, save};
 use rs_session::capture::{AudioCapture, AudioFormat, VideoCapture};
 use rs_session::live::{LiveOptions, LiveSession};
+use rs_session::sim::{Paced, SimCamera};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -128,10 +128,18 @@ fn open_devices(inner: &Inner, k: &Key) -> ApiResult<(Camera, Option<Arc<FrameSl
     }
     let (cam, slot): (Camera, _) = if k.0.as_deref() == Some(BARCODE_CAMERA) {
         if !inner.cfg.test_devices {
-            return Err(ApiError::invalid("the barcode test camera needs RS_TEST_DEVICES=1"));
+            return Err(ApiError::invalid(
+                "the barcode test camera needs RS_TEST_DEVICES=1",
+            ));
         }
         let sim = SimCamera::new(640, 360, (30, 1), inner.clock.now(), Ns(i64::MAX));
-        (Box::new(Paced { inner: sim, clock: inner.clock.clone() }), None)
+        (
+            Box::new(Paced {
+                inner: sim,
+                clock: inner.clock.clone(),
+            }),
+            None,
+        )
     } else {
         let c = CameraCapture::open(&camera_spec(k.0.as_deref())?, inner.clock.clone())
             .map_err(|e| ApiError::from(e).prefixed("camera"))?;

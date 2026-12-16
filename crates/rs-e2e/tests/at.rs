@@ -10,9 +10,30 @@ fn tl() -> CompositeTimeline {
     CompositeTimeline {
         duration: s(6.0),
         segments: vec![
-            Segment { out_start: s(0.0), out_end: s(3.0), session_start: s(10.0), kind: SegKind::Play { src_start: s(0.0), rate: 1.0 } },
-            Segment { out_start: s(3.0), out_end: s(5.0), session_start: s(13.0), kind: SegKind::Freeze { src_pos: s(3.0) } },
-            Segment { out_start: s(5.0), out_end: s(6.0), session_start: s(15.0), kind: SegKind::Play { src_start: s(1.0), rate: 2.0 } },
+            Segment {
+                out_start: s(0.0),
+                out_end: s(3.0),
+                session_start: s(10.0),
+                kind: SegKind::Play {
+                    src_start: s(0.0),
+                    rate: 1.0,
+                },
+            },
+            Segment {
+                out_start: s(3.0),
+                out_end: s(5.0),
+                session_start: s(13.0),
+                kind: SegKind::Freeze { src_pos: s(3.0) },
+            },
+            Segment {
+                out_start: s(5.0),
+                out_end: s(6.0),
+                session_start: s(15.0),
+                kind: SegKind::Play {
+                    src_start: s(1.0),
+                    rate: 2.0,
+                },
+            },
         ],
     }
 }

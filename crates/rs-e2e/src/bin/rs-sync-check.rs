@@ -14,9 +14,13 @@ const FPS: f64 = 30.0;
 fn run() -> rs_core::Result<bool> {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let [dir, combined, reaction] = a.as_slice() else {
-        return Err(rs_core::Error::InvalidInput("usage: rs-sync-check <session dir> <combined.mp4> <reaction.mp4>".into()));
+        return Err(rs_core::Error::InvalidInput(
+            "usage: rs-sync-check <session dir> <combined.mp4> <reaction.mp4>".into(),
+        ));
     };
-    let sd = SessionDir { root: PathBuf::from(dir) };
+    let sd = SessionDir {
+        root: PathBuf::from(dir),
+    };
     let tl = timeline(&sd)?;
     let meta = sd.meta()?;
     let (sw, sh) = rs_media::probe(&rs_media::MediaSource::File(combined.into()))?
@@ -38,7 +42,9 @@ fn run() -> rs_core::Result<bool> {
         let src_ok = (sidx as f64 - want_src).abs() <= 1.0;
         let (cpts, cidx) = nearest(&cam_frames, t, FPS)?;
         // the camera frame shown at `cpts` was captured at session time ≈ index / fps
-        let want_session = at(&tl, Ns::from_secs_f64(cpts)).map(|x| x.session.as_secs_f64()).unwrap_or(f64::NAN);
+        let want_session = at(&tl, Ns::from_secs_f64(cpts))
+            .map(|x| x.session.as_secs_f64())
+            .unwrap_or(f64::NAN);
         let cam_err_ms = (cidx as f64 / FPS - want_session) * 1000.0;
         let cam_ok = cam_err_ms.abs() <= 40.0;
         ok &= src_ok && cam_ok;
@@ -48,7 +54,10 @@ fn run() -> rs_core::Result<bool> {
         }));
     }
     let enough = points.len() >= 3;
-    println!("{}", json!({"ok": ok && enough, "points": points, "segments": tl.segments.len()}));
+    println!(
+        "{}",
+        json!({"ok": ok && enough, "points": points, "segments": tl.segments.len()})
+    );
     Ok(ok && enough)
 }
 

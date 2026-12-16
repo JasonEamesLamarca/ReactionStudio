@@ -3201,6 +3201,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rs-e2e"
+version = "0.1.0"
+dependencies = [
+ "rs-core",
+ "rs-media",
+ "rs-session",
+ "rs-testkit",
+ "serde_json",
+]
+
+[[package]]
 name = "rs-export"
 version = "0.1.0"
 dependencies = [

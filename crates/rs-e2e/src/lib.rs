@@ -14,7 +14,10 @@ pub struct At {
 
 /// The session time and source position at output time `out`, or None outside the timeline.
 pub fn at(tl: &CompositeTimeline, out: Ns) -> Option<At> {
-    let s = tl.segments.iter().find(|s| s.out_start <= out && out < s.out_end)?;
+    let s = tl
+        .segments
+        .iter()
+        .find(|s| s.out_start <= out && out < s.out_end)?;
     let d = out - s.out_start;
     let src = match s.kind {
         SegKind::Play { src_start, rate } => src_start + Ns((d.0 as f64 * rate).round() as i64),
