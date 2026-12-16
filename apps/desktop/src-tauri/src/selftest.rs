@@ -37,11 +37,15 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
         // Pre-render the frames so the producer runs at 60 Hz even in debug builds.
         let frames: Vec<BgraFrame> = (0..16).map(|k| bars(640, 360, k * 40, Ns::ZERO)).collect();
         let period = Duration::from_micros(16_667);
+        // The UI shows the stage only in Studio with a project open (stage_show); the selftest
+        // stands in for that user, so it keeps the stage shown while it pushes frames.
+        let show = || stage.visible.store(true, Ordering::Relaxed);
         // Wait until the window is up and has painted once (startup time is reported, not counted).
         while stage.painted.load(Ordering::Relaxed) == 0 {
             if t_launch.elapsed() > Duration::from_secs(20) {
                 break;
             }
+            show();
             slot.put(frames[0].clone());
             std::thread::sleep(period);
         }
@@ -53,6 +57,7 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
         while t0.elapsed() < Duration::from_secs(3) {
             let mut f = frames[i as usize % frames.len()].clone();
             f.pts = Ns(i as i64 * 16_666_667);
+            show();
             slot.put(f);
             i += 1;
             if let Some(d) = (t0 + period * i).checked_duration_since(Instant::now()) {
