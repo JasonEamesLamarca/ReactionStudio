@@ -3,7 +3,7 @@
 use rs_export::layout::{Layout, pip_rect};
 use rs_media::slot::{BgraFrame, FrameSlot};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI32, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -16,6 +16,8 @@ pub struct Stage {
     pub painted: Arc<AtomicU64>,
     /// Current height of the drawing area in pixels.
     pub area_height: Arc<AtomicI32>,
+    /// Whether the drawing area is shown (the UI hides it outside the Studio view).
+    pub visible: Arc<AtomicBool>,
     /// Centre pixel (R, G, B) of the area as last read back from the screen (selftest only).
     #[cfg(feature = "selftest")]
     pub center_rgb: Arc<std::sync::Mutex<Option<[u8; 3]>>>,
@@ -25,6 +27,7 @@ impl Stage {
     /// Add the drawing area to `window`. Must run on the main (UI) thread.
     pub fn attach<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> tauri::Result<Stage> {
         let stage = Stage::default();
+        stage.visible.store(true, std::sync::atomic::Ordering::Relaxed);
         #[cfg(target_os = "linux")]
         linux::attach(window, &stage)?;
         #[cfg(not(target_os = "linux"))]

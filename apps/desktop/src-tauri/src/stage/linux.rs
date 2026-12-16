@@ -26,6 +26,7 @@ pub(super) fn attach<R: tauri::Runtime>(
 
     let last: Rc<RefCell<Option<cairo::ImageSurface>>> = Rc::new(RefCell::new(None));
     let (slot, painted, height) = (stage.slot(), stage.painted.clone(), stage.area_height.clone());
+    let visible = stage.visible.clone();
     area.connect_draw(move |w, cr| {
         if let Some(f) = slot.take_latest() {
             match cairo::ImageSurface::create_for_data(
@@ -63,6 +64,10 @@ pub(super) fn attach<R: tauri::Runtime>(
     #[cfg(feature = "selftest")]
     let (center, mut ticks) = (stage.center_rgb.clone(), 0u32);
     glib::timeout_add_local(TICK, move || {
+        let show = visible.load(Ordering::Relaxed);
+        if area.is_visible() != show {
+            area.set_visible(show);
+        }
         area.queue_draw();
         #[cfg(feature = "selftest")]
         {

@@ -27,6 +27,12 @@ fn ui_ready(state: tauri::State<'_, UiReady>) {
     state.0.store(true, Ordering::Relaxed);
 }
 
+/// Show or hide the video stage (the UI shows it only in the Studio view).
+#[tauri::command]
+fn stage_show(stage: tauri::State<'_, stage::Stage>, visible: bool) {
+    stage.visible.store(visible, Ordering::Relaxed);
+}
+
 /// Events go to every window of the app.
 struct TauriEvents(tauri::AppHandle);
 
@@ -87,9 +93,11 @@ commands! {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(UiReady::default())
         .invoke_handler(tauri::generate_handler![
             ui_ready,
+            stage_show,
             project_list,
             project_create,
             project_open,
