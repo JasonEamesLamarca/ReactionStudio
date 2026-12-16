@@ -530,3 +530,48 @@ fn export_subtitles_follow_the_transcript_and_can_be_turned_off() {
     let text = std::fs::read_to_string(&vtt).unwrap();
     assert!(text.starts_with("WEBVTT") && text.contains("hello there"), "{text}");
 }
+
+/// The barcode test camera stamps each frame with its session frame index, so recordings can be
+/// checked for sync (Task 8). It exists only with test devices on.
+#[test]
+fn barcode_test_camera_frames_carry_their_session_time() {
+    use rs_testkit::analyze::{Rect, frame_indices};
+    let _m = mic();
+    let a = app();
+    let d = devices::devices_list(&a.st).unwrap();
+    assert!(d.cameras.iter().any(|c| c.id == "test-barcode"), "{d:?}");
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::record_start(&a.st, record::RecordArgs { camera: Some("test-barcode".into()), mic: Some("rs_test".into()), gain_db: 0.0, mirror: false }).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    let sid = record::record_stop(&a.st).unwrap();
+    let dir = Path::new(&p.path);
+    let sd = rs_project::store::load(dir).unwrap().session(dir, uuid::Uuid::parse_str(&sid).unwrap()).unwrap();
+    let meta = sd.meta().unwrap();
+    assert_eq!((meta.camera.0, meta.camera.1), (640, 360));
+    let idx = frame_indices(&sd.camera(), Rect::full(640, 360)).unwrap();
+    assert!(idx.len() >= 30, "{} frames", idx.len());
+    for (pts, i) in idx.iter().take(45) {
+        // file time 0 is camera_start; the barcode is round(session time × 30)
+        let t = meta.camera_start.as_secs_f64() + pts;
+        assert!((*i as f64 - t * 30.0).abs() <= 1.0, "frame at {pts} s: index {i}, session time {t}");
+    }
+}
+
+#[test]
+fn barcode_test_camera_needs_test_devices() {
+    let _m = mic();
+    let tmp = tempfile::tempdir().unwrap();
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: Arc::new(Events::default()),
+        audio: rs_app::state::null_audio(),
+        stage: Arc::new(FrameSlot::new()),
+        test_devices: false,
+    })
+    .unwrap();
+    let e = record::preview_start(&st, record::DeviceArgs { camera: Some("test-barcode".into()), mic: Some("rs_test".into()), gain_db: 0.0 }).unwrap_err();
+    assert_eq!(e.code, "invalid", "{e:?}");
+}
