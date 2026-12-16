@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { bin } from "./paths";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// before onPrepare points HOME at a temporary folder
+const realHome = homedir();
 
 let tauriDriver: ChildProcess | undefined;
 let testMic: ChildProcess | undefined;
@@ -69,7 +71,7 @@ export const config: WebdriverIO.Config = {
   },
 
   beforeSession: () => {
-    const driver = process.env.TAURI_DRIVER ?? path.join(homedir(), ".cargo", "bin", "tauri-driver");
+    const driver = process.env.TAURI_DRIVER ?? path.join(realHome, ".cargo", "bin", "tauri-driver");
     tauriDriver = spawn(driver, [], { stdio: [null, process.stdout, process.stderr] });
     tauriDriver.on("error", (e) => {
       console.error("tauri-driver error:", e);
