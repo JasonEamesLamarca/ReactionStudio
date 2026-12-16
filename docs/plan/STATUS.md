@@ -69,6 +69,7 @@ jumps; MPEG-TS start time ignored (frozen start, unreachable end); source channe
 sub-millisecond subtitle cues failing the render; CLI `-o` able to overwrite the original video or
 session captures. Deferred to Plan 2: rotation (display matrix) and non-square pixels in sources.
 Other minor findings and every implementation decision are listed in `docs/plan/plan1-decisions.md`.
+Plan 2 rulings, final-review fixes and deferred minor findings are listed in `docs/plan/plan2-decisions.md`.
 
 ## Notes
 
