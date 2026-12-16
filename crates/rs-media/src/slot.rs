@@ -20,7 +20,7 @@ impl BgraFrame {
     pub fn new(width: u32, height: u32, pts: Ns) -> BgraFrame {
         let stride = width as usize * 4;
         let mut data = vec![0u8; stride * height as usize];
-        for px in data.chunks_exact_mut(4) {
+        for px in data.as_chunks_mut::<4>().0 {
             px[3] = 255;
         }
         BgraFrame {
