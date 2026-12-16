@@ -3,6 +3,7 @@ pub mod audio;
 pub mod barcode;
 pub mod encode;
 pub mod probe;
+pub mod slot;
 pub mod source;
 
 pub use probe::{MediaInfo, StreamInfo, StreamKind, probe};

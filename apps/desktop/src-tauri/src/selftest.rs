@@ -1,0 +1,59 @@
+//! Stage selftest (feature `selftest`): pushes moving colour bars at 60 Hz for 3 s, then writes a JSON
+//! report to the path in `RS_STAGE_SELFTEST` and exits. Used by tests/stage_paints.rs.
+use crate::stage::Stage;
+use rs_core::time::Ns;
+use rs_media::slot::BgraFrame;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tauri::AppHandle;
+
+const BARS: [[u8; 3]; 7] = [
+    [255, 255, 255],
+    [255, 255, 0],
+    [0, 255, 255],
+    [0, 255, 0],
+    [255, 0, 255],
+    [255, 0, 0],
+    [0, 0, 255],
+];
+
+fn bars(w: u32, h: u32, shift: u32, pts: Ns) -> BgraFrame {
+    let mut f = BgraFrame::new(w, h, pts);
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let [r, g, b] = BARS[((x as u32 + shift) * 7 / w) as usize % 7];
+            let o = y * f.stride + x * 4;
+            f.data[o..o + 4].copy_from_slice(&[b, g, r, 255]);
+        }
+    }
+    f
+}
+
+pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::path::PathBuf) {
+    std::thread::spawn(move || {
+        let t0 = Instant::now();
+        let slot = stage.slot();
+        let mut first_ms = None;
+        let mut i = 0u32;
+        while t0.elapsed() < Duration::from_secs(3) {
+            slot.put(bars(640, 360, i * 4, Ns(i as i64 * 16_666_667)));
+            i += 1;
+            if first_ms.is_none() && stage.painted.load(Ordering::Relaxed) > 0 {
+                first_ms = Some(t0.elapsed().as_millis() as u64);
+            }
+            std::thread::sleep(Duration::from_micros(16_667));
+        }
+        std::thread::sleep(Duration::from_millis(600));
+        let report = serde_json::json!({
+            "pushed": i,
+            "painted": stage.painted.load(Ordering::Relaxed),
+            "first_ms": first_ms,
+            "webview_visible": ui_ready.load(Ordering::Relaxed),
+            "area_height": stage.area_height.load(Ordering::Relaxed),
+            "center_rgb": *stage.center_rgb.lock().unwrap(),
+        });
+        std::fs::write(&out, report.to_string()).expect("write selftest report");
+        app.exit(0);
+    });
+}

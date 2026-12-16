@@ -30,4 +30,7 @@ fn stage_paints() {
     assert!(v["painted"].as_u64().unwrap() >= 150, "painted {v}");
     assert_eq!(v["webview_visible"], serde_json::Value::Bool(true), "{v}");
     assert!(v["area_height"].as_i64().unwrap() > 100, "{v}");
+    // centre pixel of the area read back from the screen is a colour bar, not black
+    let c: Vec<u64> = v["center_rgb"].as_array().expect("center_rgb").iter().map(|x| x.as_u64().unwrap()).collect();
+    assert!(c.iter().any(|&x| x > 200), "centre pixel {c:?}");
 }

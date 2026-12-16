@@ -1,0 +1,84 @@
+//! Linux stage: a `gtk::DrawingArea` packed above the webview in the window's default vbox,
+//! painted with cairo from the latest `BgraFrame` (ADR-0005).
+use super::Stage;
+use gtk::prelude::*;
+use gtk::{cairo, glib};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+/// Repaint interval; frames arriving faster than this are dropped by the slot.
+const TICK: Duration = Duration::from_millis(16);
+
+pub(super) fn attach<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, stage: &Stage) -> tauri::Result<()> {
+    let vbox = window.default_vbox()?;
+    let area = gtk::DrawingArea::new();
+    area.set_hexpand(true);
+    area.set_vexpand(true);
+    area.set_size_request(320, 180);
+    vbox.pack_start(&area, true, true, 0);
+    vbox.reorder_child(&area, 0);
+    area.show();
+
+    let last: Rc<RefCell<Option<cairo::ImageSurface>>> = Rc::new(RefCell::new(None));
+    let (slot, painted, height) = (stage.slot(), stage.painted.clone(), stage.area_height.clone());
+    area.connect_draw(move |w, cr| {
+        if let Some(f) = slot.take_latest() {
+            match cairo::ImageSurface::create_for_data(
+                f.data,
+                cairo::Format::ARgb32,
+                f.width as i32,
+                f.height as i32,
+                f.stride as i32,
+            ) {
+                Ok(s) => {
+                    *last.borrow_mut() = Some(s);
+                    painted.fetch_add(1, Ordering::Relaxed);
+                }
+                Err(e) => eprintln!("stage: bad frame: {e}"),
+            }
+        }
+        let (aw, ah) = (w.allocated_width() as f64, w.allocated_height() as f64);
+        height.store(w.allocated_height(), Ordering::Relaxed);
+        cr.set_source_rgb(0.0, 0.0, 0.0);
+        let _ = cr.paint();
+        if let Some(s) = last.borrow().as_ref() {
+            let (sw, sh) = (s.width() as f64, s.height() as f64);
+            let k = (aw / sw).min(ah / sh);
+            let _ = cr.save();
+            cr.translate((aw - sw * k) / 2.0, (ah - sh * k) / 2.0);
+            cr.scale(k, k);
+            if cr.set_source_surface(s, 0.0, 0.0).is_ok() {
+                let _ = cr.paint();
+            }
+            let _ = cr.restore();
+        }
+        glib::Propagation::Stop
+    });
+
+    #[cfg(feature = "selftest")]
+    let (center, mut ticks) = (stage.center_rgb.clone(), 0u32);
+    glib::timeout_add_local(TICK, move || {
+        area.queue_draw();
+        #[cfg(feature = "selftest")]
+        {
+            ticks += 1;
+            if ticks % 30 == 0 {
+                *center.lock().unwrap() = read_center(&area);
+            }
+        }
+        glib::ControlFlow::Continue
+    });
+    Ok(())
+}
+
+/// Read back the on-screen centre pixel of the area.
+#[cfg(feature = "selftest")]
+fn read_center(area: &gtk::DrawingArea) -> Option<[u8; 3]> {
+    let win = area.window()?;
+    let (w, h) = (area.allocated_width(), area.allocated_height());
+    let pb = gtk::gdk::pixbuf_get_from_window(&win, w / 2, h / 2, 1, 1)?;
+    let px = pb.read_pixel_bytes();
+    Some([px[0], px[1], px[2]])
+}
