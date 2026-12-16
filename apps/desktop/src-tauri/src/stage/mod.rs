@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
 pub mod geometry;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(windows)]
+mod windows;
 
 /// Thread-safe handle to the stage. The native widget itself lives on the UI thread.
 #[derive(Clone, Default)]
@@ -31,7 +33,9 @@ impl Stage {
         stage.visible.store(true, std::sync::atomic::Ordering::Relaxed);
         #[cfg(target_os = "linux")]
         linux::attach(window, &stage)?;
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(windows)]
+        windows::attach(window, &stage)?;
+        #[cfg(not(any(target_os = "linux", windows)))]
         let _ = window;
         Ok(stage)
     }
