@@ -4,7 +4,7 @@ import { calls, mockTauri, openDemo, project } from "./mock";
 type Pip = { shape: unknown; border: unknown; shadow: boolean; crop: { zoom: number; cx: number; cy: number } };
 const lastLayout = async (page: Parameters<typeof calls>[0]) => {
   const c = await calls(page, "project_settings_set");
-  return (c[c.length - 1].args.export as { layout: unknown }).layout;
+  return (c.at(-1)?.args.export as { layout: unknown } | undefined)?.layout;
 };
 
 test("PiP style controls save shape, border, shadow, zoom and pan", async ({ page }) => {
@@ -45,7 +45,7 @@ test("layout presets are saved, applied and deleted", async ({ page }) => {
   await page.getByRole("button", { name: "Save preset" }).click();
   await expect.poll(async () => {
     const c = await calls(page, "settings_set");
-    return (c[c.length - 1]?.args.settings as { layout_presets: unknown[] } | undefined)?.layout_presets;
+    return (c.at(-1)?.args.settings as { layout_presets: unknown[] } | undefined)?.layout_presets;
   }).toEqual([{ name: "Halves", layout: "Split" }]);
   await page.getByRole("radio", { name: "Picture in picture" }).check();
   await expect.poll(() => lastLayout(page)).toHaveProperty("Pip");
@@ -55,6 +55,6 @@ test("layout presets are saved, applied and deleted", async ({ page }) => {
   await page.getByRole("button", { name: "Delete preset" }).click();
   await expect.poll(async () => {
     const c = await calls(page, "settings_set");
-    return (c[c.length - 1].args.settings as { layout_presets: unknown[] }).layout_presets;
+    return (c.at(-1)?.args.settings as { layout_presets: unknown[] } | undefined)?.layout_presets;
   }).toEqual([]);
 });
