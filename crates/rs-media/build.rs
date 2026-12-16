@@ -31,14 +31,16 @@ fn main() {
     let Some(inc) = include_dir() else { return };
     let mut majors = Vec::new();
     for (dir, prefix) in LIBS {
-        let p = inc.join(dir).join("version_major.h");
-        println!("cargo:rerun-if-changed={}", p.display());
-        let text = std::fs::read_to_string(&p).unwrap_or_default();
+        // most libraries keep the major in version_major.h; libavutil keeps it in version.h
         let key = format!("#define {prefix}_VERSION_MAJOR");
-        let major = text
-            .lines()
-            .find_map(|l| l.strip_prefix(&key))
-            .and_then(|v| v.trim().parse::<u32>().ok());
+        let major = ["version_major.h", "version.h"].iter().find_map(|f| {
+            let p = inc.join(dir).join(f);
+            println!("cargo:rerun-if-changed={}", p.display());
+            let text = std::fs::read_to_string(&p).ok()?;
+            text.lines()
+                .find_map(|l| l.strip_prefix(&key))
+                .and_then(|v| v.trim().parse::<u32>().ok())
+        });
         match major {
             Some(m) => majors.push(m.to_string()),
             None => return,
