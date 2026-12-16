@@ -395,10 +395,10 @@ impl VideoEnc {
         os: &OutStream,
         f: Option<&frame::Video>,
     ) -> Result<()> {
-        if let (Some(n), Some(_)) = (self.fail_after, f) {
-            if self.sent >= n {
-                return Err(Error::Media(format!("{}: simulated encoder failure", self.name)));
-            }
+        if let (Some(n), Some(_)) = (self.fail_after, f)
+            && self.sent >= n
+        {
+            return Err(Error::Media(format!("{}: simulated encoder failure", self.name)));
         }
         self.core.send(f)?;
         if f.is_some() {
