@@ -481,3 +481,39 @@ fn recover_after_kill() {
     assert_eq!(recover(&dir).unwrap(), sd);
     assert_eq!(read_journal(&sd.journal()).unwrap(), entries);
 }
+
+/// Review I3: the session says when both devices have delivered (the UI shows "starting" before
+/// that), and `stop` before then waits for them instead of failing.
+#[test]
+fn started_once_both_devices_delivered() {
+    let r = Rig::new();
+    let t0 = r.clock.now();
+    let end = secs(120.0);
+    let cam = Paced {
+        inner: SimCamera::new(320, 180, (30, 1), t0, end),
+        clock: r.clock.clone(),
+        fail_at: None,
+    };
+    // a microphone that takes 0.8 s to deliver its first audio
+    let mic = Paced {
+        inner: SimMic::new(48_000, 1, 1000.0, t0 + secs(0.8), end),
+        clock: r.clock.clone(),
+        fail_at: None,
+    };
+    let s = LiveSession::start(
+        &r.dir(),
+        &MediaSource::File(r.src.clone()),
+        Box::new(cam),
+        Box::new(mic),
+        r.clock.clone(),
+        LiveOptions::default(),
+    )
+    .unwrap();
+    r.at(t0, 0.3);
+    assert!(!s.status().started, "mic has not delivered yet");
+    // stop now: waits for the mic, then saves
+    let sd = s.stop().expect("stop before the mic started still saves the session");
+    let meta = sd.meta().unwrap();
+    assert!(meta.mic_start >= t0 + secs(0.8), "{meta:?}");
+    assert!(s.status().started);
+}

@@ -624,3 +624,110 @@ fn barcode_test_camera_needs_test_devices() {
     .unwrap_err();
     assert_eq!(e.code, "invalid", "{e:?}");
 }
+
+fn devices_args() -> record::RecordArgs {
+    record::RecordArgs {
+        camera: Some("test".into()),
+        mic: Some("rs_test".into()),
+        gain_db: 0.0,
+        mirror: false,
+    }
+}
+
+/// Review C1: recording that starts while the video plays at 2× from 2 s must export from there,
+/// at 2×, not from frame 0 paused at 1×.
+#[test]
+fn recording_started_mid_play_journals_the_player_state() {
+    use rs_session::timeline::{SegKind, reconstruct};
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Seek { to_ms: 2000 }).unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Rate { r: 2.0 }).unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    record::record_start(&a.st, devices_args()).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    let sid = record::record_stop(&a.st).unwrap();
+    let sdir = Path::new(&p.path).join("sessions").join(&sid);
+    let j = read_journal(&sdir.join("journal.jsonl")).unwrap();
+    let meta: Value = serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
+    let dur = rs_core::time::Ns(meta["source_duration"].as_i64().unwrap());
+    let tl = reconstruct(&j, dur).unwrap();
+    let first_play = tl
+        .segments
+        .iter()
+        .find(|s| matches!(s.kind, SegKind::Play { .. }))
+        .unwrap_or_else(|| panic!("no play segment: {:?}", j.iter().map(|e| e.ev).collect::<Vec<_>>()));
+    let SegKind::Play { src_start, rate } = first_play.kind else { unreachable!() };
+    assert_eq!(rate, 2.0, "{:?}", tl.segments);
+    assert!(src_start.as_secs_f64() >= 2.0, "play starts at {src_start:?}: {:?}", tl.segments);
+    // and it starts right away, not after a frozen lead-in
+    assert!(first_play.out_start.as_secs_f64() < 0.1, "{:?}", tl.segments);
+}
+
+/// Review I3: Stop right after Record (devices not delivering yet) still saves the session.
+#[test]
+fn stop_right_after_start_keeps_the_session() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::record_start(&a.st, devices_args()).unwrap();
+    let sid = record::record_stop(&a.st).unwrap();
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.sessions, vec![sid.clone()]);
+    assert!(Path::new(&p.path).join("sessions").join(&sid).join("session.json").is_file());
+}
+
+/// Review I7: closing the app while recording stops and saves the session.
+#[test]
+fn exit_while_recording_saves_the_session() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::record_start(&a.st, devices_args()).unwrap();
+    std::thread::sleep(Duration::from_millis(1000));
+    let sid = record::stop_for_exit(&a.st).expect("a recording was running");
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.sessions, vec![sid]);
+    assert_eq!(record::stop_for_exit(&a.st), None);
+}
+
+/// Review I7: a session left by a crash (journal and partial metadata, no session.json, not in
+/// the project) is recovered when the project is opened.
+#[test]
+fn crashed_session_is_recovered_on_open() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    player::player_open(&a.st, p.path.clone()).unwrap();
+    record::record_start(&a.st, devices_args()).unwrap();
+    std::thread::sleep(Duration::from_millis(1200));
+    let sid = record::record_stop(&a.st).unwrap();
+    // turn the finished session back into what a crash leaves behind
+    let dir = Path::new(&p.path);
+    let mut pj = rs_project::store::load(dir).unwrap();
+    pj.sessions.clear();
+    rs_project::store::save(dir, &pj).unwrap();
+    let sdir = dir.join("sessions").join(&sid);
+    let meta: Value = serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
+    let partial = serde_json::json!({
+        "source": meta["source"], "source_path": meta["source"], "source_duration": meta["source_duration"],
+        "camera": meta["camera"], "mic": meta["mic"], "created_unix_s": meta["created_unix_s"],
+        "camera_start": meta["camera_start"], "mic_start": meta["mic_start"],
+    });
+    std::fs::write(sdir.join("session.partial.json"), partial.to_string()).unwrap();
+    std::fs::remove_file(sdir.join("session.json")).unwrap();
+    let journal = std::fs::read_to_string(sdir.join("journal.jsonl")).unwrap();
+    let kept: Vec<&str> = journal.lines().filter(|l| !l.contains("\"Stop\"")).collect();
+    std::fs::write(sdir.join("journal.jsonl"), kept.join("\n") + "\n").unwrap();
+
+    let o = project::project_open(&a.st, p.path.clone()).unwrap();
+    assert_eq!(o.sessions, vec![sid.clone()]);
+    assert!(sdir.join("session.json").is_file());
+    let j = read_journal(&sdir.join("journal.jsonl")).unwrap();
+    assert!(matches!(j.last().map(|e| e.ev), Some(Event::Stop)));
+}

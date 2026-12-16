@@ -381,3 +381,24 @@ fn push(sh: &Shared, f: CapturedFrame) {
     q.frames.push_back(f);
     sh.cv.notify_all();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review I6: a corrupt packet now and then (routine on USB webcams) is skipped; only a run
+    /// of them, or another kind of error, ends the capture.
+    #[test]
+    fn isolated_bad_packets_are_skipped() {
+        let mut d = DecodeErrors::default();
+        for _ in 0..5 {
+            assert!(d.on_error(ff::Error::InvalidData).is_ok());
+            d.on_ok();
+        }
+        for _ in 1..MAX_BAD_PACKETS {
+            assert!(d.on_error(ff::Error::InvalidData).is_ok());
+        }
+        assert!(d.on_error(ff::Error::InvalidData).is_err());
+        assert!(DecodeErrors::default().on_error(ff::Error::Bug).is_err());
+    }
+}

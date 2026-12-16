@@ -107,3 +107,37 @@ fn preview_never_blocks_capture() {
     assert_eq!((p.width, p.height), (640, 360));
     assert!(preview.dropped() > 50, "unread previews are replaced, not queued");
 }
+
+/// Review I4: a camera that stops delivering (without an error) fails the next read after the
+/// stall timeout instead of blocking for ever.
+#[test]
+fn stalled_camera_errors_instead_of_hanging() {
+    // one frame every 10 s: after the first frame, the camera is silent
+    let mut spec = pattern(320, 180);
+    spec.want.fps = (1, 10);
+    let mut cam = CameraCapture::open(&spec, Arc::new(MonotonicClock::new())).unwrap();
+    cam.set_stall_timeout(Duration::from_secs(2));
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let first = cam.next_frame().map(|f| f.is_some());
+        let t = Instant::now();
+        let second = cam.next_frame().map(|f| f.is_some());
+        let _ = tx.send((first, second, t.elapsed()));
+    });
+    let (first, second, waited) = rx.recv_timeout(Duration::from_secs(8)).expect("next_frame hung");
+    assert!(matches!(first, Ok(true)), "{first:?}");
+    let e = second.expect_err("a stalled camera must fail the read");
+    assert!(e.to_string().contains("delivered nothing"), "{e}");
+    assert!(waited < Duration::from_secs(4), "{waited:?}");
+}
+
+/// Review I5: closing a camera waits (briefly) for its reader to release the device, so it can be
+/// opened again at once.
+#[test]
+fn close_releases_the_device() {
+    let cam = CameraCapture::open(&pattern(320, 180), Arc::new(MonotonicClock::new())).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let t = Instant::now();
+    assert!(cam.close(), "reader still running after close");
+    assert!(t.elapsed() < Duration::from_millis(1500), "{:?}", t.elapsed());
+}
