@@ -9,7 +9,7 @@ else. Remove the app afterwards with `sudo apt remove reaction-studio`.
 
 ## 0. What you need
 - The `.deb` from the lab build (its SHA-256 is in `docs/plan/STATUS.md`).
-- `scripts/hw-test-linux.sh` from the repository.
+- `scripts/hw-test-linux.sh` from the repository (needs `python3`; check with `python3 --version`).
 - A video to react to, a few minutes long, in `~/Videos` (any common format). Without one, the
   script makes a test video if `ffmpeg` is installed.
 - Headphones, so the video's sound does not leak into the microphone.
@@ -43,7 +43,24 @@ the script made.
    - seek backwards once and forwards once with the position bar;
    - play one stretch of at least 30 s at 2×;
    - use "Pause recording" once, then resume.
-5. Press **Stop**. Expected: "Session saved", no error banner.
+5. Press **Stop**. Expected: the REC indicator goes away, no error banner, and the session appears
+   on the Export page.
+6. While recording, switch to the Export and Settings pages: the REC indicator stays visible in
+   the header.
+
+### 3b. Short sessions for the edge cases (about 1 minute each)
+- **Record mid-play at 2×:** play the video, set 2×, seek to about 1 minute, then press Record;
+  stop after 20 s and export. Expected: combined.mp4 starts at that point, at 2×, with no frozen
+  first frame.
+- **Record without preview and speak at once:** a fresh start of the app, press Record and talk
+  immediately. Note how long the indicator says "Starting…". Expected: your first words are in the
+  reaction video (note how many seconds are missing, if any).
+- **Change the microphone or gain after previewing, then record:** Expected: no "device busy"
+  error.
+- **Discard:** while recording, press Discard once: it asks "Confirm discard"; wait 5 s and it goes
+  back. Do not confirm.
+- **Close the window while recording:** reopen the app and the project. Expected: the session is
+  listed and exports normally.
 
 Write down anything odd: dropped-frame count, error banners, stutter in the preview, sound glitches,
 the app's memory use (`top`), and how warm the laptop gets.
@@ -83,6 +100,7 @@ fill in:
 | Install, `diagnostics`, `devices list` | PASS / FAIL, ids seen |
 | CLI 60 s recording (`report.md`) | PASS / FAIL, dropped frames |
 | App session 10 min | PASS / FAIL, notes |
+| Edge cases (3b): mid-play 2×, cold start lag, device change, discard, close | PASS / FAIL each, seconds of missing speech |
 | Mirror affects the preview only | PASS / FAIL |
 | Export times (reaction, combined) | seconds |
 | combined.mp4: 3 tracks, track 3 default, freezes/seeks/2× right | PASS / FAIL |
