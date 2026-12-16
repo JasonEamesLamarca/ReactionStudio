@@ -468,3 +468,49 @@ impl Drop for MicCapture {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status() -> Status {
+        Status {
+            failed: Mutex::new(None),
+            overruns: AtomicU64::new(0),
+            xruns: AtomicU64::new(0),
+            closed: AtomicBool::new(false),
+        }
+    }
+
+    fn failed(st: &Status) -> Option<String> {
+        st.failed.lock().unwrap().clone()
+    }
+
+    /// cpal reports a lost buffer (WASAPI data discontinuity, ALSA xrun) as `ErrorKind::Xrun`
+    /// and keeps the stream running: a glitch, counted, not the end of the recording.
+    #[test]
+    fn xrun_is_counted_not_fatal() {
+        let st = status();
+        on_stream_error(&st, cpal::Error::from(cpal::ErrorKind::Xrun));
+        on_stream_error(&st, cpal::Error::from(cpal::ErrorKind::Xrun));
+        assert_eq!(failed(&st), None);
+        assert_eq!(st.xruns.load(Ordering::Relaxed), 2);
+    }
+
+    /// A rerouted default device keeps streaming too.
+    #[test]
+    fn device_change_is_not_fatal() {
+        let st = status();
+        on_stream_error(&st, cpal::Error::from(cpal::ErrorKind::DeviceChanged));
+        assert_eq!(failed(&st), None);
+    }
+
+    #[test]
+    fn lost_device_is_fatal() {
+        let st = status();
+        on_stream_error(&st, cpal::Error::from(cpal::ErrorKind::DeviceNotAvailable));
+        on_stream_error(&st, cpal::Error::from(cpal::ErrorKind::StreamInvalidated));
+        let f = failed(&st).expect("failure recorded");
+        assert!(f.contains("not available"), "first failure kept: {f}");
+    }
+}
