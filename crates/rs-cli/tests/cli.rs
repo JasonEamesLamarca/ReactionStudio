@@ -1,0 +1,448 @@
+//! End-to-end tests of the `reactionstudio` binary.
+use rs_testkit::fixtures::{AudioFixture, FixtureSpec, source_video};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+fn bin(home: &Path) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_reactionstudio"));
+    // keep the project index out of the real data dir; the model cache stays shared
+    c.env("XDG_DATA_HOME", home.join("data"));
+    c
+}
+
+fn run(home: &Path, args: &[&str]) -> Output {
+    let o = bin(home).args(args).output().unwrap();
+    eprintln!(
+        "$ reactionstudio {}\n-> {:?}\nstdout: {}\nstderr: {}",
+        args.join(" "),
+        o.status.code(),
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    o
+}
+
+fn ok_json(home: &Path, args: &[&str]) -> Value {
+    let o = run(home, args);
+    assert_eq!(o.status.code(), Some(0), "{args:?} failed");
+    serde_json::from_slice(&o.stdout).expect("stdout is JSON")
+}
+
+fn source(dir: &Path, secs: f64) -> PathBuf {
+    let p = dir.join("source video.mp4");
+    source_video(
+        &p,
+        &FixtureSpec {
+            duration_s: secs,
+            fps: (30, 1),
+            width: 640,
+            height: 360,
+            audio: Some(AudioFixture {
+                sample_rate: 44_100,
+                channels: 2,
+                tone_hz: 440.0,
+                beep_every_s: 1.0,
+                beep_len_ms: 1000,
+            }),
+        },
+    )
+    .unwrap();
+    p
+}
+
+fn sim_spec(dir: &Path, end_s: f64, speech: Option<&Path>) -> PathBuf {
+    let mut v = serde_json::json!({
+        "script": {"end": (end_s * 1e9) as i64, "events": [{"t": 0, "ev": {"Play": {"src": 0}}}]},
+        "camera": {"width": 320, "height": 180, "fps": 30},
+        "mic": {"rate": 48000, "beeps": speech.is_none()}
+    });
+    if let Some(s) = speech {
+        v["mic"]["speech"] = Value::from(s.to_str().unwrap());
+        v["mic"]["speech_at_s"] = Value::from(1.5);
+    }
+    let p = dir.join("sim.json");
+    std::fs::write(&p, serde_json::to_vec_pretty(&v).unwrap()).unwrap();
+    p
+}
+
+fn ffprobe(path: &Path, extra: &[&str]) -> Value {
+    let o = Command::new("ffprobe")
+        .args(["-v", "error", "-of", "json", "-show_streams"])
+        .args(extra)
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    serde_json::from_slice(&o.stdout).unwrap()
+}
+
+fn title(s: &Value) -> Option<&str> {
+    s["tags"]["title"].as_str().or(s["tags"]["name"].as_str())
+}
+
+fn streams<'a>(v: &'a Value, kind: &str) -> Vec<&'a Value> {
+    v["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["codec_type"] == kind)
+        .collect()
+}
+
+#[test]
+fn end_to_end() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let src = source(h, 12.0);
+    let wav = h.join("speech.wav");
+    let st = Command::new("espeak-ng")
+        .args(["-s", "140", "-w"])
+        .arg(&wav)
+        .arg("this is a reaction studio test")
+        .status()
+        .expect("espeak-ng installed");
+    assert!(st.success());
+    let spec = sim_spec(h, 10.0, Some(&wav));
+    let proj = h.join("proj");
+    let p = proj.to_str().unwrap();
+
+    let c = ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "E2E",
+            "--json",
+        ],
+    );
+    assert_eq!(c["name"], "E2E");
+    let r = ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let sid = r["session"].as_str().unwrap().to_string();
+    let t = ok_json(
+        h,
+        &["transcribe", p, "--model", "base", "--download-model", "--json"],
+    );
+    let text = t["text"].as_str().unwrap().to_lowercase();
+    assert!(text.contains("test"), "transcript: {text}");
+    assert!(proj.join("transcripts").join(format!("{sid}.json")).is_file());
+
+    let out = ok_json(h, &["render", p, "--preset", "veryfast", "--json"]);
+    let combined = proj.join("exports/combined.mp4");
+    let reaction = proj.join("exports/reaction.mp4");
+    assert!(combined.is_file() && reaction.is_file(), "{out}");
+    assert_eq!(out["subtitles"].as_bool(), Some(true), "{out}");
+
+    // the ffprobe check from Task 8, plus the subtitle stream
+    let v = ffprobe(&combined, &[]);
+    assert_eq!(streams(&v, "video").len(), 1);
+    assert_eq!(streams(&v, "video")[0]["codec_name"], "h264");
+    let a = streams(&v, "audio");
+    let titles: Vec<_> = a.iter().map(|s| title(s)).collect();
+    assert_eq!(
+        titles,
+        [
+            Some("Original Audio"),
+            Some("Commentary"),
+            Some("Commentary + Original")
+        ]
+    );
+    let defaults: Vec<_> = a.iter().map(|s| s["disposition"]["default"].as_i64()).collect();
+    assert_eq!(defaults, [Some(0), Some(0), Some(1)]);
+    assert!(a.iter().all(|s| s["codec_name"] == "aac"));
+    let s = streams(&v, "subtitle");
+    assert_eq!(s.len(), 1, "combined.mp4 subtitle streams");
+    assert_eq!(s[0]["codec_name"], "mov_text");
+    let pk = ffprobe(&combined, &["-select_streams", "s", "-show_packets"]);
+    assert!(
+        !pk["packets"].as_array().unwrap().is_empty(),
+        "no subtitle packets"
+    );
+    let rv = ffprobe(&reaction, &[]);
+    assert_eq!(streams(&rv, "audio").len(), 1);
+    assert_eq!(streams(&rv, "subtitle").len(), 1, "reaction.mp4 subtitle streams");
+
+    let vtt = h.join("out.vtt");
+    ok_json(
+        h,
+        &[
+            "subtitles",
+            "export",
+            p,
+            "--format",
+            "vtt",
+            "--timeline",
+            "combined",
+            "-o",
+            vtt.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let vt = std::fs::read_to_string(&vtt).unwrap();
+    assert!(vt.starts_with("WEBVTT") && vt.contains("-->"), "{vt}");
+
+    let mix = h.join("mix");
+    ok_json(h, &["audio", "mix", p, "-o", mix.to_str().unwrap(), "--json"]);
+    for f in ["original.m4a", "commentary.m4a", "commentary_original.m4a"] {
+        assert_eq!(streams(&ffprobe(&mix.join(f), &[]), "audio").len(), 1, "{f}");
+    }
+
+    let tl = h.join("timeline.json");
+    ok_json(
+        h,
+        &[
+            "export",
+            p,
+            "--asset",
+            "timeline",
+            "-o",
+            tl.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let tv: Value = serde_json::from_slice(&std::fs::read(&tl).unwrap()).unwrap();
+    assert!(!tv["segments"].as_array().unwrap().is_empty());
+
+    let val = ok_json(h, &["project", "validate", p, "--json"]);
+    assert_eq!(val["valid"], true, "{val}");
+    let list = ok_json(h, &["project", "list", "--json"]);
+    assert_eq!(list["projects"].as_array().unwrap().len(), 1, "{list}");
+}
+
+#[test]
+fn json_errors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let p = h.join("proj");
+    let o = run(
+        h,
+        &[
+            "project",
+            "create",
+            p.to_str().unwrap(),
+            "--source",
+            "/nonexistent/x.mp4",
+            "--name",
+            "x",
+            "--json",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(3));
+    assert!(o.stdout.is_empty());
+    let e: Value = serde_json::from_slice(&o.stderr).expect("stderr is JSON");
+    assert_eq!(e["error"]["code"], "invalid_input");
+    assert!(
+        e["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("/nonexistent/x.mp4")
+    );
+    assert!(!p.join("project.json").exists());
+
+    // usage errors: exit 2, JSON too
+    let o = run(h, &["render", "--json", "--corner", "middle"]);
+    assert_eq!(o.status.code(), Some(2));
+    let e: Value = serde_json::from_slice(&o.stderr).expect("stderr is JSON");
+    assert_eq!(e["error"]["code"], "usage");
+
+    // a project dir that does not exist
+    let o = run(h, &["render", h.join("nope").to_str().unwrap(), "--json"]);
+    assert_eq!(o.status.code(), Some(3));
+    serde_json::from_slice::<Value>(&o.stderr).expect("stderr is JSON");
+}
+
+#[cfg(unix)]
+#[test]
+fn sigint_render() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let src = source(h, 40.0);
+    let spec = sim_spec(h, 40.0, None);
+    let proj = h.join("proj");
+    let p = proj.to_str().unwrap();
+    ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "S",
+            "--json",
+        ],
+    );
+    ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
+
+    let exports = proj.join("exports");
+    let mut child = bin(h)
+        .args(["render", p, "--json"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let staged = |d: &Path| {
+        std::fs::read_dir(d)
+            .map(|it| {
+                it.filter_map(|e| e.ok())
+                    .any(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+            })
+            .unwrap_or(false)
+    };
+    let t0 = Instant::now();
+    while !staged(&exports) {
+        assert!(t0.elapsed() < Duration::from_secs(60), "render never started");
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "render finished before SIGINT"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let st = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let o = child.wait_with_output().unwrap();
+    eprintln!("stderr: {}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(o.status.code(), Some(5));
+    let e: Value = serde_json::from_slice(&o.stderr).expect("stderr is JSON");
+    assert_eq!(e["error"]["code"], "cancelled");
+    assert!(!exports.join("combined.mp4").exists());
+    assert!(!staged(&exports), "temp files left in exports/");
+}
+
+#[test]
+fn diagnostics_reports_gpl_x264() {
+    let tmp = tempfile::tempdir().unwrap();
+    let v = ok_json(tmp.path(), &["diagnostics", "--json"]);
+    let lic = v["ffmpeg"]["license"].as_str().unwrap();
+    let conf = v["ffmpeg"]["configuration"].as_str().unwrap();
+    assert!(lic.contains("GPL"), "{lic}");
+    assert!(
+        conf.contains("--enable-libx264") && conf.contains("--enable-gpl"),
+        "{conf}"
+    );
+    assert!(!conf.contains("--enable-nonfree"), "{conf}");
+    for e in ["libx264", "aac", "mov_text", "subrip"] {
+        assert_eq!(v["encoders"][e], true, "encoder {e}");
+    }
+    assert!(v["cpu"]["logical"].as_u64().unwrap() >= 1);
+    assert!(v["disk"]["free_bytes"].as_u64().is_some(), "{v}");
+}
+
+fn sha(p: &Path) -> Vec<u8> {
+    let o = Command::new("sha256sum").arg(p).output().unwrap();
+    o.stdout
+}
+
+/// `-o` must never replace the original video or a session's captures (spec §14).
+#[test]
+fn outputs_never_overwrite_originals() {
+    let tmp = tempfile::tempdir().unwrap();
+    let h = tmp.path();
+    let src = source(h, 4.0);
+    let spec = sim_spec(h, 3.0, None);
+    let proj = h.join("proj");
+    let p = proj.to_str().unwrap();
+    ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "G",
+            "--json",
+        ],
+    );
+    let r = ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let mic = proj
+        .join("sessions")
+        .join(r["session"].as_str().unwrap())
+        .join("mic.mkv");
+    let (src_sum, mic_sum) = (sha(&src), sha(&mic));
+    // the same file through a different spelling of the path
+    let src_alias = proj.join("..").join(src.file_name().unwrap());
+    for out in [&src, &src_alias, &mic] {
+        let o = run(
+            h,
+            &[
+                "export",
+                p,
+                "--asset",
+                "timeline",
+                "-o",
+                out.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        assert_eq!(o.status.code(), Some(3), "export -o {}", out.display());
+        let o = run(
+            h,
+            &[
+                "export",
+                p,
+                "--asset",
+                "camera",
+                "-o",
+                out.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        assert_eq!(o.status.code(), Some(3), "export camera -o {}", out.display());
+    }
+    let o = run(
+        h,
+        &[
+            "audio",
+            "mix",
+            p,
+            "-o",
+            mic.parent().unwrap().to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(3), "audio mix into the session directory");
+    assert_eq!(sha(&src), src_sum, "source changed");
+    assert_eq!(sha(&mic), mic_sum, "mic.mkv changed");
+}
