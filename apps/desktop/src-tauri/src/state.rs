@@ -60,6 +60,12 @@ impl From<Error> for ApiError {
     }
 }
 
+impl From<std::io::Error> for ApiError {
+    fn from(e: std::io::Error) -> ApiError {
+        Error::Io(e).into()
+    }
+}
+
 /// Where events for the UI go (Tauri's `emit` in the app).
 pub trait EventSink: Send + Sync {
     fn emit(&self, name: &str, payload: Value);
