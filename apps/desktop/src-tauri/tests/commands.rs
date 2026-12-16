@@ -307,8 +307,10 @@ fn project_settings_set_saves_export_settings() {
     let a = app();
     let p = new_project(&a);
     project::project_open(&a.st, p.path.clone()).unwrap();
-    let mut s = rs_export::ExportSettings::default();
-    s.crf = 30;
+    let mut s = rs_export::ExportSettings {
+        crf: 30,
+        ..Default::default()
+    };
     project::project_settings_set(&a.st, s.clone()).unwrap();
     let back = rs_project::store::load(Path::new(&p.path)).unwrap();
     assert_eq!(back.export, s);
