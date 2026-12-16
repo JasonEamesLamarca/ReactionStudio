@@ -623,8 +623,9 @@ fn layer_frames(p: &PipPlan) -> Vec<(&'static str, ff::frame::Video)> {
     if let (Some((.., sw, sh)), Some(a)) = (p.shadow, layout::shadow_alpha(p)) {
         out.push(("smask", yuva(sw, sh, [16, 128, 128], &a)));
     }
-    if let (Some((b, (.., ow, oh), _)), Some(a)) = (p.border, layout::border_alpha(p)) {
-        out.push(("bmask", yuva(ow, oh, layout::rgb_to_yuv(b.rgb), &a)));
+    if let (Some(b), Some(a)) = (p.border, layout::border_alpha(p)) {
+        let (.., ow, oh) = b.outer;
+        out.push(("bmask", yuva(ow, oh, layout::rgb_to_yuv(b.border.rgb), &a)));
     }
     out
 }

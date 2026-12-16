@@ -240,6 +240,17 @@ pub struct Geometry {
 pub const SHADOW_OFFSET: i32 = 6;
 pub const SHADOW_BLUR: u32 = 8;
 
+/// A rectangle whose x/y may be negative (clipped by the frame).
+pub type IRect = (i32, i32, u32, u32);
+
+/// The border ring: its colour and width, outer rectangle and outer shape.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BorderPlan {
+    pub border: Border,
+    pub outer: IRect,
+    pub shape: PipShape,
+}
+
 /// Where every part of a PiP goes. Rectangles are (x, y, w, h); x/y may be negative (clipped).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PipPlan {
@@ -247,8 +258,7 @@ pub struct PipPlan {
     pub pip: (u32, u32, u32, u32),
     pub shape: PipShape,
     pub opacity: f32,
-    /// The border ring: its outer rectangle and the outer shape.
-    pub border: Option<(Border, (i32, i32, u32, u32), PipShape)>,
+    pub border: Option<BorderPlan>,
     /// The shadow canvas (the outer shape blurred), offset below-right.
     pub shadow: Option<(i32, i32, u32, u32)>,
 }
@@ -260,9 +270,9 @@ impl PipPlan {
     }
 
     /// The outer rectangle and shape (with the border when there is one).
-    pub fn outer(&self) -> ((i32, i32, u32, u32), PipShape) {
+    pub fn outer(&self) -> (IRect, PipShape) {
         match self.border {
-            Some((_, r, s)) => (r, s),
+            Some(b) => (b.outer, b.shape),
             None => {
                 let (x, y, w, h) = self.pip;
                 ((x as i32, y as i32, w, h), self.shape)
@@ -299,7 +309,11 @@ pub fn pip_plan(l: &Layout, g: &Geometry) -> Option<PipPlan> {
             }
             s => s,
         };
-        (b, (x as i32 - bw as i32, y as i32 - bw as i32, ow, oh), outer_shape)
+        BorderPlan {
+            border: b,
+            outer: (x as i32 - bw as i32, y as i32 - bw as i32, ow, oh),
+            shape: outer_shape,
+        }
     });
     let mut plan = PipPlan {
         crop,
@@ -405,7 +419,11 @@ pub fn filter_spec(l: &Layout, g: &Geometry) -> (String, Vec<&'static str>) {
                 base = "b1".into();
                 labels.push("smask");
             }
-            if let Some((_, (ox, oy, _, _), _)) = p.border {
+            if let Some(BorderPlan {
+                outer: (ox, oy, _, _),
+                ..
+            }) = p.border
+            {
                 s += &format!("[{base}][bmask]overlay=x={ox}:y={oy}:format=yuv420[b2];");
                 base = "b2".into();
                 labels.push("bmask");
@@ -427,7 +445,11 @@ pub fn rgb_to_yuv(rgb: [u8; 3]) -> [u8; 3] {
 
 /// Alpha of the border ring (outer shape minus the PiP shape), `ow`×`oh`, row-major.
 pub fn border_alpha(p: &PipPlan) -> Option<Vec<u8>> {
-    let (_, (_, _, ow, oh), outer_shape) = p.border?;
+    let BorderPlan {
+        outer: (_, _, ow, oh),
+        shape: outer_shape,
+        ..
+    } = p.border?;
     let (.., pw, ph) = p.pip;
     let bw = ((ow - pw) / 2) as usize;
     let outer = pip_mask(ow, oh, outer_shape);
