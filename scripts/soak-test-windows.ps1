@@ -79,9 +79,19 @@ if ((Invoke-Cli 'create' @('project', 'create', $proj, '--source', $Source, '--n
 
 # record in the background and sample the recorder
 't,rss_mib,cpu_pct,free_disk_mib' | Set-Content -Encoding ASCII $csv
+# two 3 s pauses of the video (at 50 % and 90 %), so rs-sync-check has play and freeze segments
+$ns = { param([double]$x) [int64]($x * 1e9) }
+$ev = @(@{ t = 0; ev = @{ Play = @{ src = 0 } } })
+foreach ($f in 0.5, 0.9) {
+  $p = $Duration * $f
+  $ev += @{ t = (& $ns $p); ev = @{ Pause = @{ src = (& $ns $p) } } }
+  $ev += @{ t = (& $ns ($p + 3)); ev = @{ Play = @{ src = (& $ns $p) } } }
+}
+$events = Join-Path $Out 'events.json'
+ConvertTo-Json -Depth 6 -Compress @{ end = (& $ns $Duration); events = $ev } | Set-Content -Encoding ASCII $events
 $env:RS_TEST_DEVICES = '1'
 $rec = Start-Process -FilePath $Cli -PassThru -NoNewWindow `
-  -ArgumentList (Quote @('--json', 'session', 'record', $proj, '--live', '--camera', 'test', '--mic', 'test', '--duration', $Duration.ToString($inv))) `
+  -ArgumentList (Quote @('--json', 'session', 'record', $proj, '--live', '--camera', 'test-barcode', '--mic', 'test', '--script', $events, '--duration', $Duration.ToString($inv))) `
   -RedirectStandardOutput (Join-Path $Out 'record.json') -RedirectStandardError (Join-Path $Out 'record.err')
 $null = $rec.Handle  # keeps the exit code readable after the process ends
 $drive = (Get-Item $Out).PSDrive.Name

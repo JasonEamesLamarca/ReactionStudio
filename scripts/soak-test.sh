@@ -99,8 +99,18 @@ fi
 
 # record in the background and sample the recorder
 echo "t,rss_mib,cpu_pct,free_disk_mib" > "$csv"
-RS_TEST_DEVICES=1 "$cli" --json session record "$proj" --live --camera test --mic test \
-  --duration "$duration" > "$out/record.json" 2> "$out/record.err" &
+# two 3 s pauses of the video (at 50 % and 90 %), so rs-sync-check has play and freeze segments
+python3 - "$duration" > "$out/events.json" <<'PY'
+import json, sys
+d = float(sys.argv[1]); ns = lambda x: int(x * 1e9)
+ev = [{"t": 0, "ev": {"Play": {"src": 0}}}]
+for f in (0.5, 0.9):
+    p = d * f
+    ev += [{"t": ns(p), "ev": {"Pause": {"src": ns(p)}}}, {"t": ns(p + 3), "ev": {"Play": {"src": ns(p)}}}]
+print(json.dumps({"end": ns(d), "events": ev}))
+PY
+RS_TEST_DEVICES=1 "$cli" --json session record "$proj" --live --camera test-barcode --mic test \
+  --script "$out/events.json" --duration "$duration" > "$out/record.json" 2> "$out/record.err" &
 pid=$!
 hz=$(getconf CLK_TCK)
 t0=$(date +%s.%N)
