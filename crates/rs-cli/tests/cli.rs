@@ -359,9 +359,9 @@ fn diagnostics_reports_gpl_x264() {
     assert!(v["disk"]["free_bytes"].as_u64().is_some(), "{v}");
 }
 
+/// The file's full contents: comparing them proves the file is unchanged, on every platform.
 fn sha(p: &Path) -> Vec<u8> {
-    let o = Command::new("sha256sum").arg(p).output().unwrap();
-    o.stdout
+    std::fs::read(p).unwrap()
 }
 
 /// `-o` must never replace the original video or a session's captures (spec §14).
