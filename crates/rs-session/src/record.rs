@@ -412,8 +412,16 @@ mod tests {
         }
         drop(tx);
         let path = dir.path().join("mic.mkv");
-        let first = write_mic(rx, &path, AudioFormat { rate: 48_000, channels: 1 }, &mut |_| {})
-            .unwrap();
+        let first = write_mic(
+            rx,
+            &path,
+            AudioFormat {
+                rate: 48_000,
+                channels: 1,
+            },
+            &mut |_| {},
+        )
+        .unwrap();
         assert_eq!(first, Some(Ns(0)));
         assert!(std::fs::metadata(&path).unwrap().len() > 0);
     }
