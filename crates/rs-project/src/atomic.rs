@@ -62,7 +62,14 @@ fn replace(tmp: &Path, path: &Path) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(1);
     loop {
         // SAFETY: both are NUL-terminated UTF-16 strings that outlive the call.
-        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } != 0 {
+        if unsafe {
+            MoveFileExW(
+                from.as_ptr(),
+                to.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        } != 0
+        {
             return Ok(());
         }
         let e = std::io::Error::last_os_error();

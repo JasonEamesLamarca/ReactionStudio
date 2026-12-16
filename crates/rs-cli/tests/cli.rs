@@ -659,13 +659,30 @@ fn network_output_is_refused() {
     ok_json(
         h,
         &[
-            "session", "record", p, "--live", "--duration", "1", "--camera", "test", "--mic",
-            rs_capture::TEST_MIC, "--json",
+            "session",
+            "record",
+            p,
+            "--live",
+            "--duration",
+            "1",
+            "--camera",
+            "test",
+            "--mic",
+            rs_capture::TEST_MIC,
+            "--json",
         ],
     );
     let o = run(
         h,
-        &["export", p, "--asset", "timeline", "-o", r"\\server\share\timeline.json", "--json"],
+        &[
+            "export",
+            p,
+            "--asset",
+            "timeline",
+            "-o",
+            r"\\server\share\timeline.json",
+            "--json",
+        ],
     );
     assert_ne!(o.status.code(), Some(0));
     let err = String::from_utf8_lossy(&o.stderr);

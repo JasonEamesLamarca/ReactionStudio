@@ -59,7 +59,9 @@ fn mapped_drive_is_refused() {
         .unwrap();
     assert!(st.success(), "net use {drive} failed");
     let r = check_local(Path::new(&format!("{drive}\\Windows\\a.mp4")));
-    let _ = Command::new("net").args(["use", &drive, "/delete", "/y"]).status();
+    let _ = Command::new("net")
+        .args(["use", &drive, "/delete", "/y"])
+        .status();
     let e = r.expect_err("mapped drive accepted");
     assert!(e.to_string().contains(NETWORK_PATH_MESSAGE), "{e}");
 }
