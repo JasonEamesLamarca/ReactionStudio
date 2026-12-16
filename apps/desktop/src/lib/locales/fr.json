@@ -181,5 +181,12 @@
   "subs.outline": "Contour",
   "subs.margin": "Marge vertical",
   "subs.preview": "Aperçu des sous-titres",
-  "subs.saveStyle": "Enregistrer le style"
+  "subs.saveStyle": "Enregistrer le style",
+  "projects.duplicate": "Dupliquer",
+  "projects.copyName": "{name} (copie)",
+  "projects.archive": "Archiver",
+  "projects.archiving": "Archivage…",
+  "projects.archived": "{files} fichiers archivés ({mb} Mo) dans {path}",
+  "projects.includeSource": "Inclure la vidéo originale dans les archives",
+  "projects.restore": "Restaurer…"
 }

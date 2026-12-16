@@ -138,11 +138,22 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
             source_path.display()
         )));
     }
+    let dir = new_folder(st, name)?;
+    let p = Project::new(name, SourceRef::from_file(&source_path)?);
+    save(&dir, &p)?;
+    touch_index(st, &p, &dir);
+    let d = dto(&dir, &p);
+    *lock(&st.inner.project) = Some(OpenProject { dir, p });
+    Ok(d)
+}
+
+/// A folder under the projects folder named after `name` that does not exist yet.
+fn new_folder(st: &AppState, name: &str) -> ApiResult<PathBuf> {
     let root = &st.inner.cfg.projects_dir;
     std::fs::create_dir_all(root)?;
     let root = std::path::absolute(root)?;
     let base = folder_name(name);
-    let dir = (1..)
+    Ok((1..)
         .map(|n| {
             if n == 1 {
                 root.join(&base)
@@ -151,13 +162,56 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
             }
         })
         .find(|d| !d.exists())
-        .unwrap_or_else(|| root.join(uuid::Uuid::new_v4().to_string()));
-    let p = Project::new(name, SourceRef::from_file(&source_path)?);
-    save(&dir, &p)?;
-    touch_index(st, &p, &dir);
-    let d = dto(&dir, &p);
-    *lock(&st.inner.project) = Some(OpenProject { dir, p });
-    Ok(d)
+        .unwrap_or_else(|| root.join(uuid::Uuid::new_v4().to_string())))
+}
+
+/// Copy the project in `path` to a new folder under the projects folder (see
+/// `rs_project::ops::duplicate`). Returns the updated project list.
+pub fn project_duplicate(st: &AppState, path: PathBuf, name: String) -> ApiResult<Vec<ProjectEntry>> {
+    rs_core::paths::check_local(&path)?;
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err(ApiError::invalid("the project name is empty"));
+    }
+    let dst = new_folder(st, &name)?;
+    std::fs::create_dir_all(&st.inner.cfg.data_dir)?;
+    rs_project::ops::duplicate(&path, &dst, &name, &index(st)?)?;
+    project_list(st)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchiveDto {
+    pub files: usize,
+    pub bytes: u64,
+}
+
+/// Write the project in `path` to the zip file `out`, with the original video if
+/// `include_source` (see `rs_project::ops::archive`).
+pub fn project_archive(_st: &AppState, path: PathBuf, out: PathBuf, include_source: bool) -> ApiResult<ArchiveDto> {
+    rs_core::paths::check_local(&path)?;
+    let o = rs_project::ops::ArchiveOptions {
+        include_source,
+        include_exports: false,
+    };
+    let r = rs_project::ops::archive(&path, &out, &o)?;
+    Ok(ArchiveDto {
+        files: r.files,
+        bytes: r.bytes,
+    })
+}
+
+/// Unpack the project archive `zip` into a new folder under the projects folder (see
+/// `rs_project::ops::restore`). Returns the updated project list.
+pub fn project_restore(st: &AppState, zip: PathBuf) -> ApiResult<Vec<ProjectEntry>> {
+    rs_core::paths::check_local(&zip)?;
+    let stem = zip
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Restored".into());
+    let dst = new_folder(st, &stem)?;
+    std::fs::create_dir_all(&st.inner.cfg.data_dir)?;
+    rs_project::ops::restore(&zip, &dst, &index(st)?)?;
+    project_list(st)
 }
 
 /// Open the project in `path`; it becomes the open project.

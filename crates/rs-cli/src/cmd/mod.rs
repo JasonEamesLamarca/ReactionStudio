@@ -33,6 +33,21 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
         Cmd::Project {
             cmd: ProjectCmd::List,
         } => project::list(),
+        Cmd::Project {
+            cmd: ProjectCmd::Duplicate { src, dst, name },
+        } => project::duplicate(&src, &dst, &name),
+        Cmd::Project {
+            cmd:
+                ProjectCmd::Archive {
+                    dir,
+                    output,
+                    include_source,
+                    include_exports,
+                },
+        } => project::archive(&dir, &output, include_source, include_exports),
+        Cmd::Project {
+            cmd: ProjectCmd::Restore { zip, dst },
+        } => project::restore(&zip, &dst),
         Cmd::Session {
             cmd:
                 SessionCmd::Record {

@@ -156,6 +156,28 @@ enum ProjectCmd {
     },
     /// Projects in the index, most recent first.
     List,
+    /// Copy a project into a new folder: new id, sessions, transcripts and subtitles; no exports;
+    /// the original video is referenced, not copied.
+    Duplicate {
+        src: PathBuf,
+        dst: PathBuf,
+        #[arg(long)]
+        name: String,
+    },
+    /// Write the project to a zip archive (project files at its root).
+    Archive {
+        dir: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        /// Store the original video in the archive (`media/<file name>`).
+        #[arg(long)]
+        include_source: bool,
+        /// Include `exports/`.
+        #[arg(long)]
+        include_exports: bool,
+    },
+    /// Unpack a project archive into a new (or empty) folder.
+    Restore { zip: PathBuf, dst: PathBuf },
 }
 
 #[derive(Subcommand)]

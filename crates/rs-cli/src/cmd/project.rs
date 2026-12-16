@@ -1,4 +1,4 @@
-//! `project create|validate|list` and `session record`.
+//! `project create|validate|list|duplicate|archive|restore` and `session record`.
 use super::{open_project, secs};
 use crate::{Ctx, Out};
 use ffmpeg_next as ff;
@@ -84,6 +84,39 @@ pub fn validate(dir: &Path) -> Result<Out> {
         text,
         code: if issues.is_empty() { 0 } else { 3 },
     })
+}
+
+pub fn duplicate(src: &Path, dst: &Path, name: &str) -> Result<Out> {
+    let idx = Index::open(&Index::default_path()?)?;
+    let p = rs_project::ops::duplicate(src, dst, name, &idx)?;
+    let abs = std::path::absolute(dst)?;
+    Ok(Out::ok(
+        json!({"id": p.id, "name": p.name, "path": abs}),
+        format!("copied to '{}' ({}) in {}", p.name, p.id, abs.display()),
+    ))
+}
+
+pub fn archive(dir: &Path, out: &Path, include_source: bool, include_exports: bool) -> Result<Out> {
+    let o = rs_project::ops::ArchiveOptions {
+        include_source,
+        include_exports,
+    };
+    let r = rs_project::ops::archive(dir, out, &o)?;
+    let abs = std::path::absolute(out)?;
+    Ok(Out::ok(
+        json!({"path": abs, "files": r.files, "bytes": r.bytes}),
+        format!("wrote {} files ({} bytes) to {}", r.files, r.bytes, abs.display()),
+    ))
+}
+
+pub fn restore(zip: &Path, dst: &Path) -> Result<Out> {
+    let idx = Index::open(&Index::default_path()?)?;
+    let p = rs_project::ops::restore(zip, dst, &idx)?;
+    let abs = std::path::absolute(dst)?;
+    Ok(Out::ok(
+        json!({"id": p.id, "name": p.name, "path": abs}),
+        format!("restored '{}' ({}) in {}", p.name, p.id, abs.display()),
+    ))
 }
 
 pub fn list() -> Result<Out> {

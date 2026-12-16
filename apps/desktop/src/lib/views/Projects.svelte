@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { open, save } from "@tauri-apps/plugin-dialog";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { t } from "../i18n";
   import { api, type ProjectEntry } from "../api";
@@ -12,6 +12,9 @@
   let name = $state("");
   let source = $state<string | null>(null);
   let unlisten: (() => void) | undefined;
+  let includeSource = $state(false);
+  let busy = $state(false);
+  let notice = $state("");
 
   onMount(async () => {
     entries = (await attempt(api.projectList())) ?? [];
@@ -33,6 +36,32 @@
   async function choose() {
     const f = await attempt(open({ multiple: false, directory: false, filters: [{ name: $t("projects.video"), extensions: VIDEO }] }));
     if (typeof f === "string") pick(f);
+  }
+
+  async function duplicate(e: ProjectEntry) {
+    busy = true;
+    const list = await attempt(api.projectDuplicate(e.path, $t("projects.copyName", { name: e.name })));
+    busy = false;
+    if (list) entries = list;
+  }
+
+  async function archive(e: ProjectEntry) {
+    const out = await attempt(save({ defaultPath: `${e.name}.zip`, filters: [{ name: "Zip", extensions: ["zip"] }] }));
+    if (typeof out !== "string") return;
+    busy = true;
+    notice = $t("projects.archiving");
+    const r = await attempt(api.projectArchive(e.path, out, includeSource));
+    busy = false;
+    notice = r ? $t("projects.archived", { files: r.files, mb: (r.bytes / 1e6).toFixed(1), path: out }) : "";
+  }
+
+  async function restore() {
+    const zip = await attempt(open({ multiple: false, directory: false, filters: [{ name: "Zip", extensions: ["zip"] }] }));
+    if (typeof zip !== "string") return;
+    busy = true;
+    const list = await attempt(api.projectRestore(zip));
+    busy = false;
+    if (list) entries = list;
   }
 
   async function create() {
@@ -59,6 +88,11 @@
     <button type="button" disabled={!source} onclick={create}>{$t("projects.create")}</button>
   </div>
 </section>
+<div class="row">
+  <button type="button" disabled={busy} onclick={restore}>{$t("projects.restore")}</button>
+  <label><input type="checkbox" bind:checked={includeSource} /> {$t("projects.includeSource")}</label>
+</div>
+<p role="status">{notice}</p>
 {#if entries.length === 0}
   <p>{$t("projects.empty")}</p>
 {:else}
@@ -69,6 +103,8 @@
         <span class="path">{e.path}</span>
         {#if e.exists}
           <button type="button" aria-label={`${$t("projects.open")} ${e.name}`} onclick={() => openProject(e.path)}>{$t("projects.open")}</button>
+          <button type="button" disabled={busy} aria-label={`${$t("projects.duplicate")} ${e.name}`} onclick={() => duplicate(e)}>{$t("projects.duplicate")}</button>
+          <button type="button" disabled={busy} aria-label={`${$t("projects.archive")} ${e.name}…`} onclick={() => archive(e)}>{$t("projects.archive")}…</button>
         {:else}
           <span>{$t("projects.missing")}</span>
         {/if}

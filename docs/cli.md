@@ -20,6 +20,9 @@ reactionstudio media inspect <file|url> [--allow-remote]
 reactionstudio project create <dir> --source <file> --name <name>
 reactionstudio project validate <dir>
 reactionstudio project list
+reactionstudio project duplicate <src> <dst> --name <name>
+reactionstudio project archive <dir> -o <file.zip> [--include-source] [--include-exports]
+reactionstudio project restore <file.zip> <dst>
 reactionstudio session record <project> --simulate <spec.json>
 reactionstudio session record <project> --live --duration <s> [--camera <id>|test] [--mic <id>|default] [--script <events.json>]
 reactionstudio devices list
@@ -51,6 +54,13 @@ Without `--session`, commands use the most recent session.
 - `audio mix` writes `original.m4a`, `commentary.m4a` and `commentary_original.m4a` (the ducked mix).
 - `transcribe` never downloads a model unless `--download-model` is given. Models are checked against
   pinned SHA-256 hashes and cached in `$XDG_CACHE_HOME/reactionstudio/models`.
+- `project duplicate` copies `sessions/`, `transcripts/` and `subtitles/` into `<dst>` (absent or
+  empty) under a new id; `exports/` is not copied and the original video is referenced, not copied.
+  `project archive` writes a zip with the project files at its root (see `docs/project-format.md`);
+  the project itself is only read. `project restore` unpacks one into `<dst>` (absent or empty),
+  refusing entries that would land outside it, damaged archives and an included video whose SHA-256
+  differs from the recorded one; nothing is left behind on failure. A restored project whose id is
+  already in the index gets a new id. All three register the result in the index.
 - `project create` and `session record` register the project in the index
   (`$XDG_DATA_HOME/reactionstudio/index.sqlite`); `project list` reads it. If the index cannot be
   written, the command still succeeds and reports a warning.

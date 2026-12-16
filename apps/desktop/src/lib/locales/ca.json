@@ -181,5 +181,12 @@
   "subs.outline": "Contorn",
   "subs.margin": "Marge vertical",
   "subs.preview": "Previsualització dels subtítols",
-  "subs.saveStyle": "Desa l’estil"
+  "subs.saveStyle": "Desa l’estil",
+  "projects.duplicate": "Duplica",
+  "projects.copyName": "{name} (còpia)",
+  "projects.archive": "Arxiva",
+  "projects.archiving": "Arxivant…",
+  "projects.archived": "S’han arxivat {files} fitxers ({mb} MB) a {path}",
+  "projects.includeSource": "Inclou el vídeo original als arxius",
+  "projects.restore": "Restaura…"
 }

@@ -70,6 +70,9 @@ commands! {
     project_list() -> Vec<project::ProjectEntry> = project::project_list;
     project_create(source_path: PathBuf, name: String) -> project::ProjectDto = project::project_create;
     project_open(path: PathBuf) -> project::ProjectDto = project::project_open;
+    project_duplicate(path: PathBuf, name: String) -> Vec<project::ProjectEntry> = project::project_duplicate;
+    project_archive(path: PathBuf, out: PathBuf, include_source: bool) -> project::ArchiveDto = project::project_archive;
+    project_restore(zip: PathBuf) -> Vec<project::ProjectEntry> = project::project_restore;
     project_settings_set(export: ExportSettings) -> project::ProjectDto = project::project_settings_set;
     media_inspect(path: PathBuf) -> project::MediaInfoDto = project::media_inspect;
     player_open(project: PathBuf) -> player::PlayerInfo = player::player_open;
@@ -105,6 +108,9 @@ pub fn run() {
             project_list,
             project_create,
             project_open,
+            project_duplicate,
+            project_archive,
+            project_restore,
             project_settings_set,
             media_inspect,
             player_open,

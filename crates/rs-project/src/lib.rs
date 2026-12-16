@@ -2,4 +2,5 @@
 pub mod atomic;
 pub mod format;
 pub mod guard;
+pub mod ops;
 pub mod store;

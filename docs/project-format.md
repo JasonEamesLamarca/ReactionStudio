@@ -76,3 +76,22 @@ cues are generated from the transcript). A new transcription never replaces this
 | `cues` | array of `{"start", "end", "text"}` | Session clock, nanoseconds. In order, `start < end`, no overlaps, text not empty (lines separated by `\n`). |
 | `style` | object | `font`, `size` (ASS script pixels on a 384×288 script, 1–200), `rgb`, `background` (`null` or `[r, g, b]`: an opaque box instead of an outline), `opacity` 0–1, `align` (`"Bottom"`, `"Middle"`, `"Top"`), `outline`, `margin_v`. Missing = the Plan 3 default (Arial 16, white, outline 1, bottom). |
 | `edited` | boolean | Set by every edit. |
+
+## Project archives (`project archive`)
+
+A zip file with the project at its root:
+
+```
+project.json            # as on disk, except source.location (below)
+sessions/<uuid>/...
+transcripts/<uuid>.json
+subtitles/...
+exports/...             # only with --include-exports
+media/<file name>       # only with --include-source: the original video, stored uncompressed
+```
+
+With `--include-source`, the archived `source.location` is `media/<file name>`; otherwise it is the
+absolute path of the original video, which must still be there after a restore. Text files are
+deflated; media are stored. Restoring checks every entry name (no absolute paths, `..`, backslashes or
+links) before writing anything, extracts into a hidden folder beside the destination, checks an
+included video against `source.sha256` and `source.size`, and only then renames the folder into place.

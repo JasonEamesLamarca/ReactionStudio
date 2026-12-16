@@ -137,6 +137,10 @@ export const api = {
   projectList: () => invoke<ProjectEntry[]>("project_list"),
   projectCreate: (sourcePath: string, name: string) => invoke<Project>("project_create", { sourcePath, name }),
   projectOpen: (path: string) => invoke<Project>("project_open", { path }),
+  projectDuplicate: (path: string, name: string) => invoke<ProjectEntry[]>("project_duplicate", { path, name }),
+  projectArchive: (path: string, out: string, includeSource: boolean) =>
+    invoke<{ files: number; bytes: number }>("project_archive", { path, out, includeSource }),
+  projectRestore: (zip: string) => invoke<ProjectEntry[]>("project_restore", { zip }),
   projectSettingsSet: (exp: ExportSettings) => invoke<Project>("project_settings_set", { export: exp }),
   playerOpen: (project: string) => invoke<PlayerInfo>("player_open", { project }),
   playerCmd: (cmd: PlayerCmd) => invoke<PlayerState>("player_cmd", { cmd }),
