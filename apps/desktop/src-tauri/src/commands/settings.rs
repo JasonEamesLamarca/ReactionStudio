@@ -1,0 +1,76 @@
+//! App settings, stored atomically as `settings.json` in the app config directory.
+use crate::state::{ApiError, ApiResult, AppState, lock};
+use rs_project::atomic::atomic_write;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const LANGUAGES: [&str; 4] = ["en", "es", "ca", "fr"];
+pub const THEMES: [&str; 3] = ["system", "light", "dark"];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// system, light or dark.
+    pub theme: String,
+    /// en, es, ca or fr.
+    pub language: String,
+    /// Advanced mode shows gain, frame step and track menus.
+    pub advanced: bool,
+    /// Whisper models folder; None = the default cache folder.
+    pub models_dir: Option<PathBuf>,
+    /// The user agreed to download Whisper models when one is missing.
+    pub model_download: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: "system".into(),
+            language: "en".into(),
+            advanced: false,
+            models_dir: None,
+            model_download: false,
+        }
+    }
+}
+
+fn path(dir: &Path) -> PathBuf {
+    dir.join("settings.json")
+}
+
+/// Saved settings; missing or unreadable settings give the defaults.
+pub(crate) fn load(dir: &Path) -> Settings {
+    std::fs::read(path(dir))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
+        .filter(|s| validate(s).is_ok())
+        .unwrap_or_default()
+}
+
+fn validate(s: &Settings) -> ApiResult<()> {
+    if !THEMES.contains(&s.theme.as_str()) {
+        return Err(ApiError::invalid(format!("unknown theme '{}'", s.theme)));
+    }
+    if !LANGUAGES.contains(&s.language.as_str()) {
+        return Err(ApiError::invalid(format!("unsupported language '{}'", s.language)));
+    }
+    if let Some(d) = &s.models_dir
+        && !d.is_absolute()
+    {
+        return Err(ApiError::invalid("the models folder must be an absolute path"));
+    }
+    Ok(())
+}
+
+pub fn settings_get(st: &AppState) -> ApiResult<Settings> {
+    Ok(lock(&st.inner.settings).clone())
+}
+
+pub fn settings_set(st: &AppState, s: Settings) -> ApiResult<Settings> {
+    validate(&s)?;
+    let bytes = serde_json::to_vec_pretty(&s).map_err(|e| ApiError::new("processing", e.to_string()))?;
+    let mut cur = lock(&st.inner.settings);
+    atomic_write(&path(&st.inner.cfg.config_dir), &bytes)?;
+    *cur = s.clone();
+    Ok(s)
+}

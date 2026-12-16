@@ -91,7 +91,7 @@ fn source(dir: &Path) -> PathBuf {
 
 fn new_project(a: &App) -> project::ProjectDto {
     let src = source(a.tmp.path());
-    project::project_create(&a.st, src.to_string_lossy().into(), "Test".into()).unwrap()
+    project::project_create(&a.st, src, "Test".into()).unwrap()
 }
 
 static MIC: OnceLock<TestMic> = OnceLock::new();
@@ -156,7 +156,7 @@ fn project_create_missing_file_is_invalid() {
     let a = app();
     let e = project::project_create(&a.st, "/nonexistent/clip.mp4".into(), "X".into()).unwrap_err();
     assert_eq!(e.code, "invalid", "{e:?}");
-    let e = project::project_open(&a.st, a.tmp.path().join("nothing").to_string_lossy().into()).unwrap_err();
+    let e = project::project_open(&a.st, a.tmp.path().join("nothing")).unwrap_err();
     assert_eq!(e.code, "invalid", "{e:?}");
 }
 
@@ -164,7 +164,7 @@ fn project_create_missing_file_is_invalid() {
 fn media_inspect_reports_streams() {
     let a = app();
     let src = source(a.tmp.path());
-    let m = project::media_inspect(&a.st, src.to_string_lossy().into()).unwrap();
+    let m = project::media_inspect(&a.st, src).unwrap();
     assert!((m.duration_ms.unwrap() - 6000.0).abs() < 100.0, "{m:?}");
     assert_eq!(m.streams.iter().filter(|s| s.kind == "video").count(), 1);
     assert_eq!(m.streams.iter().filter(|s| s.kind == "audio").count(), 1);
@@ -246,7 +246,7 @@ fn export_combined_finishes_with_three_audio_tracks() {
     let sid = record_session(&a, &p);
     drop(_m);
     let out = a.tmp.path().join("out");
-    let job = export::export_start(&a.st, export::ExportKind::Combined, sid.clone(), out.to_string_lossy().into()).unwrap();
+    let job = export::export_start(&a.st, export::ExportKind::Combined, sid.clone(), out.clone()).unwrap();
     let done = a.ev.wait("job://done", 120.0, |v| v["id"] == job.as_str());
     let outputs: Vec<PathBuf> = serde_json::from_value(done["outputs"].clone()).unwrap();
     assert_eq!(outputs.len(), 1, "{done}");
@@ -254,7 +254,7 @@ fn export_combined_finishes_with_three_audio_tracks() {
     assert_eq!(audio_streams(&outputs[0]), 3);
     a.ev.wait("job://progress", 0.1, |v| v["id"] == job.as_str());
     // audio tracks as separate files
-    let job2 = export::export_start(&a.st, export::ExportKind::AudioTracks, sid, out.to_string_lossy().into()).unwrap();
+    let job2 = export::export_start(&a.st, export::ExportKind::AudioTracks, sid, out.clone()).unwrap();
     let done = a.ev.wait("job://done", 120.0, |v| v["id"] == job2.as_str());
     assert_eq!(done["outputs"].as_array().unwrap().len(), 3, "{done}");
 }
@@ -267,7 +267,7 @@ fn job_cancel_stops_export() {
     let sid = record_session(&a, &p);
     drop(_m);
     let out = a.tmp.path().join("out");
-    let job = export::export_start(&a.st, export::ExportKind::Combined, sid, out.to_string_lossy().into()).unwrap();
+    let job = export::export_start(&a.st, export::ExportKind::Combined, sid, out.clone()).unwrap();
     export::job_cancel(&a.st, job.clone()).unwrap();
     let f = a.ev.wait("job://failed", 60.0, |v| v["id"] == job.as_str());
     assert_eq!(f["error"]["code"], "cancelled", "{f}");
@@ -279,7 +279,7 @@ fn export_unknown_session_is_invalid() {
     let a = app();
     let p = new_project(&a);
     project::project_open(&a.st, p.path).unwrap();
-    let e = export::export_start(&a.st, export::ExportKind::Reaction, uuid::Uuid::new_v4().to_string(), a.tmp.path().to_string_lossy().into()).unwrap_err();
+    let e = export::export_start(&a.st, export::ExportKind::Reaction, uuid::Uuid::new_v4().to_string(), a.tmp.path().to_path_buf()).unwrap_err();
     assert_eq!(e.code, "invalid", "{e:?}");
 }
 

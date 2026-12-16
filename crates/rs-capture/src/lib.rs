@@ -6,6 +6,6 @@ pub mod mic;
 pub mod timing;
 
 pub use camera::{CameraBackend, CameraCapture, CameraSpec};
-pub use devices::{CameraInfo, MicInfo, list_cameras, list_mics};
+pub use devices::{CameraInfo, MicInfo, camera_spec, list_cameras, list_mics};
 pub use mic::{Meter, MicCapture, MicSpec};
 pub use timing::Mapper;

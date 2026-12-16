@@ -28,6 +28,14 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 rs-core.workspace = true
 rs-media.workspace = true
+rs-capture.workspace = true
+rs-export.workspace = true
+rs-player.workspace = true
+rs-project.workspace = true
+rs-session.workspace = true
+rs-subtitles.workspace = true
+rs-transcribe.workspace = true
+uuid.workspace = true
 tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
@@ -39,7 +47,3 @@ gtk = "0.18"
 serde_json.workspace = true
 tempfile.workspace = true
 rs-testkit.workspace = true
-rs-session.workspace = true
-rs-export.workspace = true
-rs-project.workspace = true
-uuid.workspace = true

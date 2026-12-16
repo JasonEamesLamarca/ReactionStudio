@@ -3,12 +3,12 @@
 use super::open_project;
 use super::project::index;
 use crate::{Ctx, Out};
-use rs_capture::{CameraBackend, CameraCapture, CameraSpec, MicCapture, MicSpec, list_cameras, list_mics};
+use rs_capture::{CameraCapture, MicCapture, MicSpec, camera_spec, list_cameras, list_mics};
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
 use rs_player::{NullOutput, Player, PlayerOptions};
 use rs_project::store::save;
-use rs_session::capture::{AudioFormat, VideoFormat};
+use rs_session::capture::AudioFormat;
 use rs_session::clock::{Clock, MonotonicClock};
 use rs_session::journal::Event;
 use rs_session::live::{LiveOptions, LiveSession, LiveState};
@@ -53,66 +53,6 @@ pub fn devices() -> Result<Out> {
         json!({"cameras": cj, "mics": mj, "warnings": warnings}),
         text.join("\n"),
     ))
-}
-
-/// The format to ask a camera for: 1280x720 at 30 fps when offered, else the largest offered size
-/// up to 1920x1080 at the rate closest to 30, else 1280x720 at 30 (the driver picks the nearest).
-fn camera_format(offered: &[VideoFormat]) -> VideoFormat {
-    let want = VideoFormat {
-        width: 1280,
-        height: 720,
-        fps: (30, 1),
-    };
-    let fps = |f: &VideoFormat| f.fps.0 as f64 / f.fps.1.max(1) as f64;
-    if offered
-        .iter()
-        .any(|f| f.width == 1280 && f.height == 720 && (fps(f) - 30.0).abs() < 0.5)
-    {
-        return want;
-    }
-    offered
-        .iter()
-        .filter(|f| f.width <= 1920 && f.height <= 1080 && fps(f) >= 14.0)
-        .max_by(|a, b| {
-            (a.width * a.height)
-                .cmp(&(b.width * b.height))
-                .then((fps(b) - 30.0).abs().total_cmp(&(fps(a) - 30.0).abs()))
-        })
-        .copied()
-        .unwrap_or(want)
-}
-
-fn camera_spec(id: Option<&str>) -> Result<CameraSpec> {
-    match id {
-        Some("test") => Ok(CameraSpec {
-            backend: CameraBackend::TestPattern,
-            want: VideoFormat {
-                width: 640,
-                height: 360,
-                fps: (30, 1),
-            },
-        }),
-        Some(dev) => {
-            let offered = list_cameras()?
-                .into_iter()
-                .find(|c| c.id == dev)
-                .map(|c| c.formats)
-                .unwrap_or_default();
-            Ok(CameraSpec {
-                backend: CameraBackend::V4l2 { device: dev.into() },
-                want: camera_format(&offered),
-            })
-        }
-        None => {
-            let c = list_cameras()?.into_iter().next().ok_or_else(|| {
-                Error::Unsupported("no camera found (`--camera test` records a test pattern)".into())
-            })?;
-            Ok(CameraSpec {
-                want: camera_format(&c.formats),
-                backend: CameraBackend::V4l2 { device: c.id },
-            })
-        }
-    }
 }
 
 pub struct LiveArgs<'a> {
