@@ -643,7 +643,7 @@ fn recording_started_mid_play_journals_the_player_state() {
     let a = app();
     let p = new_project(&a);
     player::player_open(&a.st, p.path.clone()).unwrap();
-    player::player_cmd(&a.st, player::PlayerCmd::Seek { to_ms: 2000 }).unwrap();
+    player::player_cmd(&a.st, player::PlayerCmd::Seek { to_ms: 2000.0 }).unwrap();
     player::player_cmd(&a.st, player::PlayerCmd::Rate { r: 2.0 }).unwrap();
     player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap();
     std::thread::sleep(Duration::from_millis(300));
