@@ -454,6 +454,10 @@ fn stage_compose_mirrors_preview_only() {
         width_frac: 0.5,
         margin_px: 0,
         opacity: 1.0,
+        shape: Default::default(),
+        border: None,
+        shadow: false,
+        crop: Default::default(),
     };
     // the pip is the bottom-right 32x18 quarter
     let plain = rs_app::stage::compose(Some(&base), Some(&cam), &layout, false).unwrap();
@@ -919,4 +923,47 @@ fn export_into_long_path() {
         }
         Err(e) => assert!(e.code == "invalid" || e.code == "io", "{e:?}"),
     }
+}
+
+#[test]
+fn layout_presets_persist_and_validate() {
+    use rs_export::layout::{Corner, Layout, PipPos};
+    let a = app();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    assert!(s.layout_presets.is_empty());
+    s.layout_presets = vec![
+        settings::LayoutPreset {
+            name: "Round".into(),
+            layout: Layout::Pip {
+                pos: PipPos::Corner(Corner::TopLeft),
+                width_frac: 0.3,
+                margin_px: 10,
+                opacity: 1.0,
+                shape: rs_export::layout::PipShape::Circle,
+                border: None,
+                shadow: true,
+                crop: Default::default(),
+            },
+        },
+        settings::LayoutPreset {
+            name: "Split".into(),
+            layout: Layout::Split,
+        },
+    ];
+    settings::settings_set(&a.st, s.clone()).unwrap();
+    for bad in ["", "Round"] {
+        let mut b = s.clone();
+        b.layout_presets.push(settings::LayoutPreset {
+            name: bad.into(),
+            layout: Layout::OriginalOnly,
+        });
+        assert_eq!(
+            settings::settings_set(&a.st, b).unwrap_err().code,
+            "invalid",
+            "preset name '{bad}' (empty or duplicate)"
+        );
+    }
+    let App { tmp, .. } = a;
+    let b = app_in(tmp);
+    assert_eq!(settings::settings_get(&b.st).unwrap().layout_presets, s.layout_presets);
 }

@@ -142,6 +142,10 @@ fn rerender_with_new_layout() {
         width_frac: 0.25,
         margin_px: 24,
         opacity: 1.0,
+        shape: Default::default(),
+        border: None,
+        shadow: false,
+        crop: Default::default(),
     };
     save(&dir, &p).unwrap();
     let p = load(&dir).unwrap();
@@ -204,4 +208,51 @@ fn index_lists_saved_projects() {
         (all[0].id, all[0].name.as_str(), all[0].path.as_path()),
         (p.id, "Test", dir.as_path())
     );
+}
+
+/// A `project.json` written by the CLI at b894b97 (Plan 3, before PiP styles) still loads, renders
+/// with the default layout, and is saved back with the new layout fields at their defaults.
+#[test]
+fn plan3_project_json_still_loads() {
+    let old = include_str!("fixtures/plan3-project.json");
+    let p3: Project = serde_json::from_str(old).expect("Plan 3 project.json parses");
+    assert_eq!(p3.export.layout, Layout::default());
+    assert_eq!((p3.export.crf, p3.export.preset.as_str()), (20, "medium"));
+
+    // its export settings in a project with a session: loads, renders, saves with defaults
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir, mut p, _) = project_with_session(tmp.path());
+    p.export = p3.export.clone();
+    save(&dir, &p).unwrap();
+    let p = load(&dir).unwrap();
+    assert_eq!(p.export, p3.export);
+    let sd = p.session(&dir, p.sessions[0]).unwrap();
+    let tl = reconstruct(
+        &read_journal(&sd.journal()).unwrap(),
+        sd.meta().unwrap().source_duration,
+    )
+    .unwrap();
+    let out = tmp.path().join("p3.mp4");
+    let s = ExportSettings {
+        preset: "veryfast".into(),
+        ..p.export.clone()
+    };
+    export_combined(
+        &sd,
+        &tl,
+        &p.source_media(&dir).unwrap(),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    assert!(probe(&MediaSource::File(out)).is_ok());
+    let v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap();
+    let pip = &v["export"]["layout"]["Pip"];
+    assert_eq!(pip["shape"], "Rect", "{pip}");
+    assert_eq!(pip["border"], serde_json::Value::Null, "{pip}");
+    assert_eq!(pip["shadow"], false, "{pip}");
+    assert_eq!(pip["crop"], serde_json::json!({"zoom": 1.0, "cx": 0.5, "cy": 0.5}), "{pip}");
 }

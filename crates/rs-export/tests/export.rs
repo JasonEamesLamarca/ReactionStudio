@@ -500,3 +500,159 @@ fn staged_any(dir: &Path) -> bool {
         .flatten()
         .any(|e| e.file_name().to_string_lossy().contains(".tmp-"))
 }
+
+// ---- Plan 4 Task 2: styled PiP, split and side by side -------------------------------------
+// The source fixture is flat grey (luma 100) and the simulated camera flat grey (luma 60) below
+// their barcodes (top quarter of each picture), so the lower parts of both identify them.
+
+use rs_export::layout::{Border, Corner, Crop, Layout, PipPos, PipShape};
+
+/// One decoded pixel at `t` seconds: `fmt` "gray" (1 byte) or "rgb24" (3 bytes).
+fn pixel(p: &Path, t: f64, x: u32, y: u32, fmt: &str) -> Vec<u8> {
+    let o = Command::new("ffmpeg")
+        .args(["-v", "error", "-ss", &format!("{t:.3}"), "-i"])
+        .arg(p)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", fmt, "-"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let info = probe(&MediaSource::File(p.to_path_buf())).unwrap();
+    let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
+    let w = v.width.unwrap();
+    let bpp = if fmt == "gray" { 1 } else { 3 };
+    let i = ((y * w + x) * bpp) as usize;
+    o.stdout[i..i + bpp as usize].to_vec()
+}
+
+fn luma(p: &Path, t: f64, x: u32, y: u32) -> i32 {
+    pixel(p, t, x, y, "gray")[0] as i32
+}
+
+/// (source luma, camera luma) measured in the fixtures themselves, below their barcodes.
+fn refs(b: &Built) -> (i32, i32) {
+    (luma(&b.src, 1.0, 20, 500), luma(&b.sd.camera(), 1.0, 20, 340))
+}
+
+fn export_with(b: &Built, layout: Layout) -> PathBuf {
+    let out = b.dir.join("styled.mp4");
+    let s = ExportSettings {
+        layout,
+        ..settings()
+    };
+    export_combined(
+        &b.sd,
+        &b.tl,
+        &MediaSource::File(b.src.clone()),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    out
+}
+
+fn styled(shape: PipShape, border: Option<Border>, shadow: bool) -> Layout {
+    Layout::Pip {
+        pos: PipPos::Corner(Corner::BottomRight),
+        width_frac: 0.25,
+        margin_px: 24,
+        opacity: 1.0,
+        shape,
+        border,
+        shadow,
+        crop: Crop::default(),
+    }
+}
+
+fn near(got: i32, want: i32, tol: i32, what: &str) {
+    assert!((got - want).abs() <= tol, "{what}: got {got}, want {want} ±{tol}");
+}
+
+#[test]
+fn circle_pip_shows_source_at_pip_corner() {
+    let b = build(&case(short_script()));
+    let (src, cam) = refs(&b);
+    let l = styled(PipShape::Circle, None, false);
+    let out = export_with(&b, l);
+    let (x, y, pw, ph) = pip_rect(960, 540, 640, 360, &l).unwrap();
+    near(luma(&out, 1.0, x + 3, y + ph - 4), src, 12, "PiP corner shows the source");
+    near(luma(&out, 1.0, x + pw / 2, y + ph * 3 / 4), cam, 12, "PiP centre shows the camera");
+}
+
+#[test]
+fn border_colour_drawn() {
+    let b = build(&case(short_script()));
+    let rgb = [200u8, 40, 40];
+    let l = styled(PipShape::Rect, Some(Border { width_px: 10, rgb }), false);
+    let out = export_with(&b, l);
+    let (x, y, _, ph) = pip_rect(960, 540, 640, 360, &l).unwrap();
+    // 2 px inside the border's outer edge, left side, below the barcodes
+    let got = pixel(&out, 1.0, x - 10 + 2, y + ph * 3 / 4, "rgb24");
+    for (c, (g, w)) in got.iter().zip(rgb).enumerate() {
+        near(*g as i32, w as i32, 16, &format!("border channel {c}"));
+    }
+}
+
+#[test]
+fn shadow_darkens_source() {
+    let b = build(&case(short_script()));
+    let (src, _) = refs(&b);
+    let l = styled(PipShape::Rect, None, true);
+    let out = export_with(&b, l);
+    let (x, y, pw, ph) = pip_rect(960, 540, 640, 360, &l).unwrap();
+    let got = luma(&out, 1.0, x + pw + 3, y + ph + 3);
+    assert!(got < src - 10, "shadow below-right: {got} vs source {src}");
+    // the shadow is only below-right: above-left of the PiP is untouched source
+    near(luma(&out, 1.0, x - 4, y + ph / 2), src, 6, "left of the PiP");
+}
+
+#[test]
+fn split_layout_halves() {
+    let b = build(&case(short_script()));
+    let (src, cam) = refs(&b);
+    let out = export_with(&b, Layout::Split);
+    near(luma(&out, 1.0, 240, 400), src, 12, "left half is the source");
+    near(luma(&out, 1.0, 720, 400), cam, 12, "right half is the camera");
+    let info = probe(&MediaSource::File(out)).unwrap();
+    let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
+    assert_eq!((v.width.unwrap(), v.height.unwrap()), (960, 540));
+}
+
+#[test]
+fn side_by_side_letterboxed() {
+    let b = build(&case(short_script()));
+    let (src, cam) = refs(&b);
+    let out = export_with(&b, Layout::SideBySide);
+    // 960x540 output, two 16:9 pictures of 480x270 at y = 135
+    assert!(luma(&out, 1.0, 240, 60) <= 24, "black bar above");
+    assert!(luma(&out, 1.0, 720, 500) <= 24, "black bar below");
+    near(luma(&out, 1.0, 240, 380), src, 12, "left picture is the source");
+    near(luma(&out, 1.0, 720, 380), cam, 12, "right picture is the camera");
+}
+
+#[test]
+fn extreme_pip_geometry_renders() {
+    let b = build(&case(short_script()));
+    let l = Layout::Pip {
+        pos: PipPos::Corner(Corner::TopLeft),
+        width_frac: 1.0,
+        margin_px: 0,
+        opacity: 0.5,
+        shape: PipShape::Rounded { radius_frac: 0.5 },
+        border: Some(Border {
+            width_px: 20,
+            rgb: [255, 255, 255],
+        }),
+        shadow: true,
+        crop: Crop {
+            zoom: 4.0,
+            cx: 1.0,
+            cy: 1.0,
+        },
+    };
+    let out = export_with(&b, l);
+    let info = probe(&MediaSource::File(out)).unwrap();
+    let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
+    assert_eq!((v.width.unwrap(), v.height.unwrap()), (960, 540));
+}
