@@ -1,7 +1,7 @@
 //! ReactionStudio desktop app.
-pub mod stage;
 #[cfg(feature = "selftest")]
 mod selftest;
+pub mod stage;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

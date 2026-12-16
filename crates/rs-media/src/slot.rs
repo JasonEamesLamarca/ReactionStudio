@@ -23,7 +23,13 @@ impl BgraFrame {
         for px in data.chunks_exact_mut(4) {
             px[3] = 255;
         }
-        BgraFrame { width, height, stride, data, pts }
+        BgraFrame {
+            width,
+            height,
+            stride,
+            data,
+            pts,
+        }
     }
 }
 

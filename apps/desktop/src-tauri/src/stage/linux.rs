@@ -11,7 +11,10 @@ use std::time::Duration;
 /// Repaint interval; frames arriving faster than this are dropped by the slot.
 const TICK: Duration = Duration::from_millis(16);
 
-pub(super) fn attach<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, stage: &Stage) -> tauri::Result<()> {
+pub(super) fn attach<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    stage: &Stage,
+) -> tauri::Result<()> {
     let vbox = window.default_vbox()?;
     let area = gtk::DrawingArea::new();
     area.set_hexpand(true);
