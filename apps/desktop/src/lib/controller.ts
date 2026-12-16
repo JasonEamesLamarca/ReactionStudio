@@ -33,6 +33,21 @@ function focusLater(id: string) {
   setTimeout(() => document.getElementById(id)?.focus(), 0);
 }
 
+/** Banner action: end the recording if one is still running (keeping it), then go to a picker. */
+async function chooseDevice(id: string) {
+  if (get(recording)) await recordStop();
+  view.set("studio");
+  focusLater(id);
+}
+
+/** React to record://status: a failed session is stopped (what was recorded is kept and added
+ *  to the project) and a banner explains what happened. */
+export function onStatus(s: RecordStatus) {
+  recordStatus.set(s);
+  statusBanner(s);
+  if (s.state === "failed" && get(recording)) void recordStop();
+}
+
 /** Banner for a recording problem reported in record://status. */
 export function statusBanner(s: RecordStatus) {
   const err = s.error ?? "";
@@ -41,13 +56,13 @@ export function statusBanner(s: RecordStatus) {
     banner.set({
       titleKey: "banner.cameraLost",
       detail: err || "camera stopped",
-      action: { labelKey: "banner.chooseCamera", run: () => (view.set("studio"), focusLater(CAMERA_PICKER_ID)) },
+      action: { labelKey: "banner.chooseCamera", run: () => void chooseDevice(CAMERA_PICKER_ID) },
     });
   } else if ((failed && /microphone|mic/i.test(err)) || (!s.mic_ok && get(recording))) {
     banner.set({
       titleKey: "banner.micLost",
       detail: err || "microphone stopped",
-      action: { labelKey: "banner.chooseMic", run: () => (view.set("studio"), focusLater(MIC_PICKER_ID)) },
+      action: { labelKey: "banner.chooseMic", run: () => void chooseDevice(MIC_PICKER_ID) },
     });
   } else if (failed && /disk/i.test(err)) {
     banner.set({ titleKey: "banner.diskLow", detail: err });

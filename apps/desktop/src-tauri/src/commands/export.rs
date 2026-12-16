@@ -111,8 +111,9 @@ pub fn export_start(
     kind: ExportKind,
     session: String,
     out_dir: PathBuf,
-    _subtitles: Option<bool>,
+    subtitles: Option<bool>,
 ) -> ApiResult<String> {
+    let burn = subtitles.unwrap_or(true);
     let c = context(st, &session)?;
     let ext = match c.settings.container {
         Container::Mp4 => "mp4",
@@ -147,13 +148,13 @@ pub fn export_start(
             let tl = timeline(&c.sd)?;
             match kind {
                 ExportKind::Reaction => {
-                    let srt = srt_for(&c, &tl)?;
+                    let srt = if burn { srt_for(&c, &tl)? } else { None };
                     progress(0.0, "reaction");
                     export_reaction(&c.sd, &tl, srt.as_deref(), &c.settings, &outs[0], cancel)?;
                     progress(1.0, "reaction");
                 }
                 ExportKind::Combined => {
-                    let srt = srt_for(&c, &tl)?;
+                    let srt = if burn { srt_for(&c, &tl)? } else { None };
                     export_combined_with_progress(
                         &c.sd,
                         &tl,

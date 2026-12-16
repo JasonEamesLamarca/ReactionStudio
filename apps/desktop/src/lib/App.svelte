@@ -3,8 +3,8 @@
   import { api, on } from "./api";
   import { locale, t } from "./i18n";
   import { commandFor } from "./shortcuts";
-  import { jobs, playerState, project, recordStatus, settings, updateJob, view, type View } from "./stores";
-  import { attempt, runCommand, statusBanner } from "./controller";
+  import { jobs, playerState, project, settings, updateJob, view, type View } from "./stores";
+  import { attempt, onStatus, runCommand } from "./controller";
   import ErrorBanner from "./components/ErrorBanner.svelte";
   import Projects from "./views/Projects.svelte";
   import Studio from "./views/Studio.svelte";
@@ -34,10 +34,7 @@
     }
     unlisten.push(
       await on("player://state", (p) => playerState.set(p)),
-      await on("record://status", (s) => {
-        recordStatus.set(s);
-        statusBanner(s);
-      }),
+      await on("record://status", onStatus),
       await on("job://progress", updateJob),
       await on("job://done", (d) => jobs.update((js) => js.map((j) => (j.id === d.id ? { ...j, fraction: 1, state: "done", outputs: d.outputs } : j)))),
       await on("job://failed", (f) => jobs.update((js) => js.map((j) => (j.id === f.id ? { ...j, state: "failed", error: f.error } : j)))),
