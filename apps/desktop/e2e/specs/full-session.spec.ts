@@ -18,6 +18,7 @@ async function click(text: string) {
 
 /** Standard deviation of the grey levels in the top quarter of the screen (where the stage is). */
 function stageContrast(): number {
+  if (process.platform === "win32") return Number(execFileSync(bin("rs-screen-contrast")).toString());
   const shot = path.join(tmp(), "screen.png");
   execFileSync("import", ["-window", "root", shot]);
   const out = execFileSync("convert", [shot, "-gravity", "North", "-crop", "100%x25%+0+0", "+repage", "-colorspace", "Gray", "-format", "%[fx:standard_deviation]", "info:"]);
@@ -31,19 +32,19 @@ describe("ReactionStudio", () => {
   it("records a session with player actions, exports it and keeps sync", async () => {
     // Projects: create from the fixture
     await $("#pname").waitForExist({ timeout: 30_000 });
-    await $("#pname").setValue("E2E");
+    await $("#pname").setValue(process.env.RS_E2E_PROJECT!);
     await $("#psource").setValue(path.join(tmp(), "source.mp4"));
     await browser.keys("Tab");
     await click("Create");
     await $("#camera-picker").waitForExist({ timeout: 30_000 });
 
-    // Studio: the barcode test camera and the virtual mic
+    // Studio: the barcode test camera and the test mic (Linux: the virtual ALSA mic `rs_test`)
     await $("#camera-picker").selectByAttribute("value", "test-barcode");
     const mics = await $$("#mic-picker option");
     let mic = "";
     for (const o of mics) {
       const v = await o.getAttribute("value");
-      if (v?.includes("rs_test")) mic = v;
+      if (v === process.env.RS_E2E_MIC || (!process.env.RS_E2E_MIC && v?.includes("rs_test"))) mic = v;
     }
     expect(mic).not.toBe("");
     await $("#mic-picker").selectByAttribute("value", mic);
@@ -81,7 +82,7 @@ describe("ReactionStudio", () => {
     });
 
     // the files
-    const proj = path.join(tmp(), "home", "ReactionStudio", "E2E");
+    const proj = path.join(process.env.RS_E2E_PROJECTS!, process.env.RS_E2E_PROJECT!);
     const sid = JSON.parse(readFileSync(path.join(proj, "project.json"), "utf8")).sessions[0] as string;
     const sdir = path.join(proj, "sessions", sid);
     const journal = readFileSync(path.join(sdir, "journal.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as Entry);
