@@ -5,7 +5,7 @@ import { browser, $, $$, expect } from "@wdio/globals";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { bin } from "../wdio.conf";
+import { bin } from "../paths";
 
 const tmp = () => process.env.RS_E2E_TMP!;
 const sleep = (ms: number) => browser.pause(ms);

@@ -8,9 +8,9 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
+import { bin } from "./paths";
+
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "../../..");
-export const bin = (name: string) => path.join(root, "target", "debug", name);
 
 let tauriDriver: ChildProcess | undefined;
 let testMic: ChildProcess | undefined;
