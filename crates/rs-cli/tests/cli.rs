@@ -678,17 +678,32 @@ fn live_record_barcode_camera() {
     let r = ok_json(
         h,
         &[
-            "session", "record", p, "--live", "--duration", "4", "--camera", "test-barcode",
-            "--mic", rs_capture::TEST_MIC, "--script", script.to_str().unwrap(), "--json",
+            "session",
+            "record",
+            p,
+            "--live",
+            "--duration",
+            "4",
+            "--camera",
+            "test-barcode",
+            "--mic",
+            rs_capture::TEST_MIC,
+            "--script",
+            script.to_str().unwrap(),
+            "--json",
         ],
     );
     assert!(r["camera_frames"].as_u64().unwrap() >= 100, "{r}");
     assert_eq!(r["dropped_frames"], 0, "{r}");
     ok_json(h, &["render", p, "--json"]);
     let reaction = proj.join("exports").join("reaction.mp4");
-    let codes = rs_testkit::analyze::frame_indices(&reaction, rs_testkit::analyze::Rect::full(640, 360)).unwrap();
+    let codes =
+        rs_testkit::analyze::frame_indices(&reaction, rs_testkit::analyze::Rect::full(640, 360)).unwrap();
     assert!(codes.len() >= 100, "{} readable camera barcodes", codes.len());
-    assert!(codes.windows(2).all(|w| w[1].1 > w[0].1), "camera barcodes not increasing");
+    assert!(
+        codes.windows(2).all(|w| w[1].1 > w[0].1),
+        "camera barcodes not increasing"
+    );
 }
 
 // SIGINT and the PulseAudio test mic are Linux-only
