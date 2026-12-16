@@ -512,7 +512,9 @@ fn started_once_both_devices_delivered() {
     r.at(t0, 0.3);
     assert!(!s.status().started, "mic has not delivered yet");
     // stop now: waits for the mic, then saves
-    let sd = s.stop().expect("stop before the mic started still saves the session");
+    let sd = s
+        .stop()
+        .expect("stop before the mic started still saves the session");
     let meta = sd.meta().unwrap();
     assert!(meta.mic_start >= t0 + secs(0.8), "{meta:?}");
     assert!(s.status().started);

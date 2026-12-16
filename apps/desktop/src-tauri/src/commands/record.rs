@@ -276,7 +276,10 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
                 session.event(Event::Rate { rate: s.rate })?;
             }
             if s.position > Ns::ZERO {
-                session.event(Event::Seek { from: Ns::ZERO, to: s.position })?;
+                session.event(Event::Seek {
+                    from: Ns::ZERO,
+                    to: s.position,
+                })?;
             }
             if s.playing {
                 session.event(Event::Play { src: s.position })?;

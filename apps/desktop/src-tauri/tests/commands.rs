@@ -652,17 +652,29 @@ fn recording_started_mid_play_journals_the_player_state() {
     let sid = record::record_stop(&a.st).unwrap();
     let sdir = Path::new(&p.path).join("sessions").join(&sid);
     let j = read_journal(&sdir.join("journal.jsonl")).unwrap();
-    let meta: Value = serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
+    let meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
     let dur = rs_core::time::Ns(meta["source_duration"].as_i64().unwrap());
     let tl = reconstruct(&j, dur).unwrap();
     let first_play = tl
         .segments
         .iter()
         .find(|s| matches!(s.kind, SegKind::Play { .. }))
-        .unwrap_or_else(|| panic!("no play segment: {:?}", j.iter().map(|e| e.ev).collect::<Vec<_>>()));
-    let SegKind::Play { src_start, rate } = first_play.kind else { unreachable!() };
+        .unwrap_or_else(|| {
+            panic!(
+                "no play segment: {:?}",
+                j.iter().map(|e| e.ev).collect::<Vec<_>>()
+            )
+        });
+    let SegKind::Play { src_start, rate } = first_play.kind else {
+        unreachable!()
+    };
     assert_eq!(rate, 2.0, "{:?}", tl.segments);
-    assert!(src_start.as_secs_f64() >= 2.0, "play starts at {src_start:?}: {:?}", tl.segments);
+    assert!(
+        src_start.as_secs_f64() >= 2.0,
+        "play starts at {src_start:?}: {:?}",
+        tl.segments
+    );
     // and it starts right away, not after a frozen lead-in
     assert!(first_play.out_start.as_secs_f64() < 0.1, "{:?}", tl.segments);
 }
@@ -678,7 +690,13 @@ fn stop_right_after_start_keeps_the_session() {
     let sid = record::record_stop(&a.st).unwrap();
     let o = project::project_open(&a.st, p.path.clone()).unwrap();
     assert_eq!(o.sessions, vec![sid.clone()]);
-    assert!(Path::new(&p.path).join("sessions").join(&sid).join("session.json").is_file());
+    assert!(
+        Path::new(&p.path)
+            .join("sessions")
+            .join(&sid)
+            .join("session.json")
+            .is_file()
+    );
 }
 
 /// Review I7: closing the app while recording stops and saves the session.
@@ -713,7 +731,8 @@ fn crashed_session_is_recovered_on_open() {
     pj.sessions.clear();
     rs_project::store::save(dir, &pj).unwrap();
     let sdir = dir.join("sessions").join(&sid);
-    let meta: Value = serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
+    let meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(sdir.join("session.json")).unwrap()).unwrap();
     let partial = serde_json::json!({
         "source": meta["source"], "source_path": meta["source"], "source_duration": meta["source_duration"],
         "camera": meta["camera"], "mic": meta["mic"], "created_unix_s": meta["created_unix_s"],
