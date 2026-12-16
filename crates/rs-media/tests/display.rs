@@ -154,7 +154,11 @@ fn probe_reports_rotation_and_sar() {
     let dir = tempfile::tempdir().unwrap();
     let rot = rotated_fixture(dir.path()).unwrap();
     let info = rs_media::probe(&rs_media::MediaSource::File(rot)).unwrap();
-    let v = info.streams.iter().find(|s| s.kind == rs_media::StreamKind::Video).unwrap();
+    let v = info
+        .streams
+        .iter()
+        .find(|s| s.kind == rs_media::StreamKind::Video)
+        .unwrap();
     assert_eq!(v.rotation, 90);
     assert_eq!(v.sar, (1, 1));
 }
