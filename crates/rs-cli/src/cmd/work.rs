@@ -1,5 +1,5 @@
 //! `transcribe`, `subtitles export`, `audio mix`, `render` and `export`.
-use super::{open_project, pick_session, secs, timeline};
+use super::{guard_output, open_project, pick_session, secs, timeline};
 use crate::{Asset, CornerArg, Ctx, LayoutArg, Out, SubFormat, TimelineArg};
 use rs_core::{Error, Result};
 use rs_export::layout::{Corner, Layout, PipPos};
@@ -10,7 +10,7 @@ use rs_project::store::save;
 use rs_session::timeline::{CompositeTimeline, SegKind};
 use rs_subtitles::format::{to_srt, to_vtt};
 use rs_subtitles::{Cue, CueRules, cues_from_transcript, map_to_output};
-use rs_transcribe::models::{default_model_dir, ensure_model};
+use rs_transcribe::models::{default_model_dir, ensure_model_with};
 use rs_transcribe::run::{TranscribeOpts, Transcript, transcribe as run_transcribe};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ pub fn transcribe(
             )));
         }
     };
-    let model_path = ensure_model(model, &default_model_dir()?, download)?;
+    let model_path = ensure_model_with(model, &default_model_dir()?, download, &ctx.cancel)?;
     let o = TranscribeOpts {
         model: model_path,
         language: lang,
@@ -113,6 +113,7 @@ pub fn subtitles(
 ) -> Result<Out> {
     let p = open_project(dir)?;
     let (id, sd) = pick_session(&p, dir, session)?;
+    guard_output(&p, dir, out)?;
     let c = cues(&p, dir, id, &timeline(&sd)?, which)?;
     let text = match format {
         SubFormat::Srt => to_srt(&c),
@@ -128,6 +129,10 @@ pub fn subtitles(
 pub fn audio_mix(dir: &Path, session: Option<&str>, out: &Path, ctx: &Ctx) -> Result<Out> {
     let p = open_project(dir)?;
     let (id, sd) = pick_session(&p, dir, session)?;
+    guard_output(&p, dir, out)?;
+    for f in ["original.m4a", "commentary.m4a", "commentary_original.m4a"] {
+        guard_output(&p, dir, &out.join(f))?;
+    }
     ctx.note("rendering audio tracks…");
     let files = export_audio_tracks(
         &sd,
@@ -327,6 +332,7 @@ fn copy_atomic(from: &Path, to: &Path) -> Result<()> {
 pub fn export(dir: &Path, session: Option<&str>, asset: Asset, out: &Path) -> Result<Out> {
     let p = open_project(dir)?;
     let (id, sd) = pick_session(&p, dir, session)?;
+    guard_output(&p, dir, out)?;
     match asset {
         Asset::Mic => copy_atomic(&sd.mic(), out)?,
         Asset::Camera => copy_atomic(&sd.camera(), out)?,

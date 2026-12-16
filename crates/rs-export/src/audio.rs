@@ -41,7 +41,7 @@ impl Default for MixSettings {
     }
 }
 
-/// Rendered tracks (pcm_f32le in Matroska, 48 kHz) in the export temp directory.
+/// Rendered tracks (pcm_f32le in WAV, 48 kHz, source layout kept) in the export temp directory.
 #[derive(Debug, Clone)]
 pub struct AudioTracks {
     pub original: PathBuf,
@@ -186,10 +186,10 @@ pub fn render_tracks(
     tmp: &Path,
     cancel: &CancelToken,
 ) -> Result<AudioTracks> {
-    let original = tmp.join("track1-original.mkv");
-    let commentary = tmp.join("track2-commentary.mkv");
-    let pre = tmp.join("track3-premix.mkv");
-    let mixed = tmp.join("track3-mixed.mkv");
+    let original = tmp.join("track1-original.wav");
+    let commentary = tmp.join("track2-commentary.wav");
+    let pre = tmp.join("track3-premix.wav");
+    let mixed = tmp.join("track3-mixed.wav");
 
     let original_channels = original_track(tl, source, &original, cancel)?;
     let voice = commentary_track(tl, session, s, &commentary, cancel)?;

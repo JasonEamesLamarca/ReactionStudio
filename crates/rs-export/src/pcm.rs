@@ -1,4 +1,5 @@
-//! Intermediate float PCM files (pcm_f32le in Matroska) written in bounded blocks.
+//! Intermediate float PCM files written in bounded blocks: pcm_f32le in WAV (RF64 past 4 GiB),
+//! whose WAVE_FORMAT_EXTENSIBLE header keeps the channel layout (Matroska keeps only the count).
 use ff::format;
 use ffmpeg_next as ff;
 use rs_core::{Error, Result};
@@ -22,10 +23,12 @@ fn me(e: ff::Error) -> Error {
 impl PcmWriter {
     pub fn create(path: &Path, rate: u32, layout: ff::ChannelLayout) -> Result<Self> {
         rs_media::init();
-        let mut octx = format::output_as(path, "matroska").map_err(me)?;
+        let mut octx = format::output_as(path, "wav").map_err(me)?;
         let sample = format::Sample::F32(format::sample::Type::Packed);
         let (enc, os) = encode::audio_encoder(&mut octx, "pcm_f32le", rate, layout, sample, None)?;
-        octx.write_header().map_err(me)?;
+        let mut opts = ff::Dictionary::new();
+        opts.set("rf64", "auto");
+        octx.write_header_with(opts).map_err(me)?;
         Ok(PcmWriter {
             octx,
             enc,

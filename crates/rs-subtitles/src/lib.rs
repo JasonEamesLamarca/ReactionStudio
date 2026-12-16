@@ -136,7 +136,7 @@ fn split_words<'a>(words: &[&'a str], n: usize, max_chars: usize, max_lines: usi
 
 /// Map session-time cues to output time. Parts inside session pauses are cut: a cue crossing a
 /// pause keeps the covered part(s) (from the first covered output instant to the last); a cue
-/// entirely inside a pause is dropped.
+/// entirely inside a pause, or covering less than 1 ms of output, is dropped.
 pub fn map_to_output(cues: &[Cue], tl: &CompositeTimeline) -> Vec<Cue> {
     let mut out = Vec::new();
     for c in cues {
@@ -154,7 +154,9 @@ pub fn map_to_output(cues: &[Cue], tl: &CompositeTimeline) -> Vec<Cue> {
                 Some((x, y)) => (x.min(os), y.max(oe)),
             });
         }
-        if let Some((start, end)) = span {
+        // SRT/VTT stamps are whole milliseconds: a sliver under 1 ms (a cue that only touches the
+        // timeline at a session pause) would become an invalid zero-length cue
+        if let Some((start, end)) = span.filter(|(a, b)| *b - *a >= Ns::from_millis(1)) {
             out.push(Cue {
                 start,
                 end,

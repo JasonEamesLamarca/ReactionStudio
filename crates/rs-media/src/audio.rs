@@ -12,6 +12,9 @@ pub struct AudioReader {
     ictx: format::context::Input,
     stream: usize,
     tb: f64,
+    /// Container start time (s): media time 0 is the first timestamp of the file (MPEG-TS
+    /// sources start at ~1.4 s or later).
+    start: f64,
     dec: ff::decoder::Audio,
     swr: Option<software::resampling::Context>,
     rate: u32,
@@ -23,6 +26,11 @@ pub struct AudioReader {
     pos: i64, // sample index of the next read
     /// Expected media time (s) of the next input frame; None until the first frame after open/seek.
     next_in: Option<f64>,
+    /// Silence (frames) still owed before `held`: timestamp gaps are filled lazily, so a jump of
+    /// hours costs no memory.
+    pending_gap: u64,
+    /// Converted samples that follow the pending gap.
+    held: Vec<f32>,
     eof: bool,
     drained: bool,
     flushed: bool,
@@ -51,6 +59,7 @@ impl AudioReader {
         };
         let stream = st.index();
         let tb = f64::from(st.time_base());
+        let start = crate::start_offset(&ictx);
         let dec = codec::context::Context::from_parameters(st.parameters())
             .map_err(fferr)?
             .decoder()
@@ -69,6 +78,7 @@ impl AudioReader {
             ictx,
             stream,
             tb,
+            start,
             dec,
             swr: None,
             rate,
@@ -78,6 +88,8 @@ impl AudioReader {
             buf_start: 0,
             pos: 0,
             next_in: None,
+            pending_gap: 0,
+            held: Vec::new(),
             eof: false,
             drained: false,
             flushed: false,
@@ -103,11 +115,13 @@ impl AudioReader {
             self.pos = target; // short forward skip: just read on
             return Ok(());
         }
-        let us = t.0 / 1000;
+        let us = t.0 / 1000 + (self.start * 1e6).round() as i64;
         self.ictx.seek(us, ..us + 1).map_err(fferr)?;
         self.dec.flush();
         self.swr = None;
         self.buf.clear();
+        self.pending_gap = 0;
+        self.held.clear();
         self.eof = false;
         self.drained = false;
         self.flushed = false;
@@ -123,7 +137,7 @@ impl AudioReader {
         if f.channel_layout().bits() == 0 {
             f.set_channel_layout(l);
         }
-        let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb;
+        let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb - self.start;
         if self.swr.is_none() {
             self.swr = Some(
                 software::resampling::Context::get(
@@ -141,8 +155,7 @@ impl AudioReader {
         let in_rate = f.rate().max(1) as f64;
         match self.next_in {
             Some(exp) if t > exp + 0.002 => {
-                let gap = ((t - exp) * self.rate as f64).round() as usize;
-                self.buf.extend(std::iter::repeat_n(0.0, gap * self.ch));
+                self.pending_gap += ((t - exp) * self.rate as f64).round() as u64;
             }
             Some(_) => {}
             None => {
@@ -158,7 +171,7 @@ impl AudioReader {
         let cap = (f.samples() as f64 * self.rate as f64 / in_rate).ceil() as usize + self.rate as usize / 10;
         let mut o = self.out_frame(cap);
         self.swr.as_mut().expect("swr").run(f, &mut o).map_err(fferr)?;
-        self.append(&o);
+        self.push_out(&o);
         Ok(())
     }
 
@@ -172,20 +185,45 @@ impl AudioReader {
         o
     }
 
-    fn append(&mut self, o: &frame::Audio) {
+    /// Queue converted samples: into the buffer, or behind a pending gap.
+    fn push_out(&mut self, o: &frame::Audio) {
         let n = o.samples();
         if n == 0 {
             return;
         }
         let data = o.data(0);
-        for k in 0..n * self.ch {
-            self.buf.push_back(f32::from_ne_bytes([
-                data[4 * k],
-                data[4 * k + 1],
-                data[4 * k + 2],
-                data[4 * k + 3],
-            ]));
+        let samples = (0..n * self.ch)
+            .map(|k| f32::from_ne_bytes([data[4 * k], data[4 * k + 1], data[4 * k + 2], data[4 * k + 3]]));
+        if self.pending_gap > 0 {
+            self.held.extend(samples);
+        } else {
+            self.buf.extend(samples);
         }
+    }
+
+    fn buffered_end(&self) -> i64 {
+        self.buf_start + (self.buf.len() / self.ch) as i64
+    }
+
+    /// Release up to `upto` (sample index) of pending silence; skip, without allocating, the part
+    /// that lies before the read position. Returns false when nothing is pending.
+    fn release_gap(&mut self, upto: i64) -> bool {
+        if self.pending_gap == 0 {
+            return false;
+        }
+        if self.buf.is_empty() && self.buf_start < self.pos {
+            let skip = ((self.pos - self.buf_start) as u64).min(self.pending_gap);
+            self.buf_start += skip as i64;
+            self.pending_gap -= skip;
+        }
+        let n = ((upto - self.buffered_end()).max(1) as u64).min(self.pending_gap);
+        self.buf.extend(std::iter::repeat_n(0.0, n as usize * self.ch));
+        self.pending_gap -= n;
+        if self.pending_gap == 0 {
+            let held = std::mem::take(&mut self.held);
+            self.buf.extend(held);
+        }
+        true
     }
 
     fn decode_more(&mut self) -> Result<bool> {
@@ -202,7 +240,7 @@ impl AudioReader {
                     if let Some(mut swr) = self.swr.take() {
                         let mut o = self.out_frame(self.rate as usize / 10);
                         swr.flush(&mut o).map_err(fferr)?;
-                        self.append(&o);
+                        self.push_out(&o);
                         self.swr = Some(swr);
                         if o.samples() > 0 {
                             return Ok(true);
@@ -233,7 +271,15 @@ impl AudioReader {
     /// Read exactly `frames` frames (interleaved), silence where the stream has no data.
     pub fn read(&mut self, frames: usize) -> Result<Vec<f32>> {
         let want_end = self.pos + frames as i64;
-        while self.buf_start + ((self.buf.len() / self.ch) as i64) < want_end {
+        while self.buffered_end() < want_end {
+            if self.release_gap(want_end) {
+                continue;
+            }
+            if self.pending_gap == 0 && !self.held.is_empty() {
+                let held = std::mem::take(&mut self.held);
+                self.buf.extend(held);
+                continue;
+            }
             if !self.decode_more()? {
                 break;
             }
