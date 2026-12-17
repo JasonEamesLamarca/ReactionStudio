@@ -287,13 +287,18 @@ impl Writer {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// The commentary's language (ISO 639-2) from the subtitle metadata, else `und`.
+fn voice_language(s: &ExportSettings) -> &str {
+    s.subtitles.language.as_deref().unwrap_or("und")
+}
+
 fn open_writer(
     tmp: &Path,
     s: &ExportSettings,
     encoder: &str,
     size: (u32, u32),
     fps: (u32, u32),
-    tracks: &[(&Path, &str, bool)],
+    tracks: &[(&Path, &str, bool, &str)],
     total_samples: i64,
     subtitles: Option<&Path>,
 ) -> Result<Writer> {
@@ -303,8 +308,8 @@ fn open_writer(
     let (venc, vos) = VideoEnc::open(&mut octx, encoder, size.0, size.1, tb, tb.invert(), &quality(s))?;
     tag_stream(&mut octx, vos.index, "Video", true, "und")?;
     let mut audio = Vec::new();
-    for (p, title, default) in tracks {
-        audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default)?);
+    for (p, title, default, language) in tracks {
+        audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default, language)?);
     }
     let subs = subtitles
         .map(|p| subs::SubtitleOut::new(&mut octx, p, container, &s.subtitles))
@@ -371,7 +376,7 @@ fn reaction_with(
         encoder,
         (w, h),
         fps,
-        &[(&commentary, "Commentary", true)],
+        &[(&commentary, "Commentary", true, voice_language(s))],
         total,
         subs,
     )?;
@@ -500,10 +505,13 @@ fn combined_with(
         .unwrap_or_default();
 
     let total = at(tl.duration);
+    // owner, 2026-12-17 (ADR-0009): the mix first and default, so players that ignore the
+    // default flag still start with it; then the original, then the commentary alone
+    let lang = voice_language(s);
     let track_list = [
-        (tracks.original.as_path(), "Original Audio", false),
-        (tracks.commentary.as_path(), "Commentary", false),
-        (tracks.mixed.as_path(), "Commentary + Original", true),
+        (tracks.mixed.as_path(), "Commentary + Original", true, lang),
+        (tracks.original.as_path(), "Original Audio", false, "und"),
+        (tracks.commentary.as_path(), "Commentary", false, lang),
     ];
     let mut wr = open_writer(&stage.tmp, s, encoder, (w, h), fps, &track_list, total, subs)?;
     let mut comp: Option<Compositor> = None;
@@ -568,7 +576,7 @@ fn combined_with(
 }
 
 /// The three audio tracks as separate AAC `.m4a` files in `out_dir`: `original.m4a`,
-/// `commentary.m4a` and `commentary_original.m4a` (track 3, ducked mix). Returns their paths.
+/// `commentary.m4a` and `commentary_original.m4a` (the ducked mix). Returns their paths.
 pub fn export_audio_tracks(
     session: &SessionDir,
     tl: &CompositeTimeline,
@@ -593,7 +601,7 @@ pub fn export_audio_tracks(
     for ((stage, (_, title)), pcm) in stages.iter().zip(&outs).zip(pcm) {
         cancel.check()?;
         let mut octx = open_output(&stage.tmp, "mp4")?;
-        let mut a = AudioOut::new(&mut octx, pcm, RATE, total, title, true)?;
+        let mut a = AudioOut::new(&mut octx, pcm, RATE, total, title, true, "und")?;
         write_header(&mut octx, "mp4")?;
         a.finish(&mut octx)?;
         octx.write_trailer().map_err(|e| Error::Media(e.to_string()))?;

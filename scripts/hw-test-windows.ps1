@@ -150,8 +150,8 @@ if ($Source -and $rc -eq 0) {
       Invoke-Cli 'combined' @('media', 'inspect', $r.combined) | Out-Null
       Invoke-Cli 'reaction' @('media', 'inspect', $r.reaction) | Out-Null
       $flags = @((Read-Json 'combined').streams | Where-Object { $_.kind -eq 'audio' } | ForEach-Object { [bool]$_.default })
-      if (($flags -join ',') -eq 'False,False,True') { Result 'PASS' 'combined audio' '3 tracks, track 3 default' }
-      else { Result 'FAIL' 'combined audio' "audio default flags [$($flags -join ', ')] (want [False, False, True])" }
+      if (($flags -join ',') -eq 'True,False,False') { Result 'PASS' 'combined audio' '3 tracks, track 1 default' }
+      else { Result 'FAIL' 'combined audio' "audio default flags [$($flags -join ', ')] (want [True, False, False])" }
       $kinds = @((Read-Json 'reaction').streams | ForEach-Object { $_.kind } | Sort-Object)
       if ($kinds -contains 'audio' -and $kinds -contains 'video') { Result 'PASS' 'reaction streams' ($kinds -join ', ') }
       else { Result 'FAIL' 'reaction streams' ($kinds -join ', ') }

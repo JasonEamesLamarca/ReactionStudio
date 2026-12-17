@@ -73,8 +73,9 @@ unless you transcribed. Press **Start export** and note how long each job takes.
 
 Expected:
 - `exports/reaction.mp4` plays your camera and voice, without the paused stretches of the session.
-- `exports/combined.mp4` plays the video with your camera in a corner. It has three audio tracks
-  (video only, your voice only, both mixed) and track 3 plays by default. Check this in a player
+- `exports/combined.mp4` plays the video with your camera in a corner. It has three audio tracks:
+  1 both mixed (plays by default: your voice in front, the video's sound in the background),
+  2 video only, 3 your voice only. Check this in a player
   that lets you choose the track, such as mpv: `mpv --aid=1|2|3`.
 - In combined.mp4, the video freezes where you paused it and jumps where you seeked, exactly as you
   saw it while recording, and the 2× stretch plays at 2×.
@@ -138,7 +139,7 @@ fill in:
 | Edge cases (3b): mid-play 2×, cold start lag, device change, discard, close | PASS / FAIL each, seconds of missing speech |
 | Mirror affects the preview only | PASS / FAIL |
 | Export times (reaction, combined) | seconds |
-| combined.mp4: 3 tracks, track 3 default, freezes/seeks/2× right | PASS / FAIL |
+| combined.mp4: 3 tracks, track 1 (mix) default, freezes/seeks/2× right | PASS / FAIL |
 | Clap offsets (ms, three claps) | |
 | Transcription (optional) | PASS / FAIL / NOT EXECUTED |
 | Encoders listed; "encoder auto" line; export time with nvenc, vaapi, software (4b) | PASS / FAIL, seconds |

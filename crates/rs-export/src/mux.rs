@@ -82,6 +82,7 @@ impl AudioOut {
         total: i64,
         title: &str,
         default: bool,
+        language: &str,
     ) -> Result<AudioOut> {
         let src = MediaSource::File(pcm.to_path_buf());
         let open = |l: Option<ff::ChannelLayout>| -> Result<AudioReader> {
@@ -104,7 +105,7 @@ impl AudioOut {
             format::Sample::F32(format::sample::Type::Planar),
             Some(bit_rate),
         )?;
-        tag_stream(octx, os.index, title, default, "und")?;
+        tag_stream(octx, os.index, title, default, language)?;
         let frame_size = (enc.frame_size() as usize).max(1);
         Ok(AudioOut {
             enc,
