@@ -1,6 +1,8 @@
 //! The stage: a native drawing surface in the app window where Rust paints video frames.
 //! Frames never cross the webview IPC (spec §3, ADR-0005).
-use rs_export::layout::{Layout, crop_rect, halves, pip_rect};
+use rs_export::layout::{
+    Geometry, IRect, Layout, PipShape, border_alpha, halves, pip_mask, pip_plan, shadow_alpha,
+};
 use rs_media::slot::{BgraFrame, FrameSlot};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
@@ -61,7 +63,7 @@ pub fn compose(
     let whole = |f: &BgraFrame| (0, 0, f.width, f.height);
     let full_cam = |c: &BgraFrame| {
         let mut out = BgraFrame::new(c.width, c.height, c.pts);
-        blit(&mut out, c, whole(c), (0, 0, c.width, c.height), 1.0, mirror);
+        blit(&mut out, c, whole(c), (0, 0, c.width, c.height), 1.0, mirror, None);
         out
     };
     match (src, cam) {
@@ -91,15 +93,28 @@ pub fn compose(
                     }
                 };
                 let rect = |r: [u32; 4]| (r[0], r[1], r[2], r[3]);
-                blit(&mut out, s, region(s, ra), rect(ra), 1.0, false);
-                blit(&mut out, c, region(c, rb), rect(rb), 1.0, mirror);
+                blit(&mut out, s, region(s, ra), rect(ra), 1.0, false, None);
+                blit(&mut out, c, region(c, rb), rect(rb), 1.0, mirror, None);
                 Some(out)
             }
-            Layout::Pip { opacity, crop, .. } => {
+            Layout::Pip { opacity, .. } => {
                 let mut out = s.clone();
-                let cr = crop_rect(c.width, c.height, crop);
-                if let Some(r) = pip_rect(s.width, s.height, cr.2, cr.3, layout) {
-                    blit(&mut out, c, cr, r, opacity.clamp(0.0, 1.0), mirror);
+                let g = Geometry {
+                    out: (s.width, s.height),
+                    src: (s.width, s.height),
+                    cam: (c.width, c.height),
+                };
+                // the same plan and masks as the export, so the preview looks like the result
+                if let Some(p) = pip_plan(layout, &g) {
+                    if let (Some(r), Some(a)) = (p.shadow, shadow_alpha(&p)) {
+                        tint(&mut out, r, &a, [0, 0, 0]);
+                    }
+                    if let (Some(b), Some(a)) = (p.border, border_alpha(&p)) {
+                        let [r, g, b2] = b.border.rgb;
+                        tint(&mut out, b.outer, &a, [b2, g, r]);
+                    }
+                    let mask = (p.shape != PipShape::Rect).then(|| pip_mask(p.pip.2, p.pip.3, p.shape));
+                    blit(&mut out, c, p.crop, p.pip, opacity.clamp(0.0, 1.0), mirror, mask.as_deref());
                 }
                 Some(out)
             }
@@ -107,8 +122,35 @@ pub fn compose(
     }
 }
 
+/// Blend `bgr` into `dst` over `rect` (x/y may be negative: clipped) with per-pixel `alpha`
+/// (`rect.w * rect.h` values).
+fn tint(dst: &mut BgraFrame, rect: IRect, alpha: &[u8], bgr: [u8; 3]) {
+    let (rx, ry, rw, rh) = rect;
+    for y in 0..rh as i32 {
+        let dy = ry + y;
+        if dy < 0 || dy >= dst.height as i32 {
+            continue;
+        }
+        for x in 0..rw as i32 {
+            let dx = rx + x;
+            if dx < 0 || dx >= dst.width as i32 {
+                continue;
+            }
+            let a = alpha[(y * rw as i32 + x) as usize] as u32;
+            if a == 0 {
+                continue;
+            }
+            let di = dy as usize * dst.stride + dx as usize * 4;
+            for (d, s) in dst.data[di..di + 3].iter_mut().zip(bgr) {
+                *d = ((s as u32 * a + *d as u32 * (255 - a)) / 255) as u8;
+            }
+        }
+    }
+}
+
 /// Draw the `from` region (x, y, w, h) of `src` scaled (nearest pixel) into `rect` (x, y, w, h)
-/// of `dst`, blended at `opacity`; `mirror` flips the region horizontally.
+/// of `dst`, blended at `opacity` and, when given, the per-pixel `mask` (`rect.w * rect.h`
+/// values); `mirror` flips the region horizontally.
 fn blit(
     dst: &mut BgraFrame,
     src: &BgraFrame,
@@ -116,6 +158,7 @@ fn blit(
     rect: (u32, u32, u32, u32),
     opacity: f32,
     mirror: bool,
+    mask: Option<&[u8]>,
 ) {
     let (fx, fy, fw, fh) = from;
     let (rx, ry, rw, rh) = rect;
@@ -136,6 +179,13 @@ fn blit(
             let sp = &srow[sx * 4..sx * 4 + 4];
             let di = drow_start + (rx + x) as usize * 4;
             let dp = &mut dst.data[di..di + 4];
+            let a = match mask {
+                Some(m) => a * m[(y * rw + x) as usize] as u32 / 255,
+                None => a,
+            };
+            if a == 0 {
+                continue;
+            }
             if a >= 255 {
                 dp.copy_from_slice(sp);
             } else {
