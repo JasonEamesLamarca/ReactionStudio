@@ -1079,3 +1079,82 @@ fn job_failure_is_logged() {
     let log = std::fs::read_to_string(a.tmp.path().join("data/logs/reactionstudio.log")).unwrap();
     assert!(log.contains(&job) && log.contains("[cancelled]"), "{log}");
 }
+
+/// The preview draws the PiP as the export does (legion5, 2026-12-17: the preview showed a plain
+/// rectangle while the export had the shape, border and shadow).
+mod stage_pip_style {
+    use super::px;
+    use rs_export::layout::{Border, Corner, Geometry, Layout, PipPlan, PipPos, PipShape, pip_plan};
+    use rs_media::slot::BgraFrame;
+
+    const GREY: [u8; 4] = [128, 128, 128, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+
+    fn frame(w: u32, h: u32, bgra: [u8; 4]) -> BgraFrame {
+        let mut f = BgraFrame::new(w, h, rs_core::time::Ns(0));
+        for y in 0..h as usize {
+            for x in 0..w as usize {
+                let i = y * f.stride + x * 4;
+                f.data[i..i + 4].copy_from_slice(&bgra);
+            }
+        }
+        f
+    }
+
+    fn pip(shape: PipShape, border: Option<Border>, shadow: bool) -> Layout {
+        Layout::Pip {
+            pos: PipPos::Corner(Corner::BottomRight),
+            width_frac: 0.25,
+            margin_px: 24,
+            opacity: 1.0,
+            shape,
+            border,
+            shadow,
+            crop: Default::default(),
+        }
+    }
+
+    fn draw(l: &Layout) -> (BgraFrame, PipPlan) {
+        let (src, cam) = (frame(320, 180, GREY), frame(160, 90, GREEN));
+        let plan = pip_plan(
+            l,
+            &Geometry {
+                out: (320, 180),
+                src: (320, 180),
+                cam: (160, 90),
+            },
+        )
+        .unwrap();
+        (rs_app::stage::compose(Some(&src), Some(&cam), l, false).unwrap(), plan)
+    }
+
+    #[test]
+    fn stage_circle_masks_corners() {
+        let (out, plan) = draw(&pip(PipShape::Circle, None, false));
+        let (x, y, w, h) = plan.pip;
+        assert_eq!(px(&out, x, y), GREY, "the corner of a circle PiP shows the source");
+        assert_eq!(px(&out, x + w / 2, y + h / 2), GREEN, "the centre shows the camera");
+    }
+
+    #[test]
+    fn stage_draws_border() {
+        let border = Border {
+            width_px: 4,
+            rgb: [255, 0, 0],
+        };
+        let (out, plan) = draw(&pip(PipShape::Rect, Some(border), false));
+        let (ox, oy, _, oh) = plan.border.unwrap().outer;
+        assert_eq!(px(&out, ox as u32 + 1, oy as u32 + oh / 2), [0, 0, 255, 255], "red ring (BGRA)");
+        let (x, y, w, h) = plan.pip;
+        assert_eq!(px(&out, x + w / 2, y + h / 2), GREEN);
+    }
+
+    #[test]
+    fn stage_draws_shadow() {
+        let (out, plan) = draw(&pip(PipShape::Rect, None, true));
+        let ((ox, oy, ow, oh), _) = plan.outer();
+        let p = px(&out, (ox + ow as i32 + 2) as u32, (oy + oh as i32 + 2) as u32);
+        assert!(p[..3].iter().all(|&c| c < 128), "below-right of the PiP is darker: {p:?}");
+        assert_eq!(px(&out, 4, 4), GREY, "far from the PiP the source is untouched");
+    }
+}
