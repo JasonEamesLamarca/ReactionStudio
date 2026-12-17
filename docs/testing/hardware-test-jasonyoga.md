@@ -143,6 +143,26 @@ with subtitles on, and check the subtitles match what you said and when.
 4. On **Projects**: **Duplicate**, then **Archive…** with "Include the original video in archives"
    ticked, then **Restore…** the zip. Expected: the copy and the restored project open and export.
 
+### 5c. Plan 4b fixes
+Fixes from the first hardware feedback (Plan 4b, 2026-12-17); check each and note PASS/FAIL:
+- **Preview PiP:** pick a circle or rounded shape with a border and shadow in the Studio: the
+  live preview shows the same shape, border and shadow as the exported file.
+- **Audio tracks:** in the exported `combined` file the first audio track is "Commentary +
+  Original" and is the default; then "Original Audio", then "Commentary". In the mix your voice is
+  clearly louder than the video's sound (the original plays 6 dB lower and ducks 18 dB while you speak).
+- **Transcription on by default:** after Stop, a transcription job starts by itself (Settings → "Transcribe each recording when it stops").
+  If the Whisper model is missing and downloads are off, the
+  message says so with a button to Settings.
+- **Quiet microphone:** with the microphone input turned far down, a warning appears after about
+  5 s of recording or preview, and goes when you speak up.
+- **Full screen:** in full screen the header says "Press Esc to leave full screen", and Esc
+  leaves it.
+- **One export at a time:** while an export runs, Start export is greyed out.
+- **Log file:** Settings shows where the log file is; attach it to a problem report.
+- **Blocked folder (Windows):** if Controlled folder access is on and blocks the app, Create
+  shows a message that names Controlled folder access, gives the steps to allow the app, and has a
+  "Choose projects folder" button; the chosen folder is used from then on (Settings shows it).
+
 ## 6. A/V sync (clap test)
 1. Record a short session (about 20 s): play the video, then clap three times in front of the
    camera, about two seconds apart.

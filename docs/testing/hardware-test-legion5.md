@@ -100,6 +100,23 @@ Expected:
    archives" and press **Archive…**. Then **Restore…** the zip. Expected: the copy and the restored
    project open, and the restored project plays and exports even after you rename the original video.
 
+### 4d. Plan 4b fixes
+Fixes from the first hardware feedback (Plan 4b, 2026-12-17); check each and note PASS/FAIL:
+- **Preview PiP:** pick a circle or rounded shape with a border and shadow in the Studio: the
+  live preview shows the same shape, border and shadow as the exported file.
+- **Audio tracks:** in the exported `combined` file the first audio track is "Commentary +
+  Original" and is the default; then "Original Audio", then "Commentary". In the mix your voice is
+  clearly louder than the video's sound (the original plays 6 dB lower and ducks 18 dB while you speak).
+- **Transcription on by default:** after Stop, a transcription job starts by itself (Settings → "Transcribe each recording when it stops").
+  If the Whisper model is missing and downloads are off, the
+  message says so with a button to Settings.
+- **Quiet microphone:** with the microphone input turned far down, a warning appears after about
+  5 s of recording or preview, and goes when you speak up.
+- **Full screen:** in full screen the header says "Press Esc to leave full screen", and Esc
+  leaves it.
+- **One export at a time:** while an export runs, Start export is greyed out.
+- **Log file:** Settings shows where the log file is; attach it to a problem report.
+
 ## 5. Optional: transcription
 On **Export**, press **Transcribe** with the `base` model. The model is downloaded only if
 "Allow downloading speech models when needed" is on in Settings. Then export the combined video again with subtitles on,
