@@ -1026,3 +1026,25 @@ fn permission_denied_maps_to_folder_blocked() {
     let e = project::folder_error(dir, std::io::Error::from(std::io::ErrorKind::NotFound));
     assert_eq!(e.code, "io");
 }
+
+/// Two exports must never write the same file at once (on legion5 a second click on Start
+/// export ran two jobs into combined.mp4). A different output may run meanwhile, and the same
+/// output again once the first job has ended.
+#[test]
+fn second_export_to_same_output_is_refused() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let out = a.tmp.path().join("out");
+    let start = |k| export::export_start(&a.st, k, sid.clone(), out.clone(), None);
+    let job = start(export::ExportKind::Combined).unwrap();
+    let e = start(export::ExportKind::Combined).unwrap_err();
+    assert_eq!(e.code, "busy", "{e:?}");
+    let other = start(export::ExportKind::AudioTracks).unwrap();
+    a.ev.wait("job://done", 120.0, |v| v["id"] == job.as_str());
+    a.ev.wait("job://done", 120.0, |v| v["id"] == other.as_str());
+    let again = start(export::ExportKind::Combined).unwrap();
+    a.ev.wait("job://done", 120.0, |v| v["id"] == again.as_str());
+}

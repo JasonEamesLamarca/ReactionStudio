@@ -34,3 +34,15 @@ test("the encoder choice lists usable hardware encoders and is saved in the proj
   const [set] = await calls(page, "project_settings_set");
   expect((set.args.export as { encoder: unknown }).encoder).toEqual({ Named: "h264_nvenc" });
 });
+
+test("Start export is disabled while an export runs, so a second click starts nothing", async ({ page }) => {
+  await mockTauri(page);
+  await openDemo(page);
+  await page.getByRole("link", { name: "Export" }).click();
+  const start = page.getByRole("button", { name: "Start export" });
+  await start.click();
+  await expect.poll(async () => (await calls(page, "export_start")).length).toBe(1);
+  await expect(start).toBeDisabled();
+  await emit(page, "job://done", { id: "job-1", outputs: ["/home/u/out/combined.mp4"] });
+  await expect(start).toBeEnabled();
+});
