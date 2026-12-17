@@ -2,7 +2,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { LANGUAGE_NAMES, LOCALES, locale, t } from "../i18n";
   import { WHISPER_MODELS, api, type Settings } from "../api";
-  import { attempt } from "../controller";
+  import { attempt, chooseProjectsFolder } from "../controller";
   import { settings } from "../stores";
 
   async function update(over: Partial<Settings>) {
@@ -40,6 +40,11 @@
     {#if $settings.models_dir}<button type="button" onclick={() => update({ models_dir: null })}>{$t("settings.modelsDefault")}</button>{/if}
   </div>
   <label><input type="checkbox" checked={$settings.model_download} onchange={(e) => update({ model_download: (e.currentTarget as HTMLInputElement).checked })} /> {$t("settings.modelDownload")}</label>
+  <div class="row">
+    <span>{$t("settings.projectsDir")}: {$settings.projects_dir ?? $t("settings.projectsDefault")}</span>
+    <button type="button" onclick={chooseProjectsFolder}>{$t("export.chooseFolder")}</button>
+    {#if $settings.projects_dir}<button type="button" onclick={() => update({ projects_dir: null })}>{$t("settings.projectsDefault")}</button>{/if}
+  </div>
   <label><input type="checkbox" checked={$settings.auto_transcribe} onchange={(e) => update({ auto_transcribe: (e.currentTarget as HTMLInputElement).checked })} /> {$t("settings.autoTranscribe")}</label>
   <label>{$t("settings.transcribeModel")}
     <select value={$settings.transcribe_model} onchange={(e) => update({ transcribe_model: (e.currentTarget as HTMLSelectElement).value })}>

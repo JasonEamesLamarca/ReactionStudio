@@ -38,6 +38,12 @@ Right-click the ZIP → **Extract All…**, for example to `Downloads\ReactionSt
 are not code-signed. The first time you start `reactionstudio-app.exe`, Windows SmartScreen may show
 "Windows protected your PC": choose **More info → Run anyway**. Close the app again for now.
 
+If Windows Security's **Controlled folder access** is on, Windows blocks the app from creating
+projects in Videos: the app then says so, with the steps to allow it (Windows Security → Virus &
+threat protection → Manage ransomware protection → Allow an app through Controlled folder access →
+Add an allowed app → Recently blocked apps → `reactionstudio-app.exe`; this may need an
+administrator), or lets you choose another projects folder. Note which you did in the report.
+
 In PowerShell, in the unpacked `ReactionStudio` folder:
 ```powershell
 .\reactionstudio.exe diagnostics

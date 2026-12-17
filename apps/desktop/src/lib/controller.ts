@@ -1,6 +1,7 @@
 // User actions shared by the buttons and the keyboard shortcuts.
 import { get, writable } from "svelte/store";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open } from "@tauri-apps/plugin-dialog";
 import { api, errorKey, toApiError, type PlayerCmd, type RecordStatus } from "./api";
 import type { Command } from "./shortcuts";
 import { CAMERA_PICKER_ID, MIC_PICKER_ID, banner, jobs, playerInfo, playerState, project, recordStatus, settings, view } from "./stores";
@@ -34,8 +35,27 @@ export async function previewStop() {
 /** Errors whose fix is in Settings get a button that opens it. */
 const SETTINGS_FIXES = ["model_missing"];
 
+const onWindows = () => typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
+
+/** Pick another projects folder and save it in the settings. */
+export async function chooseProjectsFolder() {
+  const d = await attempt(open({ directory: true, multiple: false }));
+  if (typeof d !== "string") return;
+  const next = { ...get(settings), projects_dir: d };
+  if ((await attempt(api.settingsSet(next))) !== undefined) settings.set(next);
+}
+
 export function showError(e: unknown) {
   const code = toApiError(e).code;
+  if (code === "folder_blocked") {
+    // Windows Controlled folder access guards Videos and Documents (seen on jasonyoga, 2026-12-17)
+    banner.set({
+      titleKey: onWindows() ? "error.folder_blocked_windows" : "error.folder_blocked",
+      detail: toApiError(e).message,
+      action: { labelKey: "error.chooseProjectsFolder", run: () => void chooseProjectsFolder() },
+    });
+    return;
+  }
   banner.set({
     titleKey: errorKey(e),
     detail: toApiError(e).message,

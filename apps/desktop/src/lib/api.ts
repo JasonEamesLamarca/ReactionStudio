@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export const API_ERROR_CODES = ["invalid", "io", "processing", "cancelled", "busy", "model_missing"] as const;
+export const API_ERROR_CODES = ["invalid", "io", "processing", "cancelled", "busy", "model_missing", "folder_blocked"] as const;
 /** Whisper models offered in the UI (the catalog in rs-transcribe's models.toml has these). */
 export const WHISPER_MODELS = ["tiny", "base", "small"];
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -131,6 +131,8 @@ export type Settings = {
   /** Transcribe each recording when it stops (default true). */
   auto_transcribe: boolean;
   transcribe_model: string;
+  /** Where new projects go; null = ReactionStudio in the Videos folder. */
+  projects_dir: string | null;
 };
 export type JobProgress = { id: string; fraction: number; stage: string };
 export type JobDone = { id: string; outputs: string[] };

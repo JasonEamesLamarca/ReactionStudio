@@ -192,5 +192,10 @@
   "settings.autoTranscribe": "Transcribe each recording when it stops",
   "settings.transcribeModel": "Transcription model",
   "error.model_missing": "Transcription needs a Whisper model that is not installed. Allow downloading models in Settings, or choose a models folder that has it.",
-  "error.openSettings": "Open Settings"
+  "error.openSettings": "Open Settings",
+  "error.folder_blocked": "ReactionStudio was not allowed to write to the projects folder. Choose another projects folder, or give ReactionStudio write access to this one.",
+  "error.folder_blocked_windows": "Windows did not allow ReactionStudio to write to the projects folder. This is usually Windows Security's Controlled folder access, which protects Videos and Documents. Choose another projects folder, or allow the app: Windows Security → Virus & threat protection → Manage ransomware protection → Allow an app through Controlled folder access → Add an allowed app → Recently blocked apps → reactionstudio-app.exe.",
+  "error.chooseProjectsFolder": "Choose projects folder",
+  "settings.projectsDir": "Projects folder",
+  "settings.projectsDefault": "Videos/ReactionStudio (default)"
 }

@@ -7,9 +7,9 @@ environment), **hardware-tested** (run on a real device with real camera/microph
 | Platform | Component | Status |
 |---|---|---|
 | Linux x86-64 | Headless engine + `reactionstudio` CLI | Implemented, lab-tested (Debian 13). Live capture (`session record --live`, `devices list`) is implemented; lab tests use the test-pattern camera and a virtual microphone. **Not hardware-tested.** |
-| Linux x86-64 | Desktop app (Tauri) | Implemented, lab-tested (Debian 13, Xvfb): back-end command tests, UI unit and browser tests, and a WebDriver end-to-end session (record with player actions, export, sync check) with test devices. `.deb` and `.AppImage` packages carry our FFmpeg + x264 libraries. **Not hardware-tested** (legion5 checklist: `docs/testing/hardware-test-legion5.md`). |
-| Windows x86-64 | Engine, CLI, app | Implemented, lab-tested (Windows 11 VM): workspace tests, app command tests, the native video stage self-test. Per-user NSIS installer and portable ZIP (FFmpeg + x264 DLLs inside, static Visual C++ runtime) installed, run and uninstalled as a standard user. **Not hardware-tested.** |
-| Windows ARM64 | Engine, CLI, app | Implemented, cross-built only: the installer and portable ZIP pass the static package check (every binary ARM64, every DLL present). **Never run**: the lab has no ARM64 Windows machine; first run on jasonyoga. |
+| Linux x86-64 | Desktop app (Tauri) | Implemented, lab-tested (Debian 13, Xvfb): back-end command tests, UI unit and browser tests, and a WebDriver end-to-end session (record with player actions, export, sync check) with test devices. `.deb` and `.AppImage` packages carry our FFmpeg + x264 libraries. **Partially hardware-tested**: the CLI part of the legion5 checklist passed with the real camera and microphone (2026-12-16); the app session, clap test and the Plan 4 steps (hardware encoders, styled PiP, subtitle editor, archives) are pending (`docs/testing/hardware-test-legion5.md`). |
+| Windows x86-64 | Engine, CLI, app | Implemented, lab-tested (Windows 11 VM): workspace tests, app command tests, the native video stage self-test. Per-user NSIS installer and portable ZIP (FFmpeg + x264 DLLs inside, static Visual C++ runtime) installed, run and uninstalled as a standard user. Two-hour soak with test devices: SOAK-WIN-RESULT (`docs/benchmarks/soak-2026-12.md`). **Not hardware-tested** (no x64 Windows laptop). |
+| Windows ARM64 | Engine, CLI, app | Implemented, cross-built only: the installer and portable ZIP pass the static package check (every binary ARM64, every DLL present). The lab has no ARM64 Windows machine. **Partially hardware-tested** on jasonyoga (2026-12-16): the CLI part of the checklist ran from the portable ZIP with the real camera and microphone (the camera delivered ~17.5 of 30 fps at 1280x720); the app session, clap test, installer and Plan 4 steps are pending. |
 | macOS | Engine, CLI, app | Not started; built only on GitHub Actions macOS runners, no hardware available |
 | Android | App | Not started (Plan 4) |
 | iOS | App | Not started (Plan 4); GPL-3.0 rules out App Store/TestFlight distribution (ADR-0001) |
@@ -20,7 +20,6 @@ Known platform-specific gaps in the CLI:
   and runs on Unix only.
 
 Known gaps in the Linux app:
-- Side-by-side layout is previewed as picture-in-picture and not exported yet (exit 3 in the CLI).
 - In the lab the microphone's first audio arrived up to 1.8 s after the first camera frame; exports
   stay in sync, but the start of the commentary can be silent (ADR-0006). To be measured on hardware.
 - The app's preview stage is a GTK drawing area above the webview (ADR-0005); tested under Xvfb with
@@ -34,5 +33,15 @@ Known gaps in the Windows app:
 - Camera through dshow only: no Media Foundation, and two cameras with the same name cannot be told
   apart (ADR-0006).
 - Not code-signed: SmartScreen asks on first start ("More info → Run anyway").
+- Windows Security's Controlled folder access (ransomware protection), when on, blocks unknown
+  programs from writing to Videos and Documents, where new projects go by default (seen on
+  jasonyoga, 2026-12-17). The app explains this when it happens, with the steps to allow it, and
+  lets you choose another projects folder (also in Settings). An allowance is per program file, so
+  a new build has to be allowed again.
 - The preview stage is a native child window above the WebView2 (ADR-0005); tested in a VM with no
   GPU and no camera.
+
+Hardware video encoders (Plan 4): NVENC, VAAPI (Linux), AMF and Media Foundation (Windows) are probed
+at start-up and used only when a test encode works; otherwise x264. The lab has no GPU, so in the lab
+only the probe and the fallback are tested (libx264 is always chosen there). Which encoders work on
+legion5 (NVIDIA, AMD) and jasonyoga (Media Foundation on ARM64) is a step of their checklists.

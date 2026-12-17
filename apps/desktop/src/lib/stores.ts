@@ -17,7 +17,7 @@ export const project = writable<Project | null>(null);
 export const playerInfo = writable<PlayerInfo | null>(null);
 export const playerState = writable<PlayerState | null>(null);
 export const recordStatus = writable<RecordStatus | null>(null);
-export const settings = writable<Settings>({ theme: "system", language: "en", advanced: false, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base" });
+export const settings = writable<Settings>({ theme: "system", language: "en", advanced: false, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base", projects_dir: null });
 export const jobs = writable<Job[]>([]);
 export const banner = writable<Banner | null>(null);
 /** Ids of the camera and mic pickers, so banner actions can focus them. */

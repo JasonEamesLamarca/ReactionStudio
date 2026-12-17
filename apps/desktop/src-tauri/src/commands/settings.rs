@@ -26,6 +26,8 @@ pub struct Settings {
     pub auto_transcribe: bool,
     /// Whisper model used for automatic transcription.
     pub transcribe_model: String,
+    /// Where new projects are created; None = `ReactionStudio` in the Videos folder.
+    pub projects_dir: Option<PathBuf>,
 }
 
 /// A named export layout.
@@ -49,6 +51,7 @@ impl Default for Settings {
             layout_presets: Vec::new(),
             auto_transcribe: true,
             transcribe_model: "base".into(),
+            projects_dir: None,
         }
     }
 }
@@ -82,6 +85,12 @@ fn validate(s: &Settings) -> ApiResult<()> {
         return Err(ApiError::invalid("the models folder must be an absolute path"));
     }
     if let Some(d) = &s.models_dir {
+        rs_core::paths::check_local(d)?;
+    }
+    if let Some(d) = &s.projects_dir {
+        if !d.is_absolute() {
+            return Err(ApiError::invalid("the projects folder must be an absolute path"));
+        }
         rs_core::paths::check_local(d)?;
     }
     if rs_transcribe::models::find(&s.transcribe_model).is_err() {

@@ -192,5 +192,10 @@
   "settings.autoTranscribe": "Transcribir cada grabación al detenerla",
   "settings.transcribeModel": "Modelo de transcripción",
   "error.model_missing": "La transcripción necesita un modelo Whisper que no está instalado. Permite descargar modelos en Ajustes o elige una carpeta de modelos que lo tenga.",
-  "error.openSettings": "Abrir Ajustes"
+  "error.openSettings": "Abrir Ajustes",
+  "error.folder_blocked": "ReactionStudio no tiene permiso para escribir en la carpeta de proyectos. Elige otra carpeta de proyectos o da a ReactionStudio permiso de escritura en esta.",
+  "error.folder_blocked_windows": "Windows no ha permitido que ReactionStudio escriba en la carpeta de proyectos. Suele ser el Acceso controlado a carpetas de Seguridad de Windows, que protege Vídeos y Documentos. Elige otra carpeta de proyectos o permite la aplicación: Seguridad de Windows → Protección antivirus y contra amenazas → Administrar la protección contra ransomware → Permitir una aplicación mediante Acceso controlado a carpetas → Agregar una aplicación permitida → Aplicaciones bloqueadas recientemente → reactionstudio-app.exe.",
+  "error.chooseProjectsFolder": "Elegir carpeta de proyectos",
+  "settings.projectsDir": "Carpeta de proyectos",
+  "settings.projectsDefault": "Vídeos/ReactionStudio (predeterminada)"
 }

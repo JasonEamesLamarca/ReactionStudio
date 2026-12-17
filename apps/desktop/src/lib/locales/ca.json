@@ -192,5 +192,10 @@
   "settings.autoTranscribe": "Transcriu cada enregistrament quan s'atura",
   "settings.transcribeModel": "Model de transcripció",
   "error.model_missing": "La transcripció necessita un model Whisper que no està instal·lat. Permet baixar models a Configuració o tria una carpeta de models que el tingui.",
-  "error.openSettings": "Obre Configuració"
+  "error.openSettings": "Obre Configuració",
+  "error.folder_blocked": "ReactionStudio no té permís per escriure a la carpeta de projectes. Tria una altra carpeta de projectes o dona a ReactionStudio permís d'escriptura en aquesta.",
+  "error.folder_blocked_windows": "Windows no ha permès que ReactionStudio escrigui a la carpeta de projectes. Sol ser l'Accés controlat a carpetes de Seguretat del Windows, que protegeix Vídeos i Documents. Tria una altra carpeta de projectes o permet l'aplicació: Seguretat del Windows → Protecció contra virus i amenaces → Gestiona la protecció contra el ransomware → Permet una aplicació mitjançant l'Accés controlat a carpetes → Afegeix una aplicació permesa → Aplicacions bloquejades recentment → reactionstudio-app.exe.",
+  "error.chooseProjectsFolder": "Tria la carpeta de projectes",
+  "settings.projectsDir": "Carpeta de projectes",
+  "settings.projectsDefault": "Vídeos/ReactionStudio (per defecte)"
 }

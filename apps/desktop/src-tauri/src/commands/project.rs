@@ -140,6 +140,7 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
     }
     let dir = new_folder(st, name)?;
     let p = Project::new(name, SourceRef::from_file(&source_path)?);
+    std::fs::create_dir_all(&dir).map_err(|e| folder_error(&dir, e))?;
     save(&dir, &p)?;
     touch_index(st, &p, &dir);
     let d = dto(&dir, &p);
@@ -147,11 +148,31 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
     Ok(d)
 }
 
-/// A folder under the projects folder named after `name` that does not exist yet.
+/// An I/O error while writing in `dir`. "Access denied" becomes `folder_blocked` (on Windows
+/// usually Controlled folder access, which guards Videos and Documents), so the UI can say why
+/// and offer another folder; anything else stays `io`.
+pub fn folder_error(dir: &Path, e: std::io::Error) -> ApiError {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        ApiError::new("folder_blocked", format!("{}: {e}", dir.display()))
+    } else {
+        e.into()
+    }
+}
+
+/// The projects folder: the one chosen in Settings, else the default.
+fn projects_root(st: &AppState) -> PathBuf {
+    lock(&st.inner.settings)
+        .projects_dir
+        .clone()
+        .unwrap_or_else(|| st.inner.cfg.projects_dir.clone())
+}
+
+/// A folder under the projects folder named after `name` that does not exist yet (the projects
+/// folder itself is created).
 fn new_folder(st: &AppState, name: &str) -> ApiResult<PathBuf> {
-    let root = &st.inner.cfg.projects_dir;
-    std::fs::create_dir_all(root)?;
-    let root = std::path::absolute(root)?;
+    let root = projects_root(st);
+    std::fs::create_dir_all(&root).map_err(|e| folder_error(&root, e))?;
+    let root = std::path::absolute(&root)?;
     let base = folder_name(name);
     Ok((1..)
         .map(|n| {
