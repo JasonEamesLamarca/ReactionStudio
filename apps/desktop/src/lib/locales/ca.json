@@ -197,5 +197,6 @@
   "error.folder_blocked_windows": "Windows no ha permès que ReactionStudio escrigui a la carpeta de projectes. Sol ser l'Accés controlat a carpetes de Seguretat del Windows, que protegeix Vídeos i Documents. Tria una altra carpeta de projectes o permet l'aplicació: Seguretat del Windows → Protecció contra virus i amenaces → Gestiona la protecció contra el ransomware → Permet una aplicació mitjançant l'Accés controlat a carpetes → Afegeix una aplicació permesa → Aplicacions bloquejades recentment → reactionstudio-app.exe.",
   "error.chooseProjectsFolder": "Tria la carpeta de projectes",
   "settings.projectsDir": "Carpeta de projectes",
-  "settings.projectsDefault": "Vídeos/ReactionStudio (per defecte)"
+  "settings.projectsDefault": "Vídeos/ReactionStudio (per defecte)",
+  "app.fullscreenHint": "Prem Esc per sortir de la pantalla completa"
 }

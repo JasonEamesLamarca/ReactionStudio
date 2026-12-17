@@ -197,5 +197,6 @@
   "error.folder_blocked_windows": "Windows n'a pas autorisé ReactionStudio à écrire dans le dossier des projets. C'est généralement l'Accès contrôlé aux dossiers de Sécurité Windows, qui protège Vidéos et Documents. Choisissez un autre dossier de projets ou autorisez l'application : Sécurité Windows → Protection contre les virus et menaces → Gérer la protection contre les ransomware → Autoriser une application via l'Accès contrôlé aux dossiers → Ajouter une application autorisée → Applications récemment bloquées → reactionstudio-app.exe.",
   "error.chooseProjectsFolder": "Choisir le dossier des projets",
   "settings.projectsDir": "Dossier des projets",
-  "settings.projectsDefault": "Vidéos/ReactionStudio (par défaut)"
+  "settings.projectsDefault": "Vidéos/ReactionStudio (par défaut)",
+  "app.fullscreenHint": "Appuyez sur Échap pour quitter le plein écran"
 }

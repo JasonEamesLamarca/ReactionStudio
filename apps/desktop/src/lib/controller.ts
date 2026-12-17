@@ -190,13 +190,27 @@ export function sessionPause() {
   if (s.state === "paused") return attempt(api.recordResume());
 }
 
-export async function toggleFullscreen() {
-  const w = getCurrentWindow();
-  await attempt(w.isFullscreen().then((f) => w.setFullscreen(!f)));
+/** Whether the window is in full screen (set by the app; it is the only way in). */
+export const fullscreen = writable(false);
+
+async function setFullscreen(on: boolean) {
+  if ((await attempt(getCurrentWindow().setFullscreen(on))) !== undefined) fullscreen.set(on);
 }
 
-/** Run a keyboard command (only in the Studio, with a project open). */
+export async function toggleFullscreen() {
+  await setFullscreen(!get(fullscreen));
+}
+
+export async function exitFullscreen() {
+  if (get(fullscreen)) await setFullscreen(false);
+}
+
+/** Run a keyboard command (only in the Studio, with a project open; Esc anywhere). */
 export function runCommand(c: Command) {
+  if (c === "exitFullscreen") {
+    void exitFullscreen();
+    return;
+  }
   if (get(view) !== "studio" || !get(project)) return;
   const step = (n: number) => player({ type: "Step", n });
   const actions: Record<Command, () => unknown> = {
@@ -208,6 +222,7 @@ export function runCommand(c: Command) {
     record: recordToggle,
     sessionPause,
     fullscreen: toggleFullscreen,
+    exitFullscreen,
   };
   actions[c]();
 }

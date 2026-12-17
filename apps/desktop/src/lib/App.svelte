@@ -4,7 +4,7 @@
   import { locale, t } from "./i18n";
   import { commandFor } from "./shortcuts";
   import { jobs, playerState, project, recordStatus, settings, updateJob, view, type View } from "./stores";
-  import { attempt, CAPTURING, fmtTime, onStatus, previewStop, previewing, recording, runCommand } from "./controller";
+  import { attempt, CAPTURING, fmtTime, onStatus, previewStop, previewing, recording, runCommand, fullscreen } from "./controller";
   import ErrorBanner from "./components/ErrorBanner.svelte";
   import Projects from "./views/Projects.svelte";
   import Studio from "./views/Studio.svelte";
@@ -74,6 +74,8 @@
     // Space on a focused button or link activates it; shortcuts only act on the page itself
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (!c || ((tag === "BUTTON" || tag === "A") && e.key === " ")) return;
+    // Esc is left alone unless it has a full screen to leave
+    if (c === "exitFullscreen" && !$fullscreen) return;
     e.preventDefault();
     runCommand(c);
   }
@@ -88,6 +90,9 @@
       <a href={`#${v}`} aria-current={$view === v ? "page" : undefined} onclick={() => view.set(v)}>{$t(k)}</a>
     {/each}
   </nav>
+  {#if $fullscreen}
+    <p class="fs-hint" role="status">{$t("app.fullscreenHint")}</p>
+  {/if}
   {#if capture}
     <p class="rec-global" data-testid="rec-global" role="status">
       <span class="dot" aria-hidden="true">●</span>
@@ -110,6 +115,12 @@
 </main>
 
 <style>
+  .fs-hint {
+    margin: 0 0 0 auto;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
   .rec-global {
     margin: 0 0 0 auto;
     font-weight: 600;
