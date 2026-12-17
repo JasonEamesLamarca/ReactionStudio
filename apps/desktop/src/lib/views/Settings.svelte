@@ -13,6 +13,12 @@
     locale.set(next.language);
   }
 
+  // the log file helps with problem reports (owner, 2026-12-17)
+  let logPath = $state("");
+  $effect(() => {
+    api.appLogPath().then((p) => (logPath = p)).catch(() => {});
+  });
+
   async function chooseModels() {
     const d = await attempt(open({ directory: true, multiple: false }));
     if (typeof d === "string") update({ models_dir: d });
@@ -51,6 +57,9 @@
       {#each WHISPER_MODELS as m (m)}<option value={m}>{m}</option>{/each}
     </select>
   </label>
+  {#if logPath}
+    <p class="log">{$t("settings.logFile")}: <code data-testid="log-path">{logPath}</code></p>
+  {/if}
 </div>
 
 <style>
@@ -58,6 +67,9 @@
     display: grid;
     gap: 0.75rem;
     justify-items: start;
+  }
+  .log code {
+    user-select: all;
   }
   .row {
     display: flex;

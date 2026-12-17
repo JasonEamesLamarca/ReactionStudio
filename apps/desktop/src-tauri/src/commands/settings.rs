@@ -129,3 +129,8 @@ pub fn settings_set(st: &AppState, s: Settings) -> ApiResult<Settings> {
     *cur = s.clone();
     Ok(s)
 }
+
+/// Where the app log file is, for Settings.
+pub fn app_log_path(st: &AppState) -> ApiResult<PathBuf> {
+    Ok(st.log_path())
+}

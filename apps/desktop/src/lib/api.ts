@@ -173,6 +173,7 @@ export const api = {
     invoke<CueDoc>("subtitles_style_set", { session, style }),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
+  appLogPath: () => invoke<string>("app_log_path"),
 };
 
 export type Events = {

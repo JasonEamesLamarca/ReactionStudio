@@ -1,4 +1,5 @@
 //! ReactionStudio desktop app.
+pub mod applog;
 pub mod commands;
 pub mod jobs;
 #[cfg(feature = "selftest")]
@@ -60,7 +61,7 @@ macro_rules! commands {
         $(
             #[tauri::command(async)]
             fn $name(st: State<'_, AppState> $(, $arg: $ty)*) -> ApiResult<$ret> {
-                $path(&st $(, $arg)*)
+                state::logged(&st, stringify!($name), $path(&st $(, $arg)*))
             }
         )*
     };
@@ -95,6 +96,7 @@ commands! {
     subtitles_style_set(session: String, style: rs_subtitles::style::SubtitleStyle) -> rs_subtitles::CueDoc = subtitles::subtitles_style_set;
     settings_get() -> Settings = settings::settings_get;
     settings_set(settings: Settings) -> Settings = settings::settings_set;
+    app_log_path() -> PathBuf = settings::app_log_path;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -132,7 +134,8 @@ pub fn run() {
             subtitles_edit,
             subtitles_style_set,
             settings_get,
-            settings_set
+            settings_set,
+            app_log_path
         ])
         .setup(|app| {
             let win = app.get_webview_window("main").ok_or("main window missing")?;

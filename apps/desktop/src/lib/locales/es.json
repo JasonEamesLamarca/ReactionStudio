@@ -199,5 +199,6 @@
   "settings.projectsDir": "Carpeta de proyectos",
   "settings.projectsDefault": "Vídeos/ReactionStudio (predeterminada)",
   "app.fullscreenHint": "Pulsa Esc para salir de la pantalla completa",
-  "record.quietMic": "El micrófono está muy bajo: la voz puede perderse y la transcripción puede no encontrar nada. Sube el nivel de entrada del micrófono en la configuración de sonido del sistema o acércate a él."
+  "record.quietMic": "El micrófono está muy bajo: la voz puede perderse y la transcripción puede no encontrar nada. Sube el nivel de entrada del micrófono en la configuración de sonido del sistema o acércate a él.",
+  "settings.logFile": "Archivo de registro (envíalo con un informe de problema)"
 }
