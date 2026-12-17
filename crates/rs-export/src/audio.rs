@@ -36,7 +36,8 @@ impl Default for MixSettings {
             vad: VadParams::default(),
             loudness: LoudnessTarget::default(),
             commentary_gain_db: 0.0,
-            original_gain_db: 0.0,
+            // the original sits in the background by default (owner, 2026-12-17)
+            original_gain_db: -6.0,
         }
     }
 }
