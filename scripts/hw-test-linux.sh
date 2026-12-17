@@ -162,7 +162,7 @@ PY
       "$cli" --json media inspect "$combined" > "$out/combined.json" 2>&1
       "$cli" --json media inspect "$reaction" > "$out/reaction.json" 2>&1
       tracks=$(json "$out/combined.json" '[s["default"] for s in d["streams"] if s["kind"]=="audio"]')
-      if [ "$tracks" = "[False, False, True]" ]; then
+      if [ "$tracks" = "[True, False, False]" ]; then
         result PASS "combined audio" "3 tracks, track 1 default"
       else
         result FAIL "combined audio" "audio default flags $tracks (want [True, False, False])"

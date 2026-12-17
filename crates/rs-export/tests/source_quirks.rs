@@ -130,10 +130,11 @@ fn ts_source_start_time() {
         "output frame shows the wrong source frame (worst error {worst} frames); first: {:?}",
         &f[..5]
     );
-    let on = beep_onsets(&out, 0, 440.0).unwrap();
-    assert!(on.len() >= 5, "track 1 beeps {on:?}");
+    // the original is audio stream 1 (ADR-0009: mix, original, commentary)
+    let on = beep_onsets(&out, 1, 440.0).unwrap();
+    assert!(on.len() >= 5, "original track beeps {on:?}");
     for (k, t) in on.iter().enumerate() {
-        assert!((t - k as f64).abs() < 0.04, "track 1 beep {k} at {t} s ({on:?})");
+        assert!((t - k as f64).abs() < 0.04, "original track beep {k} at {t} s ({on:?})");
     }
 }
 

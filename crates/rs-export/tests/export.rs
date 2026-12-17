@@ -174,7 +174,8 @@ fn check_sync(b: &Built, out: &Path, fps: f64) -> f64 {
     // the source barcode fills the top quarter of the frame; the PiP sits in the bottom corner
     assert!(py >= h / 4);
     let src = frame_indices(out, Rect::full(w, h)).unwrap();
-    let beeps = beep_onsets(out, 1, 1000.0).unwrap();
+    // the commentary is audio stream 2 (ADR-0009: mix, original, commentary)
+    let beeps = beep_onsets(out, 2, 1000.0).unwrap();
     let session_secs: Vec<i64> = (0..)
         .take_while(|k| k * 1000 < b.end.as_millis())
         .filter(|k| session_to_output(&b.tl, Ns::from_millis(k * 1000 + 50)).is_some()) // beep middle recorded
@@ -320,10 +321,11 @@ fn no_audio_source() {
     let b = build(&c);
     let out = combined(&b);
     assert_eq!(audio_streams(&out).len(), 3);
-    let (_, _, x) = decode_mono(&out, 0).unwrap();
-    assert!(x.len() > 48_000 * 5, "track 1 length {}", x.len());
+    // the original is audio stream 1 (ADR-0009: mix, original, commentary)
+    let (_, _, x) = decode_mono(&out, 1).unwrap();
+    assert!(x.len() > 48_000 * 5, "original track length {}", x.len());
     let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    assert!(peak < 1e-4, "track 1 peak {peak}");
+    assert!(peak < 1e-4, "original track peak {peak}");
 }
 
 #[test]
