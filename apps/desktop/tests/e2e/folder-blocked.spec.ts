@@ -7,6 +7,7 @@ async function createProject(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByLabel("Project name").fill("test");
   await page.getByLabel("Video file").fill("/home/u/clip.mp4");
+  await page.getByLabel("Video file").press("Tab"); // the field takes its value on change
   await page.getByRole("button", { name: "Create", exact: true }).click();
 }
 
