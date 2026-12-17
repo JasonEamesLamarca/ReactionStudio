@@ -174,13 +174,13 @@ fn end_to_end() {
     assert_eq!(
         titles,
         [
+            Some("Commentary + Original"),
             Some("Original Audio"),
-            Some("Commentary"),
-            Some("Commentary + Original")
+            Some("Commentary")
         ]
     );
     let defaults: Vec<_> = a.iter().map(|s| s["disposition"]["default"].as_i64()).collect();
-    assert_eq!(defaults, [Some(0), Some(0), Some(1)]);
+    assert_eq!(defaults, [Some(1), Some(0), Some(0)]);
     assert!(a.iter().all(|s| s["codec_name"] == "aac"));
     let s = streams(&v, "subtitle");
     assert_eq!(s.len(), 1, "combined.mp4 subtitle streams");

@@ -18,7 +18,7 @@ switch ("$($a[0]) $($a[1])") {
   'project create' { New-Item -ItemType Directory -Force $a[2] | Out-Null; '{}'; exit 0 }
   'session record' { '{"session":"s1","duration_s":20.0,"live":true,"camera_frames":31,"dropped_frames":0,"warnings":["camera: unplugged"]}'; exit 0 }
   'media inspect' {
-    if ($a[2] -like '*c.mp4') { '{"streams":[{"kind":"video","default":true},{"kind":"audio","default":false},{"kind":"audio","default":false},{"kind":"audio","default":true}]}' }
+    if ($a[2] -like '*c.mp4') { '{"streams":[{"kind":"video","default":true},{"kind":"audio","default":true},{"kind":"audio","default":false},{"kind":"audio","default":false}]}' }
     else { '{"streams":[{"kind":"video","default":true},{"kind":"audio","default":true}]}' }
     exit 0
   }

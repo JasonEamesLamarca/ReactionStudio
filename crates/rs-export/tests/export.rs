@@ -215,12 +215,13 @@ fn combined_has_three_tracks() {
     let a = audio_streams(&out);
     assert_eq!(a.len(), 3);
     let titles: Vec<&str> = a.iter().map(title).collect();
-    assert_eq!(titles, ["Original Audio", "Commentary", "Commentary + Original"]);
+    // owner, 2026-12-17 (ADR-0009): the mix first and default, then the original, then the voice
+    assert_eq!(titles, ["Commentary + Original", "Original Audio", "Commentary"]);
     let defaults: Vec<i64> = a
         .iter()
         .map(|s| s["disposition"]["default"].as_i64().unwrap())
         .collect();
-    assert_eq!(defaults, [0, 0, 1]);
+    assert_eq!(defaults, [1, 0, 0]);
     for s in &a {
         assert_eq!(s["tags"]["language"].as_str(), Some("und"));
         assert_eq!(s["sample_rate"].as_str(), Some("48000"));
@@ -662,4 +663,20 @@ fn extreme_pip_geometry_renders() {
     let info = probe(&MediaSource::File(out)).unwrap();
     let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
     assert_eq!((v.width.unwrap(), v.height.unwrap()), (960, 540));
+}
+
+/// The commentary and the mix carry the commentary's language when it is known (from the
+/// transcript); the original's language is unknown (`und`).
+#[test]
+fn combined_tracks_tagged_with_commentary_language() {
+    let b = build(&case(short_script()));
+    let out = b.dir.join("combined.mp4");
+    let mut s = settings();
+    s.subtitles.language = Some("spa".into());
+    export_combined(&b.sd, &b.tl, &MediaSource::File(b.src.clone()), None, &s, &out, &CancelToken::new()).unwrap();
+    let langs: Vec<String> = audio_streams(&out)
+        .iter()
+        .map(|s| s["tags"]["language"].as_str().unwrap_or("").to_string())
+        .collect();
+    assert_eq!(langs, ["spa", "und", "spa"]);
 }

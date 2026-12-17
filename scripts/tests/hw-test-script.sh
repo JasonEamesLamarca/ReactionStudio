@@ -19,7 +19,7 @@ case "$1 ${2:-}" in
   "render "*) echo "{\"session\":\"s1\",\"reaction\":\"$STUB_DIR/r.mp4\",\"combined\":\"$STUB_DIR/c.mp4\",\"subtitles\":false,\"encoder\":\"libx264\"}" ;;
   "media inspect")
     case "$3" in
-      *c.mp4) echo '{"streams":[{"kind":"video","default":true},{"kind":"audio","default":false},{"kind":"audio","default":false},{"kind":"audio","default":true}]}' ;;
+      *c.mp4) echo '{"streams":[{"kind":"video","default":true},{"kind":"audio","default":true},{"kind":"audio","default":false},{"kind":"audio","default":false}]}' ;;
       *) echo '{"streams":[{"kind":"video","default":true},{"kind":"audio","default":true}]}' ;;
     esac ;;
   *) echo "stub: $*" >&2; exit 9 ;;
