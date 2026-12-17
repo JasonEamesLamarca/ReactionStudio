@@ -998,3 +998,31 @@ fn transcribe_start_explains_missing_model() {
     assert_eq!(e.code, "model_missing", "{e:?}");
     assert!(e.message.contains("base"), "{}", e.message);
 }
+
+/// New projects go under the projects folder chosen in Settings (owner, 2026-12-17: Windows
+/// Controlled folder access blocked the default Videos folder on jasonyoga).
+#[test]
+fn project_create_uses_projects_dir_setting() {
+    let a = app();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    let root = a.tmp.path().join("my projects");
+    s.projects_dir = Some(root.clone());
+    settings::settings_set(&a.st, s).unwrap();
+    let p = new_project(&a);
+    assert!(p.path.starts_with(&root), "{:?}", p.path);
+    let mut rel = settings::settings_get(&a.st).unwrap();
+    rel.projects_dir = Some("relative/dir".into());
+    assert_eq!(settings::settings_set(&a.st, rel).unwrap_err().code, "invalid");
+}
+
+/// A folder the system refuses (Windows Controlled folder access answers "access denied") is
+/// reported as `folder_blocked` with the folder, so the UI can explain it; other I/O errors stay `io`.
+#[test]
+fn permission_denied_maps_to_folder_blocked() {
+    let dir = std::path::Path::new("/home/u/Videos/ReactionStudio");
+    let e = project::folder_error(dir, std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    assert_eq!(e.code, "folder_blocked");
+    assert!(e.message.contains("Videos"), "{}", e.message);
+    let e = project::folder_error(dir, std::io::Error::from(std::io::ErrorKind::NotFound));
+    assert_eq!(e.code, "io");
+}
