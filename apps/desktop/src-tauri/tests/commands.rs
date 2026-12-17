@@ -970,3 +970,31 @@ fn layout_presets_persist_and_validate() {
         s.layout_presets
     );
 }
+
+/// Spec §11: post-recording transcription is the default mode (owner, 2026-12-17).
+#[test]
+fn settings_default_transcribes_after_recording() {
+    let a = app();
+    let s = settings::settings_get(&a.st).unwrap();
+    assert!(s.auto_transcribe);
+    assert_eq!(s.transcribe_model, "base");
+    let mut bad = s.clone();
+    bad.transcribe_model = "no-such-model".into();
+    assert_eq!(settings::settings_set(&a.st, bad).unwrap_err().code, "invalid");
+}
+
+/// With the model missing and downloads not allowed, starting a transcription says so at once
+/// (code `model_missing`) instead of failing later inside a job.
+#[test]
+fn transcribe_start_explains_missing_model() {
+    let a = app();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    s.models_dir = Some(a.tmp.path().join("no-models"));
+    s.model_download = false;
+    settings::settings_set(&a.st, s).unwrap();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    let e = export::transcribe_start(&a.st, sid, "base".into(), "auto".into()).unwrap_err();
+    assert_eq!(e.code, "model_missing", "{e:?}");
+    assert!(e.message.contains("base"), "{}", e.message);
+}

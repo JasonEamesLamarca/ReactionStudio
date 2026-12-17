@@ -49,7 +49,7 @@ export const subtitleDoc = {
 };
 
 export const baseResponses: Record<string, unknown> = {
-  settings_get: { theme: "system", language: "en", advanced: true, models_dir: null, model_download: false },
+  settings_get: { theme: "system", language: "en", advanced: true, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base", projects_dir: null },
   settings_set: null,
   project_list: [{ id: project.id, name: project.name, path: project.path, updated_utc: 0, exists: true }],
   project_open: project,
