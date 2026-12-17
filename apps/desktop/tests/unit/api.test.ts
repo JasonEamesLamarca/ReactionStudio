@@ -9,7 +9,7 @@ describe("ApiError mapping", () => {
   });
 
   test("covers the backend's codes", () => {
-    expect([...API_ERROR_CODES].sort()).toEqual(["busy", "cancelled", "invalid", "folder_blocked", "io", "model_missing", "processing"]);
+    expect([...API_ERROR_CODES].sort()).toEqual(["busy", "cancelled", "folder_blocked", "invalid", "io", "model_missing", "processing"]);
   });
 
   test("anything else is unknown", () => {
