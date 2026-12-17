@@ -188,5 +188,9 @@
   "projects.archiving": "Archiving…",
   "projects.archived": "Archived {files} files ({mb} MB) to {path}",
   "projects.includeSource": "Include the original video in archives",
-  "projects.restore": "Restore…"
+  "projects.restore": "Restore…",
+  "settings.autoTranscribe": "Transcribe each recording when it stops",
+  "settings.transcribeModel": "Transcription model",
+  "error.model_missing": "Transcription needs a Whisper model that is not installed. Allow downloading models in Settings, or choose a models folder that has it.",
+  "error.openSettings": "Open Settings"
 }

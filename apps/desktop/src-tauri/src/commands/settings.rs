@@ -22,6 +22,10 @@ pub struct Settings {
     pub model_download: bool,
     /// Saved layouts ("custom layout presets", spec §8), applied from the PiP editor.
     pub layout_presets: Vec<LayoutPreset>,
+    /// Transcribe each recording when it stops (spec §11: post-recording is the default mode).
+    pub auto_transcribe: bool,
+    /// Whisper model used for automatic transcription.
+    pub transcribe_model: String,
 }
 
 /// A named export layout.
@@ -43,6 +47,8 @@ impl Default for Settings {
             models_dir: None,
             model_download: false,
             layout_presets: Vec::new(),
+            auto_transcribe: true,
+            transcribe_model: "base".into(),
         }
     }
 }
@@ -77,6 +83,12 @@ fn validate(s: &Settings) -> ApiResult<()> {
     }
     if let Some(d) = &s.models_dir {
         rs_core::paths::check_local(d)?;
+    }
+    if rs_transcribe::models::find(&s.transcribe_model).is_err() {
+        return Err(ApiError::invalid(format!(
+            "unknown Whisper model '{}'",
+            s.transcribe_model
+        )));
     }
     if s.layout_presets.len() > MAX_PRESETS {
         return Err(ApiError::invalid(format!("at most {MAX_PRESETS} layout presets")));

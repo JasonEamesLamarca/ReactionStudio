@@ -188,5 +188,9 @@
   "projects.archiving": "Arxivant…",
   "projects.archived": "S’han arxivat {files} fitxers ({mb} MB) a {path}",
   "projects.includeSource": "Inclou el vídeo original als arxius",
-  "projects.restore": "Restaura…"
+  "projects.restore": "Restaura…",
+  "settings.autoTranscribe": "Transcriu cada enregistrament quan s'atura",
+  "settings.transcribeModel": "Model de transcripció",
+  "error.model_missing": "La transcripció necessita un model Whisper que no està instal·lat. Permet baixar models a Configuració o tria una carpeta de models que el tingui.",
+  "error.openSettings": "Obre Configuració"
 }

@@ -3,7 +3,8 @@ import { get, writable } from "svelte/store";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, errorKey, toApiError, type PlayerCmd, type RecordStatus } from "./api";
 import type { Command } from "./shortcuts";
-import { CAMERA_PICKER_ID, MIC_PICKER_ID, banner, playerInfo, playerState, project, recordStatus, view } from "./stores";
+import { CAMERA_PICKER_ID, MIC_PICKER_ID, banner, jobs, playerInfo, playerState, project, recordStatus, settings, view } from "./stores";
+import { t } from "./i18n";
 
 /** Devices and options chosen in the RecordPanel. */
 export const deviceSel = writable<{ camera: string | null; mic: string | null; gain_db: number; mirror: boolean }>({
@@ -30,8 +31,16 @@ export async function previewStop() {
   await attempt(api.previewStop());
 }
 
+/** Errors whose fix is in Settings get a button that opens it. */
+const SETTINGS_FIXES = ["model_missing"];
+
 export function showError(e: unknown) {
-  banner.set({ titleKey: errorKey(e), detail: toApiError(e).message });
+  const code = toApiError(e).code;
+  banner.set({
+    titleKey: errorKey(e),
+    detail: toApiError(e).message,
+    action: SETTINGS_FIXES.includes(code) ? { labelKey: "error.openSettings", run: () => view.set("settings") } : undefined,
+  });
 }
 
 /** Run `p`, showing any error in the banner; undefined on error. */
@@ -126,7 +135,17 @@ export async function recordStop() {
   const id = await attempt(api.recordStop());
   recording.set(false);
   recordStatus.set(null);
-  if (id) project.update((p) => (p ? { ...p, sessions: [...p.sessions, id] } : p));
+  if (!id) return;
+  project.update((p) => (p ? { ...p, sessions: [...p.sessions, id] } : p));
+  // spec §11: post-recording transcription is the default mode
+  const s = get(settings);
+  if (s.auto_transcribe) await transcribeSession(id, s.transcribe_model, "auto");
+}
+
+/** Start transcribing `session` as a background job (shown in the job list). */
+export async function transcribeSession(session: string, model: string, language: string) {
+  const jid = await attempt(api.transcribeStart(session, model, language));
+  if (jid) jobs.update((js) => [...js, { id: jid, label: get(t)("export.transcribe"), fraction: 0, stage: "", state: "running" }]);
 }
 
 export async function recordCancel() {

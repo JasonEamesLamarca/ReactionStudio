@@ -3,7 +3,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export const API_ERROR_CODES = ["invalid", "io", "processing", "cancelled", "busy"] as const;
+export const API_ERROR_CODES = ["invalid", "io", "processing", "cancelled", "busy", "model_missing"] as const;
+/** Whisper models offered in the UI (the catalog in rs-transcribe's models.toml has these). */
+export const WHISPER_MODELS = ["tiny", "base", "small"];
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 export type ApiError = { code: string; message: string };
 
@@ -126,6 +128,9 @@ export type Settings = {
   model_download: boolean;
   /** Missing in settings saved before Plan 4. */
   layout_presets?: LayoutPreset[];
+  /** Transcribe each recording when it stops (default true). */
+  auto_transcribe: boolean;
+  transcribe_model: string;
 };
 export type JobProgress = { id: string; fraction: number; stage: string };
 export type JobDone = { id: string; outputs: string[] };

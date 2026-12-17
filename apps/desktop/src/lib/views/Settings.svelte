@@ -1,7 +1,7 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
   import { LANGUAGE_NAMES, LOCALES, locale, t } from "../i18n";
-  import { api, type Settings } from "../api";
+  import { WHISPER_MODELS, api, type Settings } from "../api";
   import { attempt } from "../controller";
   import { settings } from "../stores";
 
@@ -40,6 +40,12 @@
     {#if $settings.models_dir}<button type="button" onclick={() => update({ models_dir: null })}>{$t("settings.modelsDefault")}</button>{/if}
   </div>
   <label><input type="checkbox" checked={$settings.model_download} onchange={(e) => update({ model_download: (e.currentTarget as HTMLInputElement).checked })} /> {$t("settings.modelDownload")}</label>
+  <label><input type="checkbox" checked={$settings.auto_transcribe} onchange={(e) => update({ auto_transcribe: (e.currentTarget as HTMLInputElement).checked })} /> {$t("settings.autoTranscribe")}</label>
+  <label>{$t("settings.transcribeModel")}
+    <select value={$settings.transcribe_model} onchange={(e) => update({ transcribe_model: (e.currentTarget as HTMLSelectElement).value })}>
+      {#each WHISPER_MODELS as m (m)}<option value={m}>{m}</option>{/each}
+    </select>
+  </label>
 </div>
 
 <style>

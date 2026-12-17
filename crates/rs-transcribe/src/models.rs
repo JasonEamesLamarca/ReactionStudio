@@ -44,6 +44,11 @@ pub fn default_model_dir() -> Result<PathBuf> {
     Ok(base.join("reactionstudio").join("models"))
 }
 
+/// The model `name` has a file in `dir` (not verified: `ensure_model` checks its hash).
+pub fn installed(name: &str, dir: &Path) -> Result<bool> {
+    Ok(dir.join(file_name(&find(name)?)).is_file())
+}
+
 fn file_name(m: &ModelEntry) -> String {
     format!("ggml-{}.bin", m.name)
 }

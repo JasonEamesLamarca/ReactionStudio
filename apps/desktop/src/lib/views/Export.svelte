@@ -1,7 +1,7 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
   import { t } from "../i18n";
-  import { api, type EncoderChoice, type EncoderInfo, type ExportKind } from "../api";
+  import { api, type EncoderChoice, type EncoderInfo, type ExportKind, WHISPER_MODELS } from "../api";
   import { attempt } from "../controller";
   import { jobs, project } from "../stores";
   import JobQueue from "../components/JobQueue.svelte";
@@ -9,7 +9,7 @@
 
   const PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
   const HEIGHTS = [2160, 1440, 1080, 720, 480];
-  const MODELS = ["tiny", "base", "small"];
+  const MODELS = WHISPER_MODELS;
   const OUTPUTS: { key: string; kind: ExportKind }[] = [
     { key: "export.reaction", kind: { type: "Reaction" } },
     { key: "export.combined", kind: { type: "Combined" } },

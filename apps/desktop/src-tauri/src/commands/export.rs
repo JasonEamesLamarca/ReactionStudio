@@ -238,6 +238,15 @@ pub fn transcribe_start(
         Some(d) => d,
         None => default_model_dir()?,
     };
+    if !s.model_download && !rs_transcribe::models::installed(&model, &models)? {
+        return Err(ApiError::new(
+            "model_missing",
+            format!(
+                "the Whisper model '{model}' is not in {} and downloading models is not allowed",
+                models.display()
+            ),
+        ));
+    }
     let offset = c.sd.meta()?.mic_start;
     Ok(st.inner.jobs.submit(Box::new(
         move |cancel: &CancelToken, progress: &mut dyn FnMut(f64, &str)| {
