@@ -440,7 +440,7 @@ fn report(s: &ExportSettings, encoder: &str, downscaled_from: Option<(u32, u32)>
 }
 
 /// `combined.mp4`: source video following the timeline, camera composited per `s.layout`, and the
-/// three audio tracks (track 3 default), plus `subs` (SRT, output timeline) as a subtitle track.
+/// three audio tracks (the mix first and default, ADR-0009), plus `subs` (SRT, output timeline) as a subtitle track.
 pub fn export_combined(
     session: &SessionDir,
     tl: &CompositeTimeline,

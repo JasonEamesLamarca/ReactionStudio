@@ -96,7 +96,8 @@ describe("ReactionStudio", () => {
     const info = JSON.parse(execFileSync(bin("reactionstudio"), ["media", "inspect", path.join(exportsDir, "combined.mp4"), "--json"]).toString());
     const audio = (info.streams as { kind: string; default: boolean }[]).filter((s) => s.kind === "audio");
     expect(audio.length).toBe(3);
-    expect(audio.map((s) => s.default)).toEqual([false, false, true]);
+    // the mix is track 1 and the default (ADR-0009)
+    expect(audio.map((s) => s.default)).toEqual([true, false, false]);
 
     const sync = execFileSync(bin("rs-sync-check"), [sdir, path.join(exportsDir, "combined.mp4"), path.join(exportsDir, "reaction.mp4")]).toString();
     console.log("sync:", sync);
