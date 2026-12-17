@@ -198,5 +198,6 @@
   "error.chooseProjectsFolder": "Choisir le dossier des projets",
   "settings.projectsDir": "Dossier des projets",
   "settings.projectsDefault": "Vidéos/ReactionStudio (par défaut)",
-  "app.fullscreenHint": "Appuyez sur Échap pour quitter le plein écran"
+  "app.fullscreenHint": "Appuyez sur Échap pour quitter le plein écran",
+  "record.quietMic": "Le microphone est très faible : la voix peut être perdue et la transcription peut ne rien trouver. Augmentez le niveau d'entrée du microphone dans les paramètres son du système, ou rapprochez-vous-en."
 }

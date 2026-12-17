@@ -198,5 +198,6 @@
   "error.chooseProjectsFolder": "Choose projects folder",
   "settings.projectsDir": "Projects folder",
   "settings.projectsDefault": "Videos/ReactionStudio (default)",
-  "app.fullscreenHint": "Press Esc to leave full screen"
+  "app.fullscreenHint": "Press Esc to leave full screen",
+  "record.quietMic": "The microphone is very quiet: speech may be lost and transcription may find nothing. Raise the microphone's input level in the system sound settings, or move closer to it."
 }
