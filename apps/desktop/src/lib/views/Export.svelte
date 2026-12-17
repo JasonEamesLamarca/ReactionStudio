@@ -52,7 +52,21 @@
     if (typeof d === "string") outDir = d;
   }
 
+  // one export at a time from here: a second click must not start the same files again
+  let starting = $state(false);
+  const exporting = $derived(starting || $jobs.some((j) => j.kind === "export" && j.state === "running"));
+
   async function start() {
+    if (exporting) return;
+    starting = true;
+    try {
+      await startExports();
+    } finally {
+      starting = false;
+    }
+  }
+
+  async function startExports() {
     const p = $project;
     if (!p || !session) return;
     const mh = maxHeight === "" ? null : Number(maxHeight);
@@ -64,7 +78,7 @@
     }
     for (const o of OUTPUTS.filter((o) => chosen[o.key])) {
       const id = await attempt(api.exportStart(o.kind, session, outDir, subtitles));
-      if (id) jobs.update((js) => [...js, { id, label: $t(o.key), fraction: 0, stage: "", state: "running" }]);
+      if (id) jobs.update((js) => [...js, { id, label: $t(o.key), fraction: 0, stage: "", state: "running", kind: "export" }]);
     }
   }
 
@@ -113,7 +127,7 @@
       <input id="outdir" bind:value={outDir} />
       <button type="button" onclick={chooseFolder}>{$t("export.chooseFolder")}</button>
     </div>
-    <button type="submit" disabled={!Object.values(chosen).some(Boolean) || !outDir}>{$t("export.start")}</button>
+    <button type="submit" disabled={!Object.values(chosen).some(Boolean) || !outDir || exporting}>{$t("export.start")}</button>
   </form>
   <div class="row">
     <label>Whisper

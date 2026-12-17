@@ -19,7 +19,9 @@ use rs_transcribe::models::{default_model_dir, ensure_model_with};
 use rs_transcribe::run::{TranscribeOpts, Transcript, transcribe};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +124,39 @@ fn srt_for(c: &Ctx, tl: &CompositeTimeline) -> rs_core::Result<(Option<PathBuf>,
 
 /// Start an export of `session` of the open project into `out_dir`. Returns the job id.
 /// `subtitles: Some(false)` exports without burned-in subtitles even if there is a transcript.
+/// The output files of one export job, reserved until the job ends: a second job for any of
+/// them is refused (`busy`) instead of writing the same file at the same time.
+struct OutputClaim {
+    set: Arc<Mutex<HashSet<PathBuf>>>,
+    paths: Vec<PathBuf>,
+}
+
+impl OutputClaim {
+    fn take(set: &Arc<Mutex<HashSet<PathBuf>>>, outs: &[PathBuf]) -> ApiResult<OutputClaim> {
+        let mut g = lock(set);
+        if let Some(p) = outs.iter().find(|p| g.contains(*p)) {
+            return Err(ApiError::new(
+                "busy",
+                format!("{} is already being exported", p.display()),
+            ));
+        }
+        g.extend(outs.iter().cloned());
+        Ok(OutputClaim {
+            set: set.clone(),
+            paths: outs.to_vec(),
+        })
+    }
+}
+
+impl Drop for OutputClaim {
+    fn drop(&mut self) {
+        let mut g = lock(&self.set);
+        for p in &self.paths {
+            g.remove(p);
+        }
+    }
+}
+
 pub fn export_start(
     st: &AppState,
     kind: ExportKind,
@@ -160,8 +195,10 @@ pub fn export_start(
     if matches!(kind, ExportKind::Subtitles { .. }) && !c.transcript.is_file() && !c.cues_json.is_file() {
         return Err(ApiError::invalid("this session has no transcript yet"));
     }
+    let claim = OutputClaim::take(&st.inner.exporting, &outs)?;
     Ok(st.inner.jobs.submit(Box::new(
         move |cancel: &CancelToken, progress: &mut dyn FnMut(f64, &str)| {
+            let _claim = claim; // released when the job ends, however it ends
             std::fs::create_dir_all(&out_dir)?;
             let tl = timeline(&c.sd)?;
             match kind {

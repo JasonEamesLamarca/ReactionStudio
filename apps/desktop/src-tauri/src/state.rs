@@ -120,6 +120,8 @@ pub(crate) struct Inner {
     pub cam_slot: Mutex<Option<Arc<FrameSlot>>>,
     pub mirror: AtomicBool,
     pub jobs: Jobs,
+    /// Output files an export job is writing now (one job per file).
+    pub exporting: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     pub stop: AtomicBool,
 }
 
@@ -150,6 +152,7 @@ impl AppState {
             cam_slot: Mutex::new(None),
             mirror: AtomicBool::new(false),
             jobs,
+            exporting: Arc::new(Mutex::new(std::collections::HashSet::new())),
             stop: AtomicBool::new(false),
         });
         let i = inner.clone();

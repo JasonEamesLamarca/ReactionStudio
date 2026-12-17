@@ -10,7 +10,7 @@ export type Banner = {
   action?: { labelKey: string; run: () => void };
 };
 
-export type Job = { id: string; label: string; fraction: number; stage: string; state: "running" | "done" | "failed"; error?: ApiError; outputs?: string[] };
+export type Job = { id: string; label: string; fraction: number; stage: string; state: "running" | "done" | "failed"; error?: ApiError; outputs?: string[]; kind?: "export" };
 
 export const view = writable<View>("projects");
 export const project = writable<Project | null>(null);
