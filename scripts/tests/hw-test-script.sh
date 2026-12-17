@@ -37,4 +37,5 @@ grep -q '| FAIL | live recording |' "$tmp/out/report.md" || { echo "FAIL: camera
 [ "$rc" -ne 0 ] || { echo "FAIL: exit status 0 with a failed check"; exit 1; }
 grep -q '| FAIL | encoder auto |' "$tmp/out/report.md" || { echo "FAIL: libx264 with nvenc usable not reported as FAIL"; exit 1; }
 grep -q 'hardware encoders |.*usable: h264_nvenc' "$tmp/out/report.md" || { echo "FAIL: hardware encoders not reported"; exit 1; }
+grep -q '| PASS | combined audio | 3 tracks, track 1 default' "$tmp/out/report.md" || { echo "FAIL: mixed track first and default not accepted"; exit 1; }
 echo "PASS: failed capture reported as FAIL (exit $rc)"

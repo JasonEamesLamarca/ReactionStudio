@@ -47,6 +47,9 @@ switch ("$($a[0]) $($a[1])") {
   if (-not (Select-String -Path $report -Quiet 'hardware encoders \|.*usable: h264_nvenc')) {
     Write-Host 'FAIL: hardware encoders not reported'; Get-Content $report; exit 1
   }
+  if (-not (Select-String -Path $report -SimpleMatch -Quiet '| PASS | combined audio | 3 tracks, track 1 default')) {
+    Write-Host 'FAIL: mixed track first and default not accepted'; Get-Content $report; exit 1
+  }
   Write-Host "PASS: failed capture reported as FAIL (exit $rc)"
   exit 0
 } finally {
