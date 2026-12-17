@@ -150,7 +150,10 @@ fn add(a: &[f32], b: &[f32]) -> Vec<f32> {
 #[test]
 fn quiet_speech_is_found() {
     let mic = add(&speech_like(8.0, 2.0, 4.0, -50.0), &white(8.0, -80.0, 7));
-    assert!(detect_voice(&mic, SR, &VadParams::default()).is_empty(), "fixed threshold misses it");
+    assert!(
+        detect_voice(&mic, SR, &VadParams::default()).is_empty(),
+        "fixed threshold misses it"
+    );
     let (v, g) = detect_voice_adaptive(&mic, SR, &VadParams::default());
     assert!(g > 10.0, "gain {g}");
     assert_eq!(v.len(), 1, "{v:?}");

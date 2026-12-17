@@ -63,7 +63,15 @@ pub fn compose(
     let whole = |f: &BgraFrame| (0, 0, f.width, f.height);
     let full_cam = |c: &BgraFrame| {
         let mut out = BgraFrame::new(c.width, c.height, c.pts);
-        blit(&mut out, c, whole(c), (0, 0, c.width, c.height), 1.0, mirror, None);
+        blit(
+            &mut out,
+            c,
+            whole(c),
+            (0, 0, c.width, c.height),
+            1.0,
+            mirror,
+            None,
+        );
         out
     };
     match (src, cam) {
@@ -114,7 +122,15 @@ pub fn compose(
                         tint(&mut out, b.outer, &a, [b2, g, r]);
                     }
                     let mask = (p.shape != PipShape::Rect).then(|| pip_mask(p.pip.2, p.pip.3, p.shape));
-                    blit(&mut out, c, p.crop, p.pip, opacity.clamp(0.0, 1.0), mirror, mask.as_deref());
+                    blit(
+                        &mut out,
+                        c,
+                        p.crop,
+                        p.pip,
+                        opacity.clamp(0.0, 1.0),
+                        mirror,
+                        mask.as_deref(),
+                    );
                 }
                 Some(out)
             }

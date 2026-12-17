@@ -130,7 +130,11 @@ impl VadFrames {
             self.end_frame();
         }
         let th = self.p.threshold_db;
-        let flags: Vec<bool> = self.frames.iter().map(|&(db, band)| db + gain_db > th && band).collect();
+        let flags: Vec<bool> = self
+            .frames
+            .iter()
+            .map(|&(db, band)| db + gain_db > th && band)
+            .collect();
         let hang = (self.p.hangover_ms as usize * self.sr as usize / 1000).div_ceil(self.frame);
         let min_frames = (self.p.min_speech_ms as usize * self.sr as usize / 1000).div_ceil(self.frame);
         // runs of voiced frames, bridging gaps shorter than the hangover
@@ -172,7 +176,11 @@ const FLOOR_MARGIN_DB: f32 = 12.0;
 /// its noise floor (25th percentile frame) closer than 12 dB to `threshold_db`. `frame_db` are
 /// 20 ms frame levels in dBFS; digital silence is left out. A normal microphone gets 0.
 pub fn input_gain_db(frame_db: &[f32], threshold_db: f32) -> f32 {
-    let mut v: Vec<f32> = frame_db.iter().copied().filter(|d| *d > DIGITAL_SILENCE_DB).collect();
+    let mut v: Vec<f32> = frame_db
+        .iter()
+        .copied()
+        .filter(|d| *d > DIGITAL_SILENCE_DB)
+        .collect();
     if v.is_empty() {
         return 0.0;
     }

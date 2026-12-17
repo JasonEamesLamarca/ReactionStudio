@@ -675,7 +675,16 @@ fn combined_tracks_tagged_with_commentary_language() {
     let out = b.dir.join("combined.mp4");
     let mut s = settings();
     s.subtitles.language = Some("spa".into());
-    export_combined(&b.sd, &b.tl, &MediaSource::File(b.src.clone()), None, &s, &out, &CancelToken::new()).unwrap();
+    export_combined(
+        &b.sd,
+        &b.tl,
+        &MediaSource::File(b.src.clone()),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
     let langs: Vec<String> = audio_streams(&out)
         .iter()
         .map(|s| s["tags"]["language"].as_str().unwrap_or("").to_string())

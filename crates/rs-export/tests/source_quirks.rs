@@ -134,7 +134,10 @@ fn ts_source_start_time() {
     let on = beep_onsets(&out, 1, 440.0).unwrap();
     assert!(on.len() >= 5, "original track beeps {on:?}");
     for (k, t) in on.iter().enumerate() {
-        assert!((t - k as f64).abs() < 0.04, "original track beep {k} at {t} s ({on:?})");
+        assert!(
+            (t - k as f64).abs() < 0.04,
+            "original track beep {k} at {t} s ({on:?})"
+        );
     }
 }
 

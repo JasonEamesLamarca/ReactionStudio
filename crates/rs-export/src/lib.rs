@@ -309,7 +309,15 @@ fn open_writer(
     tag_stream(&mut octx, vos.index, "Video", true, "und")?;
     let mut audio = Vec::new();
     for (p, title, default, language) in tracks {
-        audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default, language)?);
+        audio.push(AudioOut::new(
+            &mut octx,
+            p,
+            RATE,
+            total_samples,
+            title,
+            *default,
+            language,
+        )?);
     }
     let subs = subtitles
         .map(|p| subs::SubtitleOut::new(&mut octx, p, container, &s.subtitles))

@@ -1125,15 +1125,26 @@ mod stage_pip_style {
             },
         )
         .unwrap();
-        (rs_app::stage::compose(Some(&src), Some(&cam), l, false).unwrap(), plan)
+        (
+            rs_app::stage::compose(Some(&src), Some(&cam), l, false).unwrap(),
+            plan,
+        )
     }
 
     #[test]
     fn stage_circle_masks_corners() {
         let (out, plan) = draw(&pip(PipShape::Circle, None, false));
         let (x, y, w, h) = plan.pip;
-        assert_eq!(px(&out, x, y), GREY, "the corner of a circle PiP shows the source");
-        assert_eq!(px(&out, x + w / 2, y + h / 2), GREEN, "the centre shows the camera");
+        assert_eq!(
+            px(&out, x, y),
+            GREY,
+            "the corner of a circle PiP shows the source"
+        );
+        assert_eq!(
+            px(&out, x + w / 2, y + h / 2),
+            GREEN,
+            "the centre shows the camera"
+        );
     }
 
     #[test]
@@ -1144,7 +1155,11 @@ mod stage_pip_style {
         };
         let (out, plan) = draw(&pip(PipShape::Rect, Some(border), false));
         let (ox, oy, _, oh) = plan.border.unwrap().outer;
-        assert_eq!(px(&out, ox as u32 + 1, oy as u32 + oh / 2), [0, 0, 255, 255], "red ring (BGRA)");
+        assert_eq!(
+            px(&out, ox as u32 + 1, oy as u32 + oh / 2),
+            [0, 0, 255, 255],
+            "red ring (BGRA)"
+        );
         let (x, y, w, h) = plan.pip;
         assert_eq!(px(&out, x + w / 2, y + h / 2), GREEN);
     }
@@ -1154,7 +1169,10 @@ mod stage_pip_style {
         let (out, plan) = draw(&pip(PipShape::Rect, None, true));
         let ((ox, oy, ow, oh), _) = plan.outer();
         let p = px(&out, (ox + ow as i32 + 2) as u32, (oy + oh as i32 + 2) as u32);
-        assert!(p[..3].iter().all(|&c| c < 128), "below-right of the PiP is darker: {p:?}");
+        assert!(
+            p[..3].iter().all(|&c| c < 128),
+            "below-right of the PiP is darker: {p:?}"
+        );
         assert_eq!(px(&out, 4, 4), GREY, "far from the PiP the source is untouched");
     }
 }

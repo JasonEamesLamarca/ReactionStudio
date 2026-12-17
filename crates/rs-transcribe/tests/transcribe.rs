@@ -150,9 +150,13 @@ fn transcribes_quiet_speech() {
     write_mic(&mic, 20.0, Some((&s, 5.0)));
     // a faint, deterministic noise floor (-85 dBFS RMS) instead of digital silence
     let mut x = {
-        let mut r = AudioReader::open(&MediaSource::File(mic.clone()), 48_000, Some(ff::ChannelLayout::MONO))
-            .unwrap()
-            .unwrap();
+        let mut r = AudioReader::open(
+            &MediaSource::File(mic.clone()),
+            48_000,
+            Some(ff::ChannelLayout::MONO),
+        )
+        .unwrap()
+        .unwrap();
         r.read(20 * 48_000).unwrap()
     };
     let mut seed = 99u32;
