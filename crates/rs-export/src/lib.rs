@@ -286,12 +286,12 @@ impl Writer {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 /// The commentary's language (ISO 639-2) from the subtitle metadata, else `und`.
 fn voice_language(s: &ExportSettings) -> &str {
     s.subtitles.language.as_deref().unwrap_or("und")
 }
 
+#[allow(clippy::too_many_arguments)]
 fn open_writer(
     tmp: &Path,
     s: &ExportSettings,
