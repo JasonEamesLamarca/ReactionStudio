@@ -19,6 +19,11 @@ describe("keyboard shortcuts", () => {
     expect(key(k)).toBe(cmd);
   });
 
+  test("Escape leaves full screen, even while typing in a field", () => {
+    expect(key("Escape")).toBe("exitFullscreen");
+    expect(key("Escape", { tag: "INPUT" })).toBe("exitFullscreen");
+  });
+
   test("unmapped keys do nothing", () => {
     expect(key("x")).toBeNull();
     expect(key("Enter")).toBeNull();
