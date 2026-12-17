@@ -57,7 +57,8 @@ fn ducks_during_speech() {
         SR,
         &DuckParams::default(),
     );
-    assert!((at(&g, 3.0) + 15.0).abs() < 0.5, "gain at 3 s: {}", at(&g, 3.0));
+    // the default depth: 18 dB since 2026-12-17 (owner: original in the background)
+    assert!((at(&g, 3.0) + 18.0).abs() < 0.5, "gain at 3 s: {}", at(&g, 3.0));
     assert!(at(&g, 1.0).abs() < 0.01);
 }
 
