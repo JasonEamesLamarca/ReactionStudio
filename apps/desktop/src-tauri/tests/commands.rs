@@ -1048,3 +1048,34 @@ fn second_export_to_same_output_is_refused() {
     let again = start(export::ExportKind::Combined).unwrap();
     a.ev.wait("job://done", 120.0, |v| v["id"] == again.as_str());
 }
+
+/// Errors returned to the window and failed jobs are written to `<data_dir>/logs/reactionstudio.log`.
+#[test]
+fn api_error_is_logged() {
+    let a = app();
+    let e = rs_app::state::logged(
+        &a.st,
+        "project_open",
+        project::project_open(&a.st, a.tmp.path().join("no-such-project")),
+    )
+    .unwrap_err();
+    let log = std::fs::read_to_string(a.tmp.path().join("data/logs/reactionstudio.log")).unwrap();
+    assert!(log.contains("project_open"), "{log}");
+    assert!(log.contains(&format!("[{}]", e.code)), "{log}");
+    assert_eq!(a.st.log_path(), a.tmp.path().join("data/logs/reactionstudio.log"));
+}
+
+#[test]
+fn job_failure_is_logged() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let out = a.tmp.path().join("out");
+    let job = export::export_start(&a.st, export::ExportKind::Combined, sid, out, None).unwrap();
+    export::job_cancel(&a.st, job.clone()).unwrap();
+    a.ev.wait("job://failed", 60.0, |v| v["id"] == job.as_str());
+    let log = std::fs::read_to_string(a.tmp.path().join("data/logs/reactionstudio.log")).unwrap();
+    assert!(log.contains(&job) && log.contains("[cancelled]"), "{log}");
+}
