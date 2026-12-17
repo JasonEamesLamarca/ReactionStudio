@@ -65,8 +65,9 @@ fn cs_to_ns(cs: i64) -> Ns {
     Ns(cs * 10_000_000)
 }
 
-/// Voiced spans of the whole file, padded and joined (pass 1, streaming).
-fn voiced_spans(mic: &Path) -> Result<(Vec<Range<usize>>, usize)> {
+/// Voiced spans of the whole file, padded and joined, and the input gain (dB) that lifted a quiet
+/// microphone to a normal level for detection (pass 1, streaming).
+fn voiced_spans(mic: &Path) -> Result<(Vec<Range<usize>>, f32)> {
     let mut r = AudioReader::open(
         &MediaSource::File(mic.to_path_buf()),
         SR,
@@ -85,14 +86,15 @@ fn voiced_spans(mic: &Path) -> Result<(Vec<Range<usize>>, usize)> {
         done += n;
     }
     let mut spans: Vec<Range<usize>> = Vec::new();
-    for v in vad.finish(total) {
+    let (voice, gain_db) = vad.finish_adaptive(total);
+    for v in voice {
         let s = v.start.saturating_sub(PAD)..(v.end + PAD).min(total);
         match spans.last_mut() {
             Some(l) if s.start <= l.end + JOIN => l.end = s.end,
             _ => spans.push(s),
         }
     }
-    Ok((spans, total))
+    Ok((spans, gain_db))
 }
 
 unsafe extern "C" fn abort_cb(user_data: *mut std::ffi::c_void) -> bool {
@@ -116,7 +118,9 @@ pub fn transcribe(
 ) -> Result<Transcript> {
     rs_media::init();
     install_logging();
-    let (spans, _) = voiced_spans(mic_mkv)?;
+    let (spans, gain_db) = voiced_spans(mic_mkv)?;
+    // the same gain for whisper: it hears a quiet microphone at a normal level
+    let gain = 10f32.powf(gain_db / 20.0);
     let ctx = WhisperContext::new_with_params(&o.model, WhisperContextParameters::default()).map_err(werr)?;
     let mut state = ctx.create_state().map_err(werr)?;
     let mut reader = AudioReader::open(
@@ -134,7 +138,10 @@ pub fn transcribe(
     for span in &spans {
         cancel.check()?;
         reader.seek(samples_to_ns(span.start))?;
-        let pcm = reader.read(span.len())?;
+        let mut pcm = reader.read(span.len())?;
+        if gain_db > 0.0 {
+            pcm.iter_mut().for_each(|v| *v = (*v * gain).clamp(-1.0, 1.0));
+        }
         let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         p.set_n_threads(o.threads.max(1) as i32);
         p.set_language(Some(language.as_deref().unwrap_or("auto")));

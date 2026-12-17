@@ -71,7 +71,8 @@ pub struct VadFrames {
     total: f64,
     band: f64,
     n: usize,
-    flags: Vec<bool>,
+    /// Per frame: RMS in dBFS and whether most of the energy is in the speech band.
+    frames: Vec<(f32, bool)>,
 }
 
 impl VadFrames {
@@ -85,7 +86,7 @@ impl VadFrames {
             total: 0.0,
             band: 0.0,
             n: 0,
-            flags: Vec::new(),
+            frames: Vec::new(),
         }
     }
 
@@ -103,21 +104,38 @@ impl VadFrames {
 
     fn end_frame(&mut self) {
         let rms_db = 10.0 * (self.total / self.n.max(1) as f64).max(1e-20).log10();
-        self.flags
-            .push(rms_db > self.p.threshold_db as f64 && self.band > 0.5 * self.total);
+        self.frames.push((rms_db as f32, self.band > 0.5 * self.total));
         (self.total, self.band, self.n) = (0.0, 0.0, 0);
     }
 
-    /// Voice ranges over everything pushed (`len` = total samples pushed).
-    pub fn finish(mut self, len: usize) -> Vec<Range<usize>> {
+    /// Voice ranges over everything pushed (`len` = total samples pushed), with the fixed
+    /// threshold.
+    pub fn finish(self, len: usize) -> Vec<Range<usize>> {
+        self.finish_with_gain(len, 0.0)
+    }
+
+    /// Like `finish`, but the input is first brought up by `input_gain_db` of the frame levels
+    /// (a quiet microphone still meets the threshold). Returns the ranges and the gain in dB.
+    pub fn finish_adaptive(mut self, len: usize) -> (Vec<Range<usize>>, f32) {
         if self.n > 0 {
             self.end_frame();
         }
+        let levels: Vec<f32> = self.frames.iter().map(|f| f.0).collect();
+        let g = input_gain_db(&levels, self.p.threshold_db);
+        (self.finish_with_gain(len, g), g)
+    }
+
+    fn finish_with_gain(mut self, len: usize, gain_db: f32) -> Vec<Range<usize>> {
+        if self.n > 0 {
+            self.end_frame();
+        }
+        let th = self.p.threshold_db;
+        let flags: Vec<bool> = self.frames.iter().map(|&(db, band)| db + gain_db > th && band).collect();
         let hang = (self.p.hangover_ms as usize * self.sr as usize / 1000).div_ceil(self.frame);
         let min_frames = (self.p.min_speech_ms as usize * self.sr as usize / 1000).div_ceil(self.frame);
         // runs of voiced frames, bridging gaps shorter than the hangover
         let mut runs: Vec<(usize, usize)> = Vec::new();
-        for (i, &v) in self.flags.iter().enumerate() {
+        for (i, &v) in flags.iter().enumerate() {
             if !v {
                 continue;
             }
@@ -139,4 +157,36 @@ pub fn detect_voice(samples: &[f32], sr: u32, p: &VadParams) -> Vec<Range<usize>
     let mut v = VadFrames::new(sr, p);
     v.push(samples);
     v.finish(samples.len())
+}
+
+/// Frames quieter than this are digital silence (gaps the audio driver filled with zeros), not
+/// the room's noise floor.
+const DIGITAL_SILENCE_DB: f32 = -100.0;
+/// The gain brings the speech level (95th percentile frame) up to this.
+const SPEECH_TARGET_DB: f32 = -25.0;
+pub const MAX_INPUT_GAIN_DB: f32 = 30.0;
+/// After the gain the noise floor (25th percentile frame) stays this far below the threshold.
+const FLOOR_MARGIN_DB: f32 = 12.0;
+
+/// Gain (dB, 0..=30) that lifts a quiet microphone's speech to a normal level without lifting
+/// its noise floor (25th percentile frame) closer than 12 dB to `threshold_db`. `frame_db` are
+/// 20 ms frame levels in dBFS; digital silence is left out. A normal microphone gets 0.
+pub fn input_gain_db(frame_db: &[f32], threshold_db: f32) -> f32 {
+    let mut v: Vec<f32> = frame_db.iter().copied().filter(|d| *d > DIGITAL_SILENCE_DB).collect();
+    if v.is_empty() {
+        return 0.0;
+    }
+    v.sort_by(f32::total_cmp);
+    let pct = |p: usize| v[(v.len() - 1) * p / 100];
+    let (speech, floor) = (pct(95), pct(25));
+    let want = SPEECH_TARGET_DB - speech;
+    let room = threshold_db - FLOOR_MARGIN_DB - floor;
+    want.min(room).clamp(0.0, MAX_INPUT_GAIN_DB)
+}
+
+/// `detect_voice` after the input gain (`input_gain_db`); returns the ranges and the gain.
+pub fn detect_voice_adaptive(samples: &[f32], sr: u32, p: &VadParams) -> (Vec<Range<usize>>, f32) {
+    let mut v = VadFrames::new(sr, p);
+    v.push(samples);
+    v.finish_adaptive(samples.len())
 }

@@ -163,7 +163,8 @@ fn commentary_track(
         }
     }
     w.finish()?;
-    Ok(vad.finish(total))
+    // the level-adaptive decision: a quiet microphone still ducks the original
+    Ok(vad.finish_adaptive(total).0)
 }
 
 /// Render only the commentary track (stereo, 48 kHz) to `path`, for `reaction.mp4`.
