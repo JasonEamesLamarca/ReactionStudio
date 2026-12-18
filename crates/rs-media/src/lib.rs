@@ -77,3 +77,20 @@ pub fn check_ffmpeg_abi() -> rs_core::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod receive_tests {
+    use super::*;
+
+    /// Review I-2: only "try again" and "end of stream" end a receive loop; any other error
+    /// (an NVENC failure reported at receive time) must reach the caller so the export
+    /// falls back to libx264 instead of writing a short file.
+    #[test]
+    fn receive_ends_only_on_again_or_eof() {
+        assert!(!received(Ok(())).unwrap());
+        assert!(received(Err(ff::Error::Other { errno: ff::util::error::EAGAIN })).unwrap());
+        assert!(received(Err(ff::Error::Eof)).unwrap());
+        assert!(received(Err(ff::Error::External)).is_err());
+        assert!(received(Err(ff::Error::Other { errno: ff::util::error::EIO })).is_err());
+    }
+}

@@ -355,6 +355,33 @@ fn restore_detects_source_mismatch() {
     assert!(idx.list().unwrap().is_empty());
 }
 
+/// Review I-1: a source replaced since the project was made would give an archive that
+/// restore refuses forever. The archive is refused up front, while the user can still act.
+#[test]
+fn archive_refuses_a_changed_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let (dir, _, src) = project(root, "my source.mp4");
+    let mut body = std::fs::read(&src).unwrap();
+    let n = body.len() / 2;
+    body[n] ^= 0xff;
+    std::fs::write(&src, &body).unwrap();
+    let out = root.join("a.zip");
+    let opts = ArchiveOptions {
+        include_source: true,
+        include_exports: false,
+    };
+    let e = archive(&dir, &out, &opts).unwrap_err().to_string();
+    assert!(e.contains("changed since"), "{e}");
+    assert!(!out.exists());
+    // without the source the archive is still possible
+    let opts = ArchiveOptions {
+        include_source: false,
+        include_exports: false,
+    };
+    archive(&dir, &out, &opts).unwrap();
+}
+
 #[test]
 fn restore_twice_gets_new_id() {
     let tmp = tempfile::tempdir().unwrap();

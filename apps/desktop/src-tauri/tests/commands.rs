@@ -525,6 +525,41 @@ fn stage_compose_mirrors_preview_only() {
     assert_eq!(px(&o, 36, 27), [0, 0, 0, 255]);
 }
 
+/// Review I-3: the preview builds the PiP shadow, border and mask once per layout and
+/// picture size, not on every frame (the same loop sends the REC status).
+#[test]
+fn stage_layers_built_once_per_layout() {
+    use rs_export::layout::{Border, Corner, Layout, PipPos, PipShape};
+    use rs_media::slot::BgraFrame;
+    let base = BgraFrame::new(640, 360, rs_core::time::Ns(0));
+    let cam = BgraFrame::new(320, 180, rs_core::time::Ns(0));
+    let styled = |width_frac: f32| Layout::Pip {
+        pos: PipPos::Corner(Corner::BottomRight),
+        width_frac,
+        margin_px: 16,
+        opacity: 1.0,
+        shape: PipShape::Rounded { radius_frac: 0.2 },
+        border: Some(Border { width_px: 4, rgb: [255, 255, 255] }),
+        shadow: true,
+        crop: Default::default(),
+    };
+    let mut cache = rs_app::stage::Layers::default();
+    let first = rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
+    for _ in 0..5 {
+        let again = rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
+        assert_eq!(again, first, "same picture from the cached layers");
+    }
+    assert_eq!(cache.builds(), 1);
+    // the cached picture equals the uncached one
+    assert_eq!(rs_app::stage::compose(Some(&base), Some(&cam), &styled(0.3), false).unwrap(), first);
+    // a new layout or picture size builds again
+    rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.4), false, &mut cache).unwrap();
+    assert_eq!(cache.builds(), 2);
+    let small = BgraFrame::new(160, 90, rs_core::time::Ns(0));
+    rs_app::stage::compose_with(Some(&base), Some(&small), &styled(0.4), false, &mut cache).unwrap();
+    assert_eq!(cache.builds(), 3);
+}
+
 #[test]
 fn test_camera_listed_only_when_enabled() {
     let tmp = tempfile::tempdir().unwrap();

@@ -1,5 +1,5 @@
 //! Geometry of the styled PiP, split and side-by-side layouts (pure functions, no media).
-use rs_export::layout::{Crop, PipShape, crop_rect, halves, pip_mask};
+use rs_export::layout::{Crop, Geometry, Layout, PipShape, crop_rect, halves, pip_mask, pip_plan};
 
 #[test]
 fn pip_mask_circle() {
@@ -80,4 +80,37 @@ fn halves_split_and_sbs() {
     let right = 1920 - (b[0] + b[2]);
     assert!(a[0].abs_diff(right) <= 2, "centred: {a:?} {b:?}");
     assert_eq!((a[0] % 2, a[1] % 2, b[0] % 2), (0, 0, 0), "even-aligned");
+}
+
+/// Review I-4: zoom brings the face closer; it must not shrink the PiP box. The "never
+/// upscaled" cap is the camera's own width, not the width of the zoomed-in crop.
+#[test]
+fn zoom_keeps_the_pip_size() {
+    let g = Geometry {
+        out: (1920, 1080),
+        src: (1920, 1080),
+        cam: (640, 480),
+    };
+    let with_zoom = |zoom: f32| {
+        let Layout::Pip { pos, margin_px, opacity, shape, border, shadow, .. } = Layout::default() else {
+            unreachable!()
+        };
+        let l = Layout::Pip {
+            pos,
+            width_frac: 0.4,
+            margin_px,
+            opacity,
+            shape,
+            border,
+            shadow,
+            crop: Crop { zoom, cx: 0.5, cy: 0.5 },
+        };
+        pip_plan(&l, &g).unwrap().pip
+    };
+    let one = with_zoom(1.0);
+    assert_eq!((one.2, one.3), (640, 480));
+    for z in [2.0, 4.0] {
+        let p = with_zoom(z);
+        assert_eq!((p.2, p.3), (640, 480), "zoom {z}");
+    }
 }
