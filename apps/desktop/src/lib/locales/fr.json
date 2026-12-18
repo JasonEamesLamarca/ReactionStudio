@@ -253,5 +253,17 @@
   "shortcuts.pause": "Pause / reprise de l'enregistrement",
   "shortcuts.fullscreen": "Plein écran",
   "shortcuts.exitFullscreen": "Quitter le plein écran ; fermer une boîte de dialogue",
-  "about.licence": "Logiciel libre sous licence GPL-3.0-or-later, construit avec FFmpeg et x264."
+  "about.licence": "Logiciel libre sous licence GPL-3.0-or-later, construit avec FFmpeg et x264.",
+  "mix.intro": "Le son de la piste mixée (piste 1 de la vidéo de réaction). Par défaut, votre voix est au premier plan et l'original en fond.",
+  "mix.original": "Niveau de la vidéo originale",
+  "mix.voice": "Niveau de votre voix",
+  "mix.duck": "Baisser l'original pendant que vous parlez",
+  "mix.attack": "Baisse quand vous commencez à parler",
+  "mix.release": "Remontée quand vous vous arrêtez",
+  "mix.lufs": "Cible de sonie",
+  "mix.peak": "Plafond de crête",
+  "mix.off": "Non",
+  "mix.reset": "Rétablir les valeurs par défaut",
+  "mix.advancedHint": "Les fondus et la sonie sont dans le mode avancé (menu Options).",
+  "mix.previewNote": "Le mixage s'entend dans la vidéo exportée ; le lecteur ne joue que l'original."
 }

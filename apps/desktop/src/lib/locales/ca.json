@@ -253,5 +253,17 @@
   "shortcuts.pause": "Pausa / reprèn l'enregistrament",
   "shortcuts.fullscreen": "Pantalla completa",
   "shortcuts.exitFullscreen": "Surt de la pantalla completa; tanca un diàleg",
-  "about.licence": "Programari lliure amb llicència GPL-3.0-or-later, fet amb FFmpeg i x264."
+  "about.licence": "Programari lliure amb llicència GPL-3.0-or-later, fet amb FFmpeg i x264.",
+  "mix.intro": "Com sona la pista mesclada (pista 1 del vídeo de reacció). Per defecte la teva veu va al davant i l'original de fons.",
+  "mix.original": "Nivell del vídeo original",
+  "mix.voice": "Nivell de la teva veu",
+  "mix.duck": "Abaixa l'original mentre parles",
+  "mix.attack": "Baixada en començar a parlar",
+  "mix.release": "Pujada en deixar de parlar",
+  "mix.lufs": "Objectiu de sonoritat",
+  "mix.peak": "Límit de pics",
+  "mix.off": "No",
+  "mix.reset": "Restableix els valors per defecte",
+  "mix.advancedHint": "Les transicions i la sonoritat són al mode avançat (menú Opcions).",
+  "mix.previewNote": "La mescla se sent al vídeo exportat; el reproductor només reprodueix l'original."
 }

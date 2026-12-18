@@ -253,5 +253,17 @@
   "shortcuts.pause": "Pausar / reanudar la grabación",
   "shortcuts.fullscreen": "Pantalla completa",
   "shortcuts.exitFullscreen": "Salir de pantalla completa; cerrar un diálogo",
-  "about.licence": "Software libre con licencia GPL-3.0-or-later, hecho con FFmpeg y x264."
+  "about.licence": "Software libre con licencia GPL-3.0-or-later, hecho con FFmpeg y x264.",
+  "mix.intro": "Cómo suena la pista mezclada (pista 1 del vídeo de reacción). Por defecto tu voz va delante y el original de fondo.",
+  "mix.original": "Nivel del vídeo original",
+  "mix.voice": "Nivel de tu voz",
+  "mix.duck": "Bajar el original mientras hablas",
+  "mix.attack": "Bajada al empezar a hablar",
+  "mix.release": "Subida al dejar de hablar",
+  "mix.lufs": "Objetivo de sonoridad",
+  "mix.peak": "Límite de picos",
+  "mix.off": "No",
+  "mix.reset": "Restablecer valores por defecto",
+  "mix.advancedHint": "Las transiciones y la sonoridad están en el modo avanzado (menú Opciones).",
+  "mix.previewNote": "La mezcla se oye en el vídeo exportado; el reproductor solo reproduce el original."
 }

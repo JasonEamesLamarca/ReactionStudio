@@ -253,5 +253,17 @@
   "shortcuts.pause": "Pause / resume recording",
   "shortcuts.fullscreen": "Full screen",
   "shortcuts.exitFullscreen": "Leave full screen; close a dialog",
-  "about.licence": "Free software under the GPL-3.0-or-later licence, built with FFmpeg and x264."
+  "about.licence": "Free software under the GPL-3.0-or-later licence, built with FFmpeg and x264.",
+  "mix.intro": "How the mixed track (track 1 of the reaction video) sounds. Your voice is in front and the original in the background by default.",
+  "mix.original": "Original video level",
+  "mix.voice": "Your voice level",
+  "mix.duck": "Lower the original while you speak",
+  "mix.attack": "Fade down when you start speaking",
+  "mix.release": "Fade up after you stop",
+  "mix.lufs": "Loudness target",
+  "mix.peak": "Peak ceiling",
+  "mix.off": "Off",
+  "mix.reset": "Reset to defaults",
+  "mix.advancedHint": "Fades and loudness are in advanced mode (Options menu).",
+  "mix.previewNote": "You hear the mix in the exported video; the player plays the original only."
 }

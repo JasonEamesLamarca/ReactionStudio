@@ -293,6 +293,27 @@ fn recover_sessions(st: &AppState, dir: &Path, p: &mut Project) -> bool {
 }
 
 /// Save the open project's export settings (layout, mix, quality).
+/// Refuse mix values the renderer should never see (the audio mixer sends these, spec §9).
+fn check_mix(m: &rs_export::audio::MixSettings) -> ApiResult<()> {
+    let checks: [(&str, f64, f64, f64, &str); 7] = [
+        ("original level", m.original_gain_db as f64, -60.0, 12.0, "dB"),
+        ("voice level", m.commentary_gain_db as f64, -60.0, 12.0, "dB"),
+        ("ducking", m.duck.attenuation_db as f64, 0.0, 40.0, "dB"),
+        ("fade down", m.duck.attack_ms as f64, 1.0, 2000.0, "ms"),
+        ("fade up", m.duck.release_ms as f64, 10.0, 5000.0, "ms"),
+        ("loudness target", m.loudness.lufs, -40.0, -5.0, "LUFS"),
+        ("peak ceiling", m.loudness.true_peak_dbtp, -9.0, 0.0, "dBTP"),
+    ];
+    for (what, v, lo, hi, unit) in checks {
+        if !(v.is_finite() && (lo..=hi).contains(&v)) {
+            return Err(ApiError::invalid(format!(
+                "{what} {v} {unit} is outside {lo}…{hi} {unit}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn project_settings_set(st: &AppState, export: ExportSettings) -> ApiResult<ProjectDto> {
     if export.crf > 51 {
         return Err(ApiError::invalid(format!(
@@ -320,6 +341,7 @@ pub fn project_settings_set(st: &AppState, export: ExportSettings) -> ApiResult<
     {
         return Err(ApiError::invalid("pip size must be 5–100 % and opacity 0–100 %"));
     }
+    check_mix(&export.mix)?;
     let mut g = lock(&st.inner.project);
     let o = g
         .as_mut()

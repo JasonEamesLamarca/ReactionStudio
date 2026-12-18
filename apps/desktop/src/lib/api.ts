@@ -51,8 +51,16 @@ export type ExportSettings = {
   preset: string;
   max_height: number | null;
   layout: Layout;
-  mix: unknown;
+  mix: MixSettings;
   encoder?: EncoderChoice;
+};
+/** The export mix (rs-export MixSettings): levels in dB, times in ms. */
+export type MixSettings = {
+  duck: { attenuation_db: number; attack_ms: number; release_ms: number };
+  vad: { threshold_db: number; min_speech_ms: number; hangover_ms: number };
+  loudness: { lufs: number; true_peak_dbtp: number };
+  commentary_gain_db: number;
+  original_gain_db: number;
 };
 export type EncoderChoice = "Auto" | "Software" | { Named: string };
 export type EncoderInfo = { name: string; kind: string; usable: boolean; detail: string };
