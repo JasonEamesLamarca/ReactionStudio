@@ -351,7 +351,10 @@ impl LiveSession {
             fin: Mutex::new(Fin::default()),
         });
 
-        let (vtx, vrx) = sync_channel::<CapturedFrame>(8);
+        // one second of frames: a camera may hand out a backlog at the start, and the writer
+        // can stall briefly (disk, antivirus); at 1080p that is at most ~90 MiB while backed up
+        let depth = (vfmt.fps.0 / vfmt.fps.1.max(1)).clamp(8, 60) as usize;
+        let (vtx, vrx) = sync_channel::<CapturedFrame>(depth);
         let (atx, arx) = sync_channel::<CapturedAudio>(32);
         let s = sh.clone();
         let vprod = std::thread::Builder::new()
