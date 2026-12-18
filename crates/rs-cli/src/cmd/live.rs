@@ -13,7 +13,7 @@ use rs_session::clock::{Clock, MonotonicClock};
 use rs_session::journal::Event;
 use rs_session::live::{LiveOptions, LiveSession, LiveState};
 use rs_session::record::Script;
-use rs_session::sim::LiveSimCamera;
+use rs_session::sim::{Paced, SimCamera};
 use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
@@ -105,7 +105,10 @@ pub fn record(dir: &Path, a: LiveArgs, ctx: &Ctx) -> Result<Out> {
 
     // `test-barcode`: 640x360 frames that show their session frame index (rs-sync-check)
     let cam: Box<dyn VideoCapture> = if a.camera == Some(BARCODE_CAMERA) {
-        Box::new(LiveSimCamera::new(640, 360, (30, 1), Ns(i64::MAX), clock.clone()))
+        Box::new(Paced {
+            inner: SimCamera::new(640, 360, (30, 1), clock.now(), Ns(i64::MAX)),
+            clock: clock.clone(),
+        })
     } else {
         Box::new(CameraCapture::open(&camera_spec(a.camera)?, clock.clone())?)
     };
