@@ -167,7 +167,11 @@ impl CameraWriter {
 
     /// Encode frames until `rx` closes; `on_first` gets the first frame's session time as soon
     /// as it arrives (file time 0). Returns that time.
-    pub(crate) fn run(mut self, rx: Receiver<CapturedFrame>, on_first: &mut dyn FnMut(Ns)) -> Result<Option<Ns>> {
+    pub(crate) fn run(
+        mut self,
+        rx: Receiver<CapturedFrame>,
+        on_first: &mut dyn FnMut(Ns),
+    ) -> Result<Option<Ns>> {
         let mut first: Option<Ns> = None;
         let mut last_pts = i64::MIN;
         for cf in rx {
@@ -185,7 +189,9 @@ impl CameraWriter {
             encode::encode(&mut self.enc, &self.os, Some(&f), &mut self.octx)?;
         }
         encode::encode(&mut self.enc, &self.os, None, &mut self.octx)?;
-        self.octx.write_trailer().map_err(|e| Error::Media(e.to_string()))?;
+        self.octx
+            .write_trailer()
+            .map_err(|e| Error::Media(e.to_string()))?;
         Ok(first)
     }
 }

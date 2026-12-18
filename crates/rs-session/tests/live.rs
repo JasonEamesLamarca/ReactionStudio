@@ -576,6 +576,10 @@ fn camera_writer_ready_before_first_frame() {
     .unwrap();
     r.at(t0, 1.0);
     s.stop().unwrap();
-    assert_eq!(*file_existed.lock().unwrap(), Some(true), "camera file not open before the first frame");
+    assert_eq!(
+        *file_existed.lock().unwrap(),
+        Some(true),
+        "camera file not open before the first frame"
+    );
     assert_eq!(s.status().dropped_frames, 0);
 }
