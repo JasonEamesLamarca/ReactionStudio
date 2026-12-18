@@ -1,7 +1,11 @@
-//! Subtitles: cue building from a transcript, mapping to the output timeline, SRT and WebVTT.
+//! Subtitles: cue building from a transcript, the cue editor, styles, mapping to the output
+//! timeline, SRT, WebVTT and ASS.
+pub mod edit;
 pub mod format;
+pub mod style;
 
-pub use format::{to_srt, to_vtt};
+pub use edit::{CueDoc, EditOp, load_or_generate};
+pub use format::{to_ass, to_srt, to_vtt};
 use rs_core::time::Ns;
 use rs_session::timeline::CompositeTimeline;
 use rs_transcribe::run::Transcript;
@@ -35,7 +39,7 @@ impl Default for CueRules {
 }
 
 /// Greedy word wrap; a word longer than `max` gets a line of its own.
-fn wrap(words: &[&str], max: usize) -> Vec<String> {
+pub(crate) fn wrap(words: &[&str], max: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for w in words {
         match lines.last_mut() {

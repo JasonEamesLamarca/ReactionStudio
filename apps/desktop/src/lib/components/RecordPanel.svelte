@@ -9,6 +9,7 @@
   } from "../controller";
   import DevicePicker from "./DevicePicker.svelte";
   import Meter from "./Meter.svelte";
+  import { quietTracker } from "../quietMic";
 
   let devices = $state<Devices>({ cameras: [], mics: [], warnings: [] });
 
@@ -22,6 +23,20 @@
   const st = $derived($recordStatus);
   const live = $derived($recording && CAPTURING.includes(st?.state ?? ""));
   const busy = $derived($recording);
+
+  // a very quiet microphone (jasonyoga peaked near -45 dB) records speech too quiet to use
+  const quiet = quietTracker();
+  let micQuiet = $state(false);
+  $effect(() => {
+    const s = $recordStatus;
+    const inUse = (live || $previewing) && s !== null;
+    if (!inUse) {
+      quiet.reset();
+      micQuiet = false;
+      return;
+    }
+    micQuiet = quiet(s.mic_peak_db, Date.now());
+  });
 
   // Discard and Restart delete the take: the first click asks, a second one within 5 s acts
   let confirming = $state<"cancel" | "restart" | null>(null);
@@ -52,6 +67,9 @@
     {/if}
     <Meter db={st?.mic_peak_db ?? -60} />
   </div>
+  {#if micQuiet}
+    <p class="quiet-mic" data-testid="quiet-mic" role="status">{$t("record.quietMic")}</p>
+  {/if}
   <div class="actions">
     {#if !busy}
       {#if $previewing}
@@ -89,6 +107,12 @@
 </section>
 
 <style>
+  .quiet-mic {
+    margin: 0.4rem 0;
+    padding: 0.3rem 0.6rem;
+    border-left: 4px solid var(--rec);
+    background: var(--surface);
+  }
   .record {
     display: grid;
     gap: 0.5rem;

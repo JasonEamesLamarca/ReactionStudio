@@ -130,14 +130,18 @@ fn ts_source_start_time() {
         "output frame shows the wrong source frame (worst error {worst} frames); first: {:?}",
         &f[..5]
     );
-    let on = beep_onsets(&out, 0, 440.0).unwrap();
-    assert!(on.len() >= 5, "track 1 beeps {on:?}");
+    // the original is audio stream 1 (ADR-0009: mix, original, commentary)
+    let on = beep_onsets(&out, 1, 440.0).unwrap();
+    assert!(on.len() >= 5, "original track beeps {on:?}");
     for (k, t) in on.iter().enumerate() {
-        assert!((t - k as f64).abs() < 0.04, "track 1 beep {k} at {t} s ({on:?})");
+        assert!(
+            (t - k as f64).abs() < 0.04,
+            "original track beep {k} at {t} s ({on:?})"
+        );
     }
 }
 
-/// Track 1 keeps the source channel layout (quad is not the default 4-channel layout).
+/// The original track keeps the source channel layout (quad is not the default 4-channel layout).
 #[test]
 fn channel_layout_kept() {
     let tmp = tempfile::tempdir().unwrap();
@@ -171,10 +175,11 @@ fn channel_layout_kept() {
         .filter(|s| s["codec_type"] == "audio")
         .collect();
     assert_eq!(a.len(), 3);
-    assert_eq!(a[0]["channel_layout"], "quad", "track 1");
-    assert_eq!(a[0]["channels"], 4);
-    assert_eq!(a[1]["channels"], 2, "track 2");
-    assert_eq!(a[2]["channels"], 2, "track 3");
+    // order since ADR-0009: mix, original, commentary
+    assert_eq!(a[1]["channel_layout"], "quad", "original (track 2)");
+    assert_eq!(a[1]["channels"], 4);
+    assert_eq!(a[0]["channels"], 2, "mix (track 1)");
+    assert_eq!(a[2]["channels"], 2, "commentary (track 3)");
 }
 
 /// A phone clip with rotation metadata exports upright, at its display size (180x320), with the

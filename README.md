@@ -5,8 +5,24 @@ play, pause, seek and speed change is journaled, and the result is exported as
 
 - `reaction.mp4`: your camera and voice;
 - `combined.mp4`: the video exactly as you watched it, your camera picture-in-picture, and three
-  audio tracks (video, commentary, both mixed with the video ducked under your voice; track 3 plays
-  by default), with optional subtitles from local Whisper transcription.
+  audio tracks (first and played by default: your voice with the video's sound kept in the
+  background and lowered further while you speak; then the video's sound alone; then your voice
+  alone), with optional subtitles from local Whisper transcription.
+
+Also:
+- one window with a menu bar (File, Edit, View, Record, Jobs, Options, Help): a start page that walks
+  through the three steps, then the video with tabs for Recording, Layout, Audio mix, Subtitles, Export
+  and Jobs (`docs/adr/0010-one-window-native-menu.md`);
+- an audio mixer: the original's level, your voice's level and how far the original drops while you
+  speak, plus fades and loudness in advanced mode;
+- transcription starts by itself when a recording stops (can be turned off);
+- layouts: picture-in-picture (rectangle, rounded or circle, with border, shadow, and camera zoom and
+  pan; saved as presets), side by side and split screen;
+- a subtitle editor: edit, split, merge and retime cues, find and replace, set the language and the
+  style; export as burned-in subtitles, SRT, VTT or ASS, and edits survive re-transcription;
+- by default the first hardware video encoder that works on the machine (NVENC, VAAPI, AMF, Media
+  Foundation), else x264; x264 or a named encoder can be chosen;
+- projects can be duplicated, archived to a zip (with or without the original video) and restored.
 
 Licence: GPL-3.0-or-later, built with a GPL FFmpeg + x264 (`docs/adr/0001-licence-gpl3-with-x264.md`).
 Status per platform: `PLATFORM_SUPPORT.md`. Command line: `docs/cli.md`.

@@ -11,4 +11,9 @@ publish = false
 rs-core.workspace = true
 rs-session.workspace = true
 rs-transcribe.workspace = true
+rs-project.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

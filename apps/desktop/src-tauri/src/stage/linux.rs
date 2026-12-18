@@ -1,4 +1,5 @@
-//! Linux stage: a `gtk::DrawingArea` packed above the webview in the window's default vbox,
+//! Linux stage: a `gtk::DrawingArea` packed between the menu bar and the webview in the window's
+//! default vbox,
 //! painted with cairo from the latest `BgraFrame` (ADR-0005).
 use super::Stage;
 use gtk::prelude::*;
@@ -21,7 +22,13 @@ pub(super) fn attach<R: tauri::Runtime>(
     area.set_vexpand(true);
     area.set_size_request(320, 180);
     vbox.pack_start(&area, true, true, 0);
-    vbox.reorder_child(&area, 0);
+    // below the menu bar, which muda packs first (index 0), above the webview
+    let below_menu = vbox
+        .children()
+        .iter()
+        .take_while(|c| c.is::<gtk::MenuBar>())
+        .count();
+    vbox.reorder_child(&area, below_menu as i32);
     area.show();
 
     let last: Rc<RefCell<Option<cairo::ImageSurface>>> = Rc::new(RefCell::new(None));

@@ -4,6 +4,7 @@ pub mod barcode;
 pub mod cursor;
 pub mod display;
 pub mod encode;
+pub mod hwenc;
 pub mod probe;
 pub mod slot;
 pub mod source;
@@ -36,6 +37,18 @@ pub fn start_offset(ictx: &ff::format::context::Input) -> f64 {
 
 pub(crate) fn fferr(e: ff::Error) -> rs_core::Error {
     rs_core::Error::Media(e.to_string())
+}
+
+/// The outcome of `receive_packet`/`receive_frame`: `Ok(false)` when something was received,
+/// `Ok(true)` when the codec has nothing more for now ("try again") or at all (end of
+/// stream), and the error otherwise. Some hardware encoders (NVENC) report failures here.
+pub(crate) fn received(r: std::result::Result<(), ff::Error>) -> rs_core::Result<bool> {
+    match r {
+        Ok(()) => Ok(false),
+        Err(ff::Error::Eof) => Ok(true),
+        Err(ff::Error::Other { errno }) if errno == ff::util::error::EAGAIN => Ok(true),
+        Err(e) => Err(fferr(e)),
+    }
 }
 
 /// True when a library's runtime version (`AV_VERSION_INT` packing) has the expected major.
@@ -75,4 +88,31 @@ pub fn check_ffmpeg_abi() -> rs_core::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod receive_tests {
+    use super::*;
+
+    /// Review I-2: only "try again" and "end of stream" end a receive loop; any other error
+    /// (an NVENC failure reported at receive time) must reach the caller so the export
+    /// falls back to libx264 instead of writing a short file.
+    #[test]
+    fn receive_ends_only_on_again_or_eof() {
+        assert!(!received(Ok(())).unwrap());
+        assert!(
+            received(Err(ff::Error::Other {
+                errno: ff::util::error::EAGAIN
+            }))
+            .unwrap()
+        );
+        assert!(received(Err(ff::Error::Eof)).unwrap());
+        assert!(received(Err(ff::Error::External)).is_err());
+        assert!(
+            received(Err(ff::Error::Other {
+                errno: ff::util::error::EIO
+            }))
+            .is_err()
+        );
+    }
 }

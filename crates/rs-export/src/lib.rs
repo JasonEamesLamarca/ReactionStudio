@@ -9,12 +9,13 @@ pub mod video;
 use audio::{MixSettings, RATE, render_commentary, render_tracks};
 use ff::Rational;
 use ffmpeg_next as ff;
-use layout::{Layout, fit, pip_rect};
+use layout::{Geometry, Layout, PipPlan, filter_spec, fit, pip_plan};
 use mux::{AudioOut, open_output, tag_stream, write_header};
 use rs_core::time::Ns;
 use rs_core::{CancelToken, Error, Result};
 use rs_media::MediaSource;
 use rs_media::encode;
+use rs_media::hwenc::{Quality, VideoEnc};
 use rs_session::record::SessionDir;
 use rs_session::timeline::CompositeTimeline;
 use serde::{Deserialize, Serialize};
@@ -49,6 +50,18 @@ pub const PRESETS: [&str; 9] = [
     "veryslow",
 ];
 
+/// Which video encoder export uses (ADR-0008).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum EncoderChoice {
+    /// The first hardware encoder that works on this machine, else libx264.
+    #[default]
+    Auto,
+    /// libx264.
+    Software,
+    /// An FFmpeg encoder name from `rs_media::hwenc::candidates()`.
+    Named(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportSettings {
     pub container: Container,
@@ -57,6 +70,21 @@ pub struct ExportSettings {
     pub max_height: Option<u32>,
     pub layout: Layout,
     pub mix: MixSettings,
+    #[serde(default)]
+    pub encoder: EncoderChoice,
+    /// How the subtitle track is tagged and styled; set per render, never stored.
+    #[serde(skip)]
+    pub subtitles: SubtitleMeta,
+}
+
+/// The subtitle track's language tag and ASS style header (see `rs_subtitles::style`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SubtitleMeta {
+    /// ISO 639-2 code; `und` when `None`.
+    pub language: Option<String>,
+    /// The ASS script header the encoder derives its default style from; the Plan 3 header when
+    /// `None`.
+    pub ass_header: Option<String>,
 }
 
 impl Default for ExportSettings {
@@ -68,6 +96,8 @@ impl Default for ExportSettings {
             max_height: None,
             layout: Layout::default(),
             mix: MixSettings::default(),
+            encoder: EncoderChoice::default(),
+            subtitles: SubtitleMeta::default(),
         }
     }
 }
@@ -78,6 +108,59 @@ pub struct ExportReport {
     pub reencoded: bool,
     pub downscaled_from: Option<(u32, u32)>,
     pub warnings: Vec<String>,
+    /// The video encoder that wrote the file.
+    pub encoder: String,
+}
+
+/// The encoder to try first for `c`, and a warning when a named encoder cannot be used here.
+fn pick_encoder(c: &EncoderChoice) -> (String, Option<String>) {
+    use rs_media::hwenc::{SOFTWARE, probe, usable};
+    match c {
+        EncoderChoice::Software => (SOFTWARE.into(), None),
+        EncoderChoice::Auto => (
+            probe()
+                .iter()
+                .find(|e| e.usable)
+                .map_or(SOFTWARE, |e| e.name)
+                .into(),
+            None,
+        ),
+        EncoderChoice::Named(n) if usable(n) => (n.clone(), None),
+        EncoderChoice::Named(n) => {
+            let why = probe()
+                .iter()
+                .find(|e| e.name == n)
+                .map_or("unknown encoder".to_string(), |e| e.detail.clone());
+            (
+                SOFTWARE.into(),
+                Some(format!(
+                    "video encoder {n} is not usable on this machine ({why}); used {SOFTWARE}"
+                )),
+            )
+        }
+    }
+}
+
+/// Run `f` with the chosen encoder; when a hardware encoder fails, run it again with libx264
+/// (spec §15: reliable CPU fallback). Cancellation is never retried.
+fn with_encoder(c: &EncoderChoice, mut f: impl FnMut(&str) -> Result<ExportReport>) -> Result<ExportReport> {
+    use rs_media::hwenc::SOFTWARE;
+    let (name, warn) = pick_encoder(c);
+    let mut pre: Vec<String> = warn.into_iter().collect();
+    let r = match f(&name) {
+        Err(e) if name != SOFTWARE && !matches!(e, Error::Cancelled) => {
+            pre.push(format!(
+                "video encoder {name} failed ({e}); exported again with {SOFTWARE}"
+            ));
+            f(SOFTWARE)
+        }
+        r => r,
+    };
+    r.map(|mut r| {
+        pre.append(&mut r.warnings);
+        r.warnings = pre;
+        r
+    })
 }
 
 /// Temp output `<out>.tmp-<uuid>` plus a scratch directory; both removed unless committed.
@@ -156,17 +239,17 @@ fn frame_time(k: i64, fps: (u32, u32)) -> Ns {
     Ns((k as i128 * 1_000_000_000 * fps.1 as i128 / fps.0 as i128) as i64)
 }
 
-fn x264_opts(s: &ExportSettings) -> ff::Dictionary<'static> {
-    let mut d = ff::Dictionary::new();
-    d.set("crf", &s.crf.to_string());
-    d.set("preset", &s.preset);
-    d
+fn quality(s: &ExportSettings) -> Quality {
+    Quality {
+        crf: s.crf,
+        preset: s.preset.clone(),
+    }
 }
 
 /// Drives the video encoder and the audio tracks in output order.
 struct Writer {
     octx: ff::format::context::Output,
-    venc: ff::encoder::Video,
+    venc: VideoEnc,
     vos: encode::OutStream,
     fps: (u32, u32),
     audio: Vec<AudioOut>,
@@ -178,7 +261,7 @@ impl Writer {
     fn put(&mut self, mut f: ff::frame::Video) -> Result<()> {
         f.set_pts(Some(self.frames_out));
         f.set_kind(ff::picture::Type::None);
-        encode::encode(&mut self.venc, &self.vos, Some(&f), &mut self.octx)?;
+        self.venc.encode(&mut self.octx, &self.vos, Some(&f))?;
         self.frames_out += 1;
         let upto = at(frame_time(self.frames_out, self.fps));
         for a in &mut self.audio {
@@ -192,7 +275,7 @@ impl Writer {
     }
 
     fn finish(mut self) -> Result<()> {
-        encode::encode(&mut self.venc, &self.vos, None, &mut self.octx)?;
+        self.venc.encode(&mut self.octx, &self.vos, None)?;
         for a in &mut self.audio {
             a.finish(&mut self.octx)?;
         }
@@ -203,34 +286,41 @@ impl Writer {
     }
 }
 
+/// The commentary's language (ISO 639-2) from the subtitle metadata, else `und`.
+fn voice_language(s: &ExportSettings) -> &str {
+    s.subtitles.language.as_deref().unwrap_or("und")
+}
+
+#[allow(clippy::too_many_arguments)]
 fn open_writer(
     tmp: &Path,
     s: &ExportSettings,
+    encoder: &str,
     size: (u32, u32),
     fps: (u32, u32),
-    tracks: &[(&Path, &str, bool)],
+    tracks: &[(&Path, &str, bool, &str)],
     total_samples: i64,
     subtitles: Option<&Path>,
 ) -> Result<Writer> {
     let container = s.container.format_name();
     let mut octx = open_output(tmp, container)?;
     let tb = Rational(fps.1 as i32, fps.0 as i32);
-    let (venc, vos) = encode::video_encoder(
-        &mut octx,
-        "libx264",
-        size.0,
-        size.1,
-        tb,
-        tb.invert(),
-        x264_opts(s),
-    )?;
-    tag_stream(&mut octx, vos.index, "Video", true)?;
+    let (venc, vos) = VideoEnc::open(&mut octx, encoder, size.0, size.1, tb, tb.invert(), &quality(s))?;
+    tag_stream(&mut octx, vos.index, "Video", true, "und")?;
     let mut audio = Vec::new();
-    for (p, title, default) in tracks {
-        audio.push(AudioOut::new(&mut octx, p, RATE, total_samples, title, *default)?);
+    for (p, title, default, language) in tracks {
+        audio.push(AudioOut::new(
+            &mut octx,
+            p,
+            RATE,
+            total_samples,
+            title,
+            *default,
+            language,
+        )?);
     }
     let subs = subtitles
-        .map(|p| subs::SubtitleOut::new(&mut octx, p, container))
+        .map(|p| subs::SubtitleOut::new(&mut octx, p, container, &s.subtitles))
         .transpose()?;
     write_header(&mut octx, container)?;
     Ok(Writer {
@@ -265,6 +355,20 @@ pub fn export_reaction(
     cancel: &CancelToken,
 ) -> Result<ExportReport> {
     rs_media::init();
+    with_encoder(&s.encoder, |enc| {
+        reaction_with(session, tl, subs, s, enc, out, cancel)
+    })
+}
+
+fn reaction_with(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    subs: Option<&Path>,
+    s: &ExportSettings,
+    encoder: &str,
+    out: &Path,
+    cancel: &CancelToken,
+) -> Result<ExportReport> {
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
     let commentary = stage.dir.join("commentary.wav");
@@ -277,9 +381,10 @@ pub fn export_reaction(
     let mut wr = open_writer(
         &stage.tmp,
         s,
+        encoder,
         (w, h),
         fps,
-        &[(&commentary, "Commentary", true)],
+        &[(&commentary, "Commentary", true, voice_language(s))],
         total,
         subs,
     )?;
@@ -310,18 +415,19 @@ pub fn export_reaction(
     }
     wr.finish()?;
     stage.commit()?;
-    Ok(report(s, down.then_some((cam.width, cam.height))))
+    Ok(report(s, encoder, down.then_some((cam.width, cam.height))))
 }
 
 fn fps_tb(fps: (u32, u32)) -> (u32, u32) {
     (fps.1, fps.0)
 }
 
-fn report(s: &ExportSettings, downscaled_from: Option<(u32, u32)>) -> ExportReport {
-    let mut warnings = vec![format!(
-        "video is re-encoded (H.264, CRF {}, preset {})",
-        s.crf, s.preset
-    )];
+fn report(s: &ExportSettings, encoder: &str, downscaled_from: Option<(u32, u32)>) -> ExportReport {
+    let mut warnings = vec![if encoder == rs_media::hwenc::SOFTWARE {
+        format!("video is re-encoded (H.264, CRF {}, preset {})", s.crf, s.preset)
+    } else {
+        format!("video is re-encoded (H.264, hardware encoder {encoder})")
+    }];
     if let Some((w, h)) = downscaled_from {
         warnings.push(format!("video downscaled from {w}x{h}"));
     }
@@ -329,11 +435,12 @@ fn report(s: &ExportSettings, downscaled_from: Option<(u32, u32)>) -> ExportRepo
         reencoded: true,
         downscaled_from,
         warnings,
+        encoder: encoder.to_string(),
     }
 }
 
 /// `combined.mp4`: source video following the timeline, camera composited per `s.layout`, and the
-/// three audio tracks (track 3 default), plus `subs` (SRT, output timeline) as a subtitle track.
+/// three audio tracks (the mix first and default, ADR-0009), plus `subs` (SRT, output timeline) as a subtitle track.
 pub fn export_combined(
     session: &SessionDir,
     tl: &CompositeTimeline,
@@ -359,11 +466,23 @@ pub fn export_combined_with_progress(
     progress: &mut dyn FnMut(f64),
 ) -> Result<ExportReport> {
     rs_media::init();
-    if matches!(s.layout, Layout::SideBySide) {
-        return Err(Error::Unsupported(
-            "side-by-side layout is not implemented yet".into(),
-        ));
-    }
+    with_encoder(&s.encoder, |enc| {
+        combined_with(session, tl, source, subs, s, enc, out, cancel, progress)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn combined_with(
+    session: &SessionDir,
+    tl: &CompositeTimeline,
+    source: &MediaSource,
+    subs: Option<&Path>,
+    s: &ExportSettings,
+    encoder: &str,
+    out: &Path,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(f64),
+) -> Result<ExportReport> {
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
     let tracks = render_tracks(tl, session, source, &s.mix, &stage.dir, cancel)?;
@@ -383,44 +502,26 @@ pub fn export_combined_with_progress(
         sane_fps(src.fps)
     };
 
-    let (spec, labels): (String, Vec<&'static str>) = match s.layout {
-        Layout::Pip { opacity, .. } => {
-            let (x, y, pw, ph) = pip_rect(w, h, cam.width, cam.height, &s.layout).expect("pip layout");
-            let alpha = if opacity < 1.0 {
-                format!(
-                    ",format=yuva420p,colorchannelmixer=aa={:.3}",
-                    opacity.clamp(0.0, 1.0)
-                )
-            } else {
-                String::new()
-            };
-            (
-                format!(
-                    "[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[b];\
-                     [cam]scale={pw}:{ph}:flags=bicubic,format=yuv420p{alpha}[p];\
-                     [b][p]overlay=x={x}:y={y}:format=yuv420,format=yuv420p[out]"
-                ),
-                vec!["bg", "cam"],
-            )
-        }
-        Layout::OriginalOnly => (
-            format!("[bg]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"),
-            vec!["bg"],
-        ),
-        Layout::ReactionOnly => (
-            format!("[cam]scale={w}:{h}:flags=bicubic,format=yuv420p[out]"),
-            vec!["cam"],
-        ),
-        Layout::SideBySide => unreachable!("rejected above"),
+    let g = Geometry {
+        out: (w, h),
+        src: (src.width, src.height),
+        cam: (cam.width, cam.height),
     };
+    let (spec, labels) = filter_spec(&s.layout, &g);
+    let mut layers = pip_plan(&s.layout, &g)
+        .map(|p| layer_frames(&p))
+        .unwrap_or_default();
 
     let total = at(tl.duration);
+    // owner, 2026-12-17 (ADR-0009): the mix first and default, so players that ignore the
+    // default flag still start with it; then the original, then the commentary alone
+    let lang = voice_language(s);
     let track_list = [
-        (tracks.original.as_path(), "Original Audio", false),
-        (tracks.commentary.as_path(), "Commentary", false),
-        (tracks.mixed.as_path(), "Commentary + Original", true),
+        (tracks.mixed.as_path(), "Commentary + Original", true, lang),
+        (tracks.original.as_path(), "Original Audio", false, "und"),
+        (tracks.commentary.as_path(), "Commentary", false, lang),
     ];
-    let mut wr = open_writer(&stage.tmp, s, (w, h), fps, &track_list, total, subs)?;
+    let mut wr = open_writer(&stage.tmp, s, encoder, (w, h), fps, &track_list, total, subs)?;
     let mut comp: Option<Compositor> = None;
     let n = frame_count(tl, fps);
     let last_src = tl.duration;
@@ -450,6 +551,15 @@ pub fn export_combined_with_progress(
             None
         };
         let mut frames: Vec<&mut ff::frame::Video> = bg.into_iter().chain(cf).collect();
+        // the style layers come in the order filter_spec lists them (mask, smask, bmask)
+        frames.extend(layers.iter_mut().map(|(_, f)| f));
+        if frames.len() != labels.len() {
+            return Err(Error::Media(format!(
+                "{} filter inputs, {} frames",
+                labels.len(),
+                frames.len()
+            )));
+        }
         if comp.is_none() {
             let inputs: Vec<(&'static str, &ff::frame::Video)> =
                 labels.iter().copied().zip(frames.iter().map(|f| &**f)).collect();
@@ -470,11 +580,11 @@ pub fn export_combined_with_progress(
     wr.finish()?;
     stage.commit()?;
     progress(1.0);
-    Ok(report(s, down.then_some((base_w, base_h))))
+    Ok(report(s, encoder, down.then_some((base_w, base_h))))
 }
 
 /// The three audio tracks as separate AAC `.m4a` files in `out_dir`: `original.m4a`,
-/// `commentary.m4a` and `commentary_original.m4a` (track 3, ducked mix). Returns their paths.
+/// `commentary.m4a` and `commentary_original.m4a` (the ducked mix). Returns their paths.
 pub fn export_audio_tracks(
     session: &SessionDir,
     tl: &CompositeTimeline,
@@ -499,7 +609,7 @@ pub fn export_audio_tracks(
     for ((stage, (_, title)), pcm) in stages.iter().zip(&outs).zip(pcm) {
         cancel.check()?;
         let mut octx = open_output(&stage.tmp, "mp4")?;
-        let mut a = AudioOut::new(&mut octx, pcm, RATE, total, title, true)?;
+        let mut a = AudioOut::new(&mut octx, pcm, RATE, total, title, true, "und")?;
         write_header(&mut octx, "mp4")?;
         a.finish(&mut octx)?;
         octx.write_trailer().map_err(|e| Error::Media(e.to_string()))?;
@@ -508,4 +618,44 @@ pub fn export_audio_tracks(
         s.commit()?;
     }
     Ok(outs.into_iter().map(|(p, _)| p).collect())
+}
+
+/// The constant overlay inputs of a styled PiP (see `layout::filter_spec`): `mask` (GRAY8 shape),
+/// `smask` (black shadow) and `bmask` (border ring), as YUVA420P with straight alpha.
+fn layer_frames(p: &PipPlan) -> Vec<(&'static str, ff::frame::Video)> {
+    use ff::format::Pixel;
+    fn plane(f: &mut ff::frame::Video, i: usize, w: usize, h: usize, px: impl Fn(usize, usize) -> u8) {
+        let stride = f.stride(i);
+        let d = f.data_mut(i);
+        for y in 0..h {
+            for x in 0..w {
+                d[y * stride + x] = px(x, y);
+            }
+        }
+    }
+    let yuva = |w: u32, h: u32, yuv: [u8; 3], alpha: &[u8]| {
+        let mut f = ff::frame::Video::new(Pixel::YUVA420P, w, h);
+        let (wu, hu) = (w as usize, h as usize);
+        plane(&mut f, 0, wu, hu, |_, _| yuv[0]);
+        plane(&mut f, 1, wu.div_ceil(2), hu.div_ceil(2), |_, _| yuv[1]);
+        plane(&mut f, 2, wu.div_ceil(2), hu.div_ceil(2), |_, _| yuv[2]);
+        plane(&mut f, 3, wu, hu, |x, y| alpha[y * wu + x]);
+        f
+    };
+    let mut out = Vec::new();
+    if p.shape != layout::PipShape::Rect {
+        let (.., pw, ph) = p.pip;
+        let m = layout::pip_mask(pw, ph, p.shape);
+        let mut f = ff::frame::Video::new(Pixel::GRAY8, pw, ph);
+        plane(&mut f, 0, pw as usize, ph as usize, |x, y| m[y * pw as usize + x]);
+        out.push(("mask", f));
+    }
+    if let (Some((.., sw, sh)), Some(a)) = (p.shadow, layout::shadow_alpha(p)) {
+        out.push(("smask", yuva(sw, sh, [16, 128, 128], &a)));
+    }
+    if let (Some(b), Some(a)) = (p.border, layout::border_alpha(p)) {
+        let (.., ow, oh) = b.outer;
+        out.push(("bmask", yuva(ow, oh, layout::rgb_to_yuv(b.border.rgb), &a)));
+    }
+    out
 }

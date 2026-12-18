@@ -135,3 +135,48 @@ fn offline_after_install() {
     // unknown model names are rejected
     assert!(ensure_model("../../etc/passwd", tmp.path(), true).is_err());
 }
+
+/// A quiet laptop microphone (the jasonyoga recording peaked near -25 dBFS, mean -50 dB): the
+/// speech is 36 dB below espeak's level, over a faint noise floor, and is still transcribed.
+#[test]
+fn transcribes_quiet_speech() {
+    let tmp = tempfile::tempdir().unwrap();
+    let k = 10f32.powf(-36.0 / 20.0);
+    let s: Vec<f32> = speech(tmp.path(), "this is a reaction studio test")
+        .iter()
+        .map(|v| v * k)
+        .collect();
+    let mic = tmp.path().join("mic.mkv");
+    write_mic(&mic, 20.0, Some((&s, 5.0)));
+    // a faint, deterministic noise floor (-85 dBFS RMS) instead of digital silence
+    let mut x = {
+        let mut r = AudioReader::open(
+            &MediaSource::File(mic.clone()),
+            48_000,
+            Some(ff::ChannelLayout::MONO),
+        )
+        .unwrap()
+        .unwrap();
+        r.read(20 * 48_000).unwrap()
+    };
+    let mut seed = 99u32;
+    let a = 10f32.powf(-85.0 / 20.0) * 3f32.sqrt();
+    for v in x.iter_mut() {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        *v += ((seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * a;
+    }
+    let mut w = PcmWriter::create(&mic, 48_000, ff::ChannelLayout::MONO).unwrap();
+    w.write(&x).unwrap();
+    w.finish().unwrap();
+    let t = transcribe(&mic, &opts(base_model()), &CancelToken::new(), &|_| {}).unwrap();
+    let text: String = t
+        .segments
+        .iter()
+        .map(|s| s.text.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        text.contains("reaction") && text.contains("test"),
+        "transcript: {text:?}"
+    );
+}

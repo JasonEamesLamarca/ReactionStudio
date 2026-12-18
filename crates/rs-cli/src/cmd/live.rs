@@ -8,11 +8,12 @@ use rs_core::time::Ns;
 use rs_core::{Error, Result};
 use rs_player::{NullOutput, Player, PlayerOptions};
 use rs_project::store::save;
-use rs_session::capture::AudioFormat;
+use rs_session::capture::{AudioFormat, VideoCapture};
 use rs_session::clock::{Clock, MonotonicClock};
 use rs_session::journal::Event;
 use rs_session::live::{LiveOptions, LiveSession, LiveState};
 use rs_session::record::Script;
+use rs_session::sim::{Paced, SimCamera};
 use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
@@ -62,6 +63,9 @@ pub struct LiveArgs<'a> {
     pub script: Option<&'a Path>,
 }
 
+/// Camera id of the barcode test camera: each frame shows its session frame index.
+pub const BARCODE_CAMERA: &str = "test-barcode";
+
 /// Apply a scripted user action to the player (session markers go to the session).
 fn apply(ev: Event, player: &Player, live: &LiveSession) -> Result<()> {
     match ev {
@@ -99,7 +103,15 @@ pub fn record(dir: &Path, a: LiveArgs, ctx: &Ctx) -> Result<Out> {
     let source = p.source_media(dir)?;
     let clock: Arc<dyn Clock> = Arc::new(MonotonicClock::new());
 
-    let cam = CameraCapture::open(&camera_spec(a.camera)?, clock.clone())?;
+    // `test-barcode`: 640x360 frames that show their session frame index (rs-sync-check)
+    let cam: Box<dyn VideoCapture> = if a.camera == Some(BARCODE_CAMERA) {
+        Box::new(Paced {
+            inner: SimCamera::new(640, 360, (30, 1), clock.now(), Ns(i64::MAX)),
+            clock: clock.clone(),
+        })
+    } else {
+        Box::new(CameraCapture::open(&camera_spec(a.camera)?, clock.clone())?)
+    };
     let mic = MicCapture::open(
         &MicSpec {
             device: a.mic.filter(|m| *m != "default").map(String::from),
@@ -124,7 +136,7 @@ pub fn record(dir: &Path, a: LiveArgs, ctx: &Ctx) -> Result<Out> {
     let live = Arc::new(LiveSession::start(
         &p.session_path(dir, id),
         &source,
-        Box::new(cam),
+        cam,
         Box::new(mic),
         clock.clone(),
         LiveOptions::default(),

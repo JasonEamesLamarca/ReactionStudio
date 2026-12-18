@@ -120,6 +120,11 @@ pub(crate) struct Inner {
     pub cam_slot: Mutex<Option<Arc<FrameSlot>>>,
     pub mirror: AtomicBool,
     pub jobs: Jobs,
+    /// The app log (none if its folder could not be made; the app works on without it).
+    pub log: Option<Arc<crate::applog::Log>>,
+    pub log_path: PathBuf,
+    /// Output files an export job is writing now (one job per file).
+    pub exporting: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     pub stop: AtomicBool,
 }
 
@@ -128,15 +133,30 @@ pub struct AppState {
     ticker: Option<JoinHandle<()>>,
 }
 
+/// Write an error a command returns to the window into the app log, and pass the result on.
+pub fn logged<T>(st: &AppState, command: &str, r: ApiResult<T>) -> ApiResult<T> {
+    if let (Err(e), Some(log)) = (&r, &st.inner.log) {
+        log.write("error", &format!("{command}: [{}] {}", e.code, e.message));
+    }
+    r
+}
+
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl AppState {
+    /// Where the app log is written.
+    pub fn log_path(&self) -> PathBuf {
+        self.inner.log_path.clone()
+    }
+
     pub fn new(cfg: AppConfig) -> rs_core::Result<AppState> {
         std::fs::create_dir_all(&cfg.config_dir)?;
         let settings = crate::commands::settings::load(&cfg.config_dir);
-        let jobs = Jobs::new(cfg.events.clone(), 2);
+        let log_dir = cfg.data_dir.join("logs");
+        let log = crate::applog::Log::open(&log_dir).ok().map(Arc::new);
+        let jobs = Jobs::new(cfg.events.clone(), 2, log.clone());
         let inner = Arc::new(Inner {
             cfg,
             clock: Arc::new(MonotonicClock::new()),
@@ -150,6 +170,9 @@ impl AppState {
             cam_slot: Mutex::new(None),
             mirror: AtomicBool::new(false),
             jobs,
+            log,
+            log_path: log_dir.join("reactionstudio.log"),
+            exporting: Arc::new(Mutex::new(std::collections::HashSet::new())),
             stop: AtomicBool::new(false),
         });
         let i = inner.clone();
@@ -212,6 +235,7 @@ pub(crate) fn record_status(inner: &Inner) -> Option<Value> {
 fn ticker(inner: &Inner) {
     let mut last_src: Option<BgraFrame> = None;
     let mut last_cam: Option<BgraFrame> = None;
+    let mut layers = stage::Layers::default();
     let mut last_player = Value::Null;
     let mut last_rec = Value::Null;
     let mut next_event = Instant::now();
@@ -247,7 +271,9 @@ fn ticker(inner: &Inner) {
                 .map(|o| o.p.export.layout)
                 .unwrap_or_default();
             let mirror = inner.mirror.load(Ordering::Relaxed);
-            if let Some(f) = stage::compose(last_src.as_ref(), last_cam.as_ref(), &layout, mirror) {
+            if let Some(f) =
+                stage::compose_with(last_src.as_ref(), last_cam.as_ref(), &layout, mirror, &mut layers)
+            {
                 inner.cfg.stage.put(f);
             }
         }

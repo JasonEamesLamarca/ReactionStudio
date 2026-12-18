@@ -87,6 +87,10 @@ enum Cmd {
         /// Do not add a subtitle track even if a transcript exists.
         #[arg(long)]
         no_subtitles: bool,
+        /// Video encoder: `auto` (first working hardware encoder, else libx264), `software`, or an
+        /// FFmpeg encoder name from `diagnostics` (`hw_encoders`).
+        #[arg(long)]
+        encoder: Option<String>,
     },
     /// Copy one project asset to a file.
     Export {
@@ -152,6 +156,31 @@ enum ProjectCmd {
     },
     /// Projects in the index, most recent first.
     List,
+    /// Copy a project into a new folder: new id, sessions, transcripts and subtitles; no exports;
+    /// the original video is referenced, not copied.
+    Duplicate {
+        src: PathBuf,
+        dst: PathBuf,
+        #[arg(long)]
+        name: String,
+    },
+    /// Write the project to a zip archive (project files at its root).
+    Archive {
+        dir: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+        /// Store the original video in the archive (`media/<file name>`).
+        #[arg(long)]
+        include_source: bool,
+        /// Include `exports/`.
+        #[arg(long)]
+        include_exports: bool,
+    },
+    /// Unpack a project archive into a new (or empty) folder.
+    Restore {
+        zip: PathBuf,
+        dst: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -181,6 +210,19 @@ enum SessionCmd {
 
 #[derive(Subcommand)]
 enum SubtitlesCmd {
+    /// Print the session's subtitles (the edited cues, or cues generated from the transcript).
+    Show {
+        project: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+    },
+    /// Replace the session's subtitles with a cue document (JSON, as `show --json` prints it).
+    Set {
+        project: PathBuf,
+        file: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+    },
     Export {
         project: PathBuf,
         #[arg(long)]
@@ -210,6 +252,7 @@ enum AudioCmd {
 pub enum LayoutArg {
     Pip,
     SideBySide,
+    Split,
     ReactionOnly,
     OriginalOnly,
 }
@@ -226,6 +269,7 @@ pub enum CornerArg {
 pub enum SubFormat {
     Srt,
     Vtt,
+    Ass,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -243,6 +287,7 @@ pub enum Asset {
     Transcript,
     Srt,
     Vtt,
+    Ass,
     Timeline,
 }
 

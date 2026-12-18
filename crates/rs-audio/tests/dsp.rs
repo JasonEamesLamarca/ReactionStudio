@@ -1,6 +1,6 @@
 use rs_audio::duck::{DuckParams, duck_gain};
 use rs_audio::loudness::{LoudnessTarget, measure, normalize};
-use rs_audio::vad::{VadParams, detect_voice};
+use rs_audio::vad::{VadParams, detect_voice, detect_voice_adaptive};
 
 const SR: u32 = 48_000;
 
@@ -57,7 +57,8 @@ fn ducks_during_speech() {
         SR,
         &DuckParams::default(),
     );
-    assert!((at(&g, 3.0) + 15.0).abs() < 0.5, "gain at 3 s: {}", at(&g, 3.0));
+    // the default depth: 18 dB since 2026-12-17 (owner: original in the background)
+    assert!((at(&g, 3.0) + 18.0).abs() < 0.5, "gain at 3 s: {}", at(&g, 3.0));
     assert!(at(&g, 1.0).abs() < 0.01);
 }
 
@@ -125,4 +126,64 @@ fn normalize_hits_target() {
         m.integrated_lufs
     );
     assert!(m.true_peak_dbtp <= -1.0, "true peak {}", m.true_peak_dbtp);
+}
+
+/// White noise at `level_db` RMS (a room/preamp noise floor), deterministic.
+fn white(len_s: f32, level_db: f32, seed: u32) -> Vec<f32> {
+    let n = (len_s * SR as f32) as usize;
+    let mut s = seed;
+    let k = 10f32.powf(level_db / 20.0) * 3f32.sqrt(); // uniform [-1, 1) has RMS 1/sqrt(3)
+    (0..n)
+        .map(|_| {
+            s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((s >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * k
+        })
+        .collect()
+}
+
+fn add(a: &[f32], b: &[f32]) -> Vec<f32> {
+    a.iter().zip(b).map(|(x, y)| x + y).collect()
+}
+
+/// A quiet laptop microphone (the jasonyoga recording: speech around -50 to -36 dBFS) is still
+/// found: the level is measured first and the threshold applied after the gain.
+#[test]
+fn quiet_speech_is_found() {
+    let mic = add(&speech_like(8.0, 2.0, 4.0, -50.0), &white(8.0, -80.0, 7));
+    assert!(
+        detect_voice(&mic, SR, &VadParams::default()).is_empty(),
+        "fixed threshold misses it"
+    );
+    let (v, g) = detect_voice_adaptive(&mic, SR, &VadParams::default());
+    assert!(g > 10.0, "gain {g}");
+    assert_eq!(v.len(), 1, "{v:?}");
+    let a = v[0].start as f32 / SR as f32;
+    assert!((a - 2.0).abs() < 0.1, "start {a}");
+}
+
+/// Steady speech-band room noise is not turned into speech by the gain.
+#[test]
+fn room_noise_is_not_speech() {
+    let mic = speech_like(8.0, 0.0, 8.0, -60.0);
+    let (v, g) = detect_voice_adaptive(&mic, SR, &VadParams::default());
+    assert!(v.is_empty(), "noise taken for speech with gain {g}: {v:?}");
+}
+
+/// A normal-level microphone gets no gain and the same ranges as before.
+#[test]
+fn normal_level_unchanged() {
+    let mic = speech_like(8.0, 2.0, 4.0, -20.0);
+    let (v, g) = detect_voice_adaptive(&mic, SR, &VadParams::default());
+    assert_eq!(g, 0.0);
+    assert_eq!(v, detect_voice(&mic, SR, &VadParams::default()));
+}
+
+/// Stretches of digital silence (exact zeros, as in the jasonyoga recording) do not count as the
+/// noise floor.
+#[test]
+fn digital_silence_ignored() {
+    let mut mic = add(&speech_like(8.0, 2.0, 4.0, -50.0), &white(8.0, -80.0, 9));
+    mic[5 * SR as usize..].iter_mut().for_each(|v| *v = 0.0);
+    let (v, _) = detect_voice_adaptive(&mic, SR, &VadParams::default());
+    assert_eq!(v.len(), 1, "{v:?}");
 }

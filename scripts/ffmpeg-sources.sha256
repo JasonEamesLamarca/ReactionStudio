@@ -2,3 +2,8 @@
 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433  ffmpeg-9.1.tar.xz
 # x264: git commit (stable branch head on 2026-12-15)
 X264_COMMIT=b35605ace3ddf7c1a5d67a2eb553f034aef41d55
+# nv-codec-headers n12.1.14.1 (MIT; headers only, the NVIDIA driver is loaded at runtime; needs driver
+# >= 530.41.03 Linux / 531.61 Windows). Oldest line FFmpeg 9.1 accepts, for the widest driver support.
+NVCODEC_COMMIT=7c8e7fc751f803c672b42c37d9199c8a4f98b327
+# AMD AMF v1.5.3, amf/public/include only (MIT; headers only, the AMD runtime is loaded at runtime)
+AMF_COMMIT=57ee0cfb0e1a08d9041f77435653794c1b012be0

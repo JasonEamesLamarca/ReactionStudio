@@ -49,7 +49,7 @@ files[f"{doc}/ffmpeg-x264-sources.txt"] = os.path.join(root, "scripts", "ffmpeg-
 appimage = dict(files)
 files["/usr/bin/reactionstudio"] = os.path.join(root, "target", "release", "reactionstudio")
 print(json.dumps({"bundle": {"linux": {
-    "deb": {"files": files, "depends": ["libasound2t64 | libasound2", "liblzma5", "zlib1g"]},
+    "deb": {"files": files, "depends": ["libasound2t64 | libasound2", "liblzma5", "zlib1g", "libva2", "libva-drm2"]},
     "appimage": {"files": appimage},
 }}}, indent=2))
 EOF

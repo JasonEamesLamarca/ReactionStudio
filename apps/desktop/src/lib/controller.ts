@@ -1,9 +1,12 @@
 // User actions shared by the buttons and the keyboard shortcuts.
 import { get, writable } from "svelte/store";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, errorKey, toApiError, type PlayerCmd, type RecordStatus } from "./api";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { api, errorKey, toApiError, type PlayerCmd, type Project, type RecordStatus, type Settings } from "./api";
 import type { Command } from "./shortcuts";
-import { CAMERA_PICKER_ID, MIC_PICKER_ID, banner, playerInfo, playerState, project, recordStatus, view } from "./stores";
+import { CAMERA_PICKER_ID, MIC_PICKER_ID, banner, dialog, jobs, notice, panel, playerInfo, playerState, project, recordStatus, session, settings } from "./stores";
+import { PANEL_ITEMS } from "./menu";
+import { locale, t } from "./i18n";
 
 /** Devices and options chosen in the RecordPanel. */
 export const deviceSel = writable<{ camera: string | null; mic: string | null; gain_db: number; mirror: boolean }>({
@@ -30,8 +33,35 @@ export async function previewStop() {
   await attempt(api.previewStop());
 }
 
+/** Errors whose fix is in Settings get a button that opens it. */
+const SETTINGS_FIXES = ["model_missing"];
+
+const onWindows = () => typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
+
+/** Pick another projects folder and save it in the settings. */
+export async function chooseProjectsFolder() {
+  const d = await attempt(open({ directory: true, multiple: false }));
+  if (typeof d !== "string") return;
+  const next = { ...get(settings), projects_dir: d };
+  if ((await attempt(api.settingsSet(next))) !== undefined) settings.set(next);
+}
+
 export function showError(e: unknown) {
-  banner.set({ titleKey: errorKey(e), detail: toApiError(e).message });
+  const code = toApiError(e).code;
+  if (code === "folder_blocked") {
+    // Windows Controlled folder access guards Videos and Documents (seen on jasonyoga, 2026-12-17)
+    banner.set({
+      titleKey: onWindows() ? "error.folder_blocked_windows" : "error.folder_blocked",
+      detail: toApiError(e).message,
+      action: { labelKey: "error.chooseProjectsFolder", run: () => void chooseProjectsFolder() },
+    });
+    return;
+  }
+  banner.set({
+    titleKey: errorKey(e),
+    detail: toApiError(e).message,
+    action: SETTINGS_FIXES.includes(code) ? { labelKey: "error.openSettings", run: () => dialog.set("settings") } : undefined,
+  });
 }
 
 /** Run `p`, showing any error in the banner; undefined on error. */
@@ -51,7 +81,8 @@ function focusLater(id: string) {
 /** Banner action: end the recording if one is still running (keeping it), then go to a picker. */
 async function chooseDevice(id: string) {
   if (get(recording)) await recordStop();
-  view.set("studio");
+  dialog.set(null);
+  panel.set("record");
   focusLater(id);
 }
 
@@ -88,13 +119,122 @@ export function statusBanner(s: RecordStatus) {
 
 export async function openProject(path: string) {
   const p = await attempt(api.projectOpen(path));
-  if (!p) return;
+  if (p) await show(p);
+}
+
+/** Make `p` the open project: the workspace on the Record panel, its video in the player. */
+async function show(p: Project) {
   project.set(p);
   playerInfo.set(null);
   playerState.set(null);
-  view.set("studio");
+  session.set(p.sessions.at(-1) ?? "");
+  dialog.set(null);
+  panel.set("record");
   const info = await attempt(api.playerOpen(p.path));
   if (info) playerInfo.set(info);
+}
+
+export const VIDEO_EXTENSIONS = ["mp4", "mkv", "mov", "webm", "avi", "m4v"];
+
+/** A project from the video at `source`, opened. */
+export async function createProject(source: string, name: string) {
+  const p = await attempt(api.projectCreate(source, name.trim() || "Project"));
+  if (p) await show(p);
+}
+
+/** File › New project: pick the video to react to; the project takes the file's name. */
+export async function newProject() {
+  const f = await attempt(open({ multiple: false, directory: false, filters: [{ name: get(t)("projects.video"), extensions: VIDEO_EXTENSIONS }] }));
+  if (typeof f !== "string") return;
+  await createProject(f, f.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? "");
+}
+
+/** File › Close project: back to the start page (refused while recording). */
+export async function closeProject() {
+  if (get(recording)) {
+    banner.set({ titleKey: "error.stopRecordingFirst", detail: "" });
+    return;
+  }
+  if (get(previewing)) await previewStop();
+  if (get(playerState)?.playing) await player({ type: "Pause" });
+  project.set(null);
+  playerInfo.set(null);
+  playerState.set(null);
+  session.set("");
+}
+
+export async function duplicateProject() {
+  const p = get(project);
+  if (!p) return;
+  const name = get(t)("projects.copyName", { name: p.name });
+  if (await attempt(api.projectDuplicate(p.path, name))) notice.set(get(t)("projects.duplicated", { name }));
+}
+
+export async function archiveProject(includeSource = false) {
+  const p = get(project);
+  if (!p) return;
+  const out = await attempt(save({ defaultPath: `${p.name}.zip`, filters: [{ name: "Zip", extensions: ["zip"] }] }));
+  if (typeof out !== "string") return;
+  notice.set(get(t)("projects.archiving"));
+  const r = await attempt(api.projectArchive(p.path, out, includeSource));
+  notice.set(r ? get(t)("projects.archived", { files: r.files, mb: (r.bytes / 1e6).toFixed(1), path: out }) : "");
+}
+
+/** File › Restore from archive: restore, then show the projects list. */
+export async function restoreProject() {
+  const zip = await attempt(open({ multiple: false, directory: false, filters: [{ name: "Zip", extensions: ["zip"] }] }));
+  if (typeof zip !== "string") return;
+  if (await attempt(api.projectRestore(zip))) dialog.set("projects");
+}
+
+export async function cancelAllJobs() {
+  for (const j of get(jobs).filter((j) => j.state === "running")) await attempt(api.jobCancel(j.id));
+}
+
+/** Save one change to the settings (and apply the language). */
+export async function updateSettings(over: Partial<Settings>) {
+  const next = { ...get(settings), ...over };
+  if ((await attempt(api.settingsSet(next))) === undefined) return;
+  settings.set(next);
+  locale.set(next.language);
+}
+
+/** A click on a menu item (menu://command). */
+export function runMenu(id: string) {
+  const p = get(project);
+  const to = PANEL_ITEMS[id];
+  if (to) {
+    if (p) {
+      dialog.set(null);
+      panel.set(to);
+    }
+    return;
+  }
+  const s = get(settings);
+  const actions: Record<string, () => unknown> = {
+    "file.new": newProject,
+    "file.open": () => dialog.set("projects"),
+    "file.close": closeProject,
+    "file.duplicate": duplicateProject,
+    "file.archive": () => archiveProject(false),
+    "file.restore": restoreProject,
+    "view.fullscreen": toggleFullscreen,
+    "record.preview": () => (get(previewing) ? previewStop() : previewStart()),
+    "record.toggle": () => p && recordToggle(),
+    "record.pause": sessionPause,
+    "record.play": () => p && playPause(),
+    "jobs.transcribe": () => p && get(session) && transcribeSession(get(session), s.transcribe_model, "auto"),
+    "jobs.cancelAll": cancelAllJobs,
+    "options.preferences": () => dialog.set("settings"),
+    "options.advanced": () => updateSettings({ advanced: !s.advanced }),
+    "options.autoTranscribe": () => updateSettings({ auto_transcribe: !s.auto_transcribe }),
+    "options.themeSystem": () => updateSettings({ theme: "system" }),
+    "options.themeLight": () => updateSettings({ theme: "light" }),
+    "options.themeDark": () => updateSettings({ theme: "dark" }),
+    "help.shortcuts": () => dialog.set("shortcuts"),
+    "help.about": () => dialog.set("about"),
+  };
+  void actions[id]?.();
 }
 
 export async function player(cmd: PlayerCmd) {
@@ -126,7 +266,18 @@ export async function recordStop() {
   const id = await attempt(api.recordStop());
   recording.set(false);
   recordStatus.set(null);
-  if (id) project.update((p) => (p ? { ...p, sessions: [...p.sessions, id] } : p));
+  if (!id) return;
+  project.update((p) => (p ? { ...p, sessions: [...p.sessions, id] } : p));
+  session.set(id);
+  // spec §11: post-recording transcription is the default mode
+  const s = get(settings);
+  if (s.auto_transcribe) await transcribeSession(id, s.transcribe_model, "auto");
+}
+
+/** Start transcribing `session` as a background job (shown in the job list). */
+export async function transcribeSession(session: string, model: string, language: string) {
+  const jid = await attempt(api.transcribeStart(session, model, language));
+  if (jid) jobs.update((js) => [...js, { id: jid, label: get(t)("export.transcribe"), fraction: 0, stage: "", state: "running" }]);
 }
 
 export async function recordCancel() {
@@ -151,14 +302,28 @@ export function sessionPause() {
   if (s.state === "paused") return attempt(api.recordResume());
 }
 
-export async function toggleFullscreen() {
-  const w = getCurrentWindow();
-  await attempt(w.isFullscreen().then((f) => w.setFullscreen(!f)));
+/** Whether the window is in full screen (set by the app; it is the only way in). */
+export const fullscreen = writable(false);
+
+async function setFullscreen(on: boolean) {
+  if ((await attempt(getCurrentWindow().setFullscreen(on))) !== undefined) fullscreen.set(on);
 }
 
-/** Run a keyboard command (only in the Studio, with a project open). */
+export async function toggleFullscreen() {
+  await setFullscreen(!get(fullscreen));
+}
+
+export async function exitFullscreen() {
+  if (get(fullscreen)) await setFullscreen(false);
+}
+
+/** Run a keyboard command (with a project open and no dialog over it; Esc anywhere). */
 export function runCommand(c: Command) {
-  if (get(view) !== "studio" || !get(project)) return;
+  if (c === "exitFullscreen") {
+    void exitFullscreen();
+    return;
+  }
+  if (get(dialog) || !get(project)) return;
   const step = (n: number) => player({ type: "Step", n });
   const actions: Record<Command, () => unknown> = {
     playPause,
@@ -169,6 +334,7 @@ export function runCommand(c: Command) {
     record: recordToggle,
     sessionPause,
     fullscreen: toggleFullscreen,
+    exitFullscreen,
   };
   actions[c]();
 }

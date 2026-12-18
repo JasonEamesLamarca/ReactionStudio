@@ -20,7 +20,25 @@ pub struct Settings {
     pub models_dir: Option<PathBuf>,
     /// The user agreed to download Whisper models when one is missing.
     pub model_download: bool,
+    /// Saved layouts ("custom layout presets", spec §8), applied from the PiP editor.
+    pub layout_presets: Vec<LayoutPreset>,
+    /// Transcribe each recording when it stops (spec §11: post-recording is the default mode).
+    pub auto_transcribe: bool,
+    /// Whisper model used for automatic transcription.
+    pub transcribe_model: String,
+    /// Where new projects are created; None = `ReactionStudio` in the Videos folder.
+    pub projects_dir: Option<PathBuf>,
 }
+
+/// A named export layout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LayoutPreset {
+    pub name: String,
+    pub layout: rs_export::layout::Layout,
+}
+
+/// At most this many presets, with names of 1–64 characters.
+pub const MAX_PRESETS: usize = 50;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -30,6 +48,10 @@ impl Default for Settings {
             advanced: false,
             models_dir: None,
             model_download: false,
+            layout_presets: Vec::new(),
+            auto_transcribe: true,
+            transcribe_model: "base".into(),
+            projects_dir: None,
         }
     }
 }
@@ -65,6 +87,33 @@ fn validate(s: &Settings) -> ApiResult<()> {
     if let Some(d) = &s.models_dir {
         rs_core::paths::check_local(d)?;
     }
+    if let Some(d) = &s.projects_dir {
+        if !d.is_absolute() {
+            return Err(ApiError::invalid("the projects folder must be an absolute path"));
+        }
+        rs_core::paths::check_local(d)?;
+    }
+    if rs_transcribe::models::find(&s.transcribe_model).is_err() {
+        return Err(ApiError::invalid(format!(
+            "unknown Whisper model '{}'",
+            s.transcribe_model
+        )));
+    }
+    if s.layout_presets.len() > MAX_PRESETS {
+        return Err(ApiError::invalid(format!("at most {MAX_PRESETS} layout presets")));
+    }
+    let mut names = std::collections::HashSet::new();
+    for p in &s.layout_presets {
+        let n = p.name.trim();
+        if n.is_empty() || n.chars().count() > 64 {
+            return Err(ApiError::invalid("a preset name must be 1–64 characters"));
+        }
+        if !names.insert(n.to_lowercase()) {
+            return Err(ApiError::invalid(format!(
+                "there is already a preset named '{n}'"
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -79,4 +128,9 @@ pub fn settings_set(st: &AppState, s: Settings) -> ApiResult<Settings> {
     atomic_write(&path(&st.inner.cfg.config_dir), &bytes)?;
     *cur = s.clone();
     Ok(s)
+}
+
+/// Where the app log file is, for Settings.
+pub fn app_log_path(st: &AppState) -> ApiResult<PathBuf> {
+    Ok(st.log_path())
 }

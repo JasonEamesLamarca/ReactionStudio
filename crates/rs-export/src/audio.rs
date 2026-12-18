@@ -36,7 +36,8 @@ impl Default for MixSettings {
             vad: VadParams::default(),
             loudness: LoudnessTarget::default(),
             commentary_gain_db: 0.0,
-            original_gain_db: 0.0,
+            // the original sits in the background by default (owner, 2026-12-17)
+            original_gain_db: -6.0,
         }
     }
 }
@@ -163,7 +164,8 @@ fn commentary_track(
         }
     }
     w.finish()?;
-    Ok(vad.finish(total))
+    // the level-adaptive decision: a quiet microphone still ducks the original
+    Ok(vad.finish_adaptive(total).0)
 }
 
 /// Render only the commentary track (stereo, 48 kHz) to `path`, for `reaction.mp4`.

@@ -53,6 +53,8 @@ describe("ReactionStudio", () => {
     await $('[data-testid="rec"]').waitForDisplayed({ timeout: 10_000 });
     await click("Play");
     await sleep(3000);
+    // optional picture of the whole window for a look at the layout (Linux, ImageMagick)
+    if (process.env.RS_E2E_SHOT && process.platform !== "win32") execFileSync("import", ["-window", "root", process.env.RS_E2E_SHOT]);
     await click("Pause");
     await sleep(2000);
     await browser.execute(() => {
@@ -73,7 +75,7 @@ describe("ReactionStudio", () => {
     expect(contrast).toBeGreaterThan(0.02);
 
     // Export reaction + combined
-    await $("a=Export").click();
+    await $("button=Export").click();
     await $("label*=Reaction video").$("input").click();
     await click("Start export");
     await browser.waitUntil(async () => (await $$("li*=Done")).length >= 2, {
@@ -96,7 +98,8 @@ describe("ReactionStudio", () => {
     const info = JSON.parse(execFileSync(bin("reactionstudio"), ["media", "inspect", path.join(exportsDir, "combined.mp4"), "--json"]).toString());
     const audio = (info.streams as { kind: string; default: boolean }[]).filter((s) => s.kind === "audio");
     expect(audio.length).toBe(3);
-    expect(audio.map((s) => s.default)).toEqual([false, false, true]);
+    // the mix is track 1 and the default (ADR-0009)
+    expect(audio.map((s) => s.default)).toEqual([true, false, false]);
 
     const sync = execFileSync(bin("rs-sync-check"), [sdir, path.join(exportsDir, "combined.mp4"), path.join(exportsDir, "reaction.mp4")]).toString();
     console.log("sync:", sync);

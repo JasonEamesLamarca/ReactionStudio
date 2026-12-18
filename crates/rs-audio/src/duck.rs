@@ -14,7 +14,8 @@ pub struct DuckParams {
 impl Default for DuckParams {
     fn default() -> Self {
         DuckParams {
-            attenuation_db: 15.0,
+            // the top of the spec's 12–18 dB: the voice clearly in front (owner, 2026-12-17)
+            attenuation_db: 18.0,
             attack_ms: 120.0,
             release_ms: 600.0,
         }

@@ -1,0 +1,84 @@
+[
+  {
+    "id": "file",
+    "label": "menu.file",
+    "items": [
+      { "id": "file.new", "label": "menu.file.new", "accel": "CmdOrCtrl+N" },
+      { "id": "file.open", "label": "menu.file.open", "accel": "CmdOrCtrl+O" },
+      { "id": "file.close", "label": "menu.file.close" },
+      { "separator": true },
+      { "id": "file.duplicate", "label": "menu.file.duplicate" },
+      { "id": "file.archive", "label": "menu.file.archive" },
+      { "id": "file.restore", "label": "menu.file.restore" },
+      { "separator": true },
+      { "id": "file.export", "label": "menu.file.export", "accel": "CmdOrCtrl+E" },
+      { "separator": true },
+      { "id": "file.quit", "label": "menu.file.quit", "accel": "CmdOrCtrl+Q" }
+    ]
+  },
+  {
+    "id": "edit",
+    "label": "menu.edit",
+    "items": [
+      { "id": "edit.layout", "label": "menu.edit.layout" },
+      { "id": "edit.audio", "label": "menu.edit.audio" },
+      { "id": "edit.subtitles", "label": "menu.edit.subtitles" }
+    ]
+  },
+  {
+    "id": "view",
+    "label": "menu.view",
+    "items": [
+      { "id": "view.record", "label": "panel.record", "check": true },
+      { "id": "view.layout", "label": "panel.layout", "check": true },
+      { "id": "view.audio", "label": "panel.audio", "check": true },
+      { "id": "view.subtitles", "label": "panel.subtitles", "check": true },
+      { "id": "view.export", "label": "panel.export", "check": true },
+      { "id": "view.jobs", "label": "panel.jobs", "check": true },
+      { "separator": true },
+      { "id": "view.fullscreen", "label": "menu.view.fullscreen", "accel": "F11" }
+    ]
+  },
+  {
+    "id": "record",
+    "label": "menu.record",
+    "items": [
+      { "id": "record.preview", "label": "menu.record.preview" },
+      { "id": "record.toggle", "label": "menu.record.toggle" },
+      { "id": "record.pause", "label": "menu.record.pause" },
+      { "separator": true },
+      { "id": "record.play", "label": "menu.record.play" }
+    ]
+  },
+  {
+    "id": "jobs",
+    "label": "menu.jobs",
+    "items": [
+      { "id": "jobs.show", "label": "menu.jobs.show", "accel": "CmdOrCtrl+J" },
+      { "id": "jobs.transcribe", "label": "menu.jobs.transcribe" },
+      { "id": "jobs.cancelAll", "label": "menu.jobs.cancelAll" }
+    ]
+  },
+  {
+    "id": "options",
+    "label": "menu.options",
+    "items": [
+      { "id": "options.preferences", "label": "menu.options.preferences", "accel": "CmdOrCtrl+Comma" },
+      { "separator": true },
+      { "id": "options.advanced", "label": "settings.advanced", "check": true },
+      { "id": "options.autoTranscribe", "label": "settings.autoTranscribe", "check": true },
+      { "separator": true },
+      { "id": "options.themeSystem", "label": "settings.themeSystem", "check": true },
+      { "id": "options.themeLight", "label": "settings.themeLight", "check": true },
+      { "id": "options.themeDark", "label": "settings.themeDark", "check": true }
+    ]
+  },
+  {
+    "id": "help",
+    "label": "menu.help",
+    "items": [
+      { "id": "help.shortcuts", "label": "menu.help.shortcuts" },
+      { "id": "help.about", "label": "menu.help.about" }
+    ]
+  }
+]

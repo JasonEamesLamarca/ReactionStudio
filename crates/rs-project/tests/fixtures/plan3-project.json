@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "6bd28d75-1301-4e0f-b06e-b2befa9abf9e",
+  "name": "Plan3",
+  "source": {
+    "location": "/work/p3src.mp4",
+    "sha256": "67537b3f50b2528f174cddb44a1f5c90d6e1fe5d692fce244b3658fba86ed177",
+    "size": 10816
+  },
+  "sessions": [],
+  "export": {
+    "container": "Mp4",
+    "crf": 20,
+    "preset": "medium",
+    "max_height": null,
+    "layout": {
+      "Pip": {
+        "pos": {
+          "Corner": "BottomRight"
+        },
+        "width_frac": 0.25,
+        "margin_px": 24,
+        "opacity": 1.0
+      }
+    },
+    "mix": {
+      "duck": {
+        "attenuation_db": 15.0,
+        "attack_ms": 120.0,
+        "release_ms": 600.0
+      },
+      "vad": {
+        "threshold_db": -45.0,
+        "min_speech_ms": 200,
+        "hangover_ms": 300
+      },
+      "loudness": {
+        "lufs": -16.0,
+        "true_peak_dbtp": -1.0
+      },
+      "commentary_gain_db": 0.0,
+      "original_gain_db": 0.0
+    }
+  }
+}

@@ -64,9 +64,13 @@ json() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval
   echo "|---|---|---|"
 } > "$report"
 
-# 1. diagnostics
+# 1. diagnostics, with the video encoders the build can use here
+first_hw=libx264
 if "$cli" --json diagnostics > "$out/diagnostics.json" 2> "$out/diagnostics.err"; then
   result PASS diagnostics "diagnostics.json"
+  encs=$(json "$out/diagnostics.json" '"usable: %s; not usable: %s" % (", ".join(e["name"] for e in d.get("hw_encoders", []) if e["usable"]) or "none", ", ".join("%s (%s)" % (e["name"], e["detail"]) for e in d.get("hw_encoders", []) if not e["usable"]) or "none")')
+  first_hw=$(json "$out/diagnostics.json" 'next((e["name"] for e in d.get("hw_encoders", []) if e["usable"] and e["kind"] != "Software"), "libx264")')
+  result INFO "hardware encoders" "$encs"
 else
   result FAIL diagnostics "exit $? (diagnostics.err)"
 fi
@@ -143,17 +147,25 @@ PY
       else result FAIL "live recording" "$rec; ${check#* }"; fi
     fi
     start=$(date +%s)
-    if "$cli" --json render "$project" > "$out/render.json" 2> "$out/render.err"; then
+    if "$cli" --json render "$project" --encoder auto > "$out/render.json" 2> "$out/render.err"; then
       result PASS render "$(( $(date +%s) - start )) s"
+      # the automatic choice is the first usable hardware encoder (libx264 when there is none)
+      used=$(json "$out/render.json" 'd.get("encoder", "")')
+      rwarn=$(json "$out/render.json" '"; ".join(d.get("warnings") or [])')
+      if [ "$used" = "$first_hw" ]; then
+        result PASS "encoder auto" "$used${rwarn:+; warnings: $rwarn}"
+      else
+        result FAIL "encoder auto" "used ${used:-none reported}, expected $first_hw${rwarn:+; warnings: $rwarn}"
+      fi
       combined=$(json "$out/render.json" 'd["combined"]')
       reaction=$(json "$out/render.json" 'd["reaction"]')
       "$cli" --json media inspect "$combined" > "$out/combined.json" 2>&1
       "$cli" --json media inspect "$reaction" > "$out/reaction.json" 2>&1
       tracks=$(json "$out/combined.json" '[s["default"] for s in d["streams"] if s["kind"]=="audio"]')
-      if [ "$tracks" = "[False, False, True]" ]; then
-        result PASS "combined audio" "3 tracks, track 3 default"
+      if [ "$tracks" = "[True, False, False]" ]; then
+        result PASS "combined audio" "3 tracks, track 1 default"
       else
-        result FAIL "combined audio" "audio default flags $tracks (want [False, False, True])"
+        result FAIL "combined audio" "audio default flags $tracks (want [True, False, False])"
       fi
       kinds=$(json "$out/reaction.json" 'sorted(s["kind"] for s in d["streams"])')
       case "$kinds" in

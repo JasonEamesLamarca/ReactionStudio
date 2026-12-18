@@ -4,7 +4,7 @@ import { calls, emit, mockTauri, openDemo } from "./mock";
 test("the progress bar follows job://progress and cancel calls job_cancel", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("link", { name: "Export" }).click();
+  await page.getByRole("tab", { name: "Export" }).click();
   await page.getByRole("button", { name: "Start export" }).click();
   await expect.poll(async () => (await calls(page, "export_start")).length).toBe(1);
   const [start] = await calls(page, "export_start");
@@ -19,4 +19,30 @@ test("the progress bar follows job://progress and cancel calls job_cancel", asyn
   await expect.poll(async () => (await calls(page, "job_cancel")).map((c) => c.args.id)).toEqual(["job-1"]);
   await emit(page, "job://failed", { id: "job-1", error: { code: "cancelled", message: "cancelled" } });
   await expect(page.getByText("Cancelled.")).toBeVisible();
+});
+
+test("the encoder choice lists usable hardware encoders and is saved in the project", async ({ page }) => {
+  await mockTauri(page);
+  await openDemo(page);
+  await page.getByRole("tab", { name: "Export" }).click();
+  const sel = page.getByLabel("Video encoder");
+  const options = await sel.locator("option").allTextContents();
+  expect(options).toEqual(["Automatic (hardware when it works)", "Software (x264)", "h264_nvenc"]);
+  await sel.selectOption({ label: "h264_nvenc" });
+  await page.getByRole("button", { name: "Start export" }).click();
+  await expect.poll(async () => (await calls(page, "project_settings_set")).length).toBe(1);
+  const [set] = await calls(page, "project_settings_set");
+  expect((set.args.export as { encoder: unknown }).encoder).toEqual({ Named: "h264_nvenc" });
+});
+
+test("Start export is disabled while an export runs, so a second click starts nothing", async ({ page }) => {
+  await mockTauri(page);
+  await openDemo(page);
+  await page.getByRole("tab", { name: "Export" }).click();
+  const start = page.getByRole("button", { name: "Start export" });
+  await start.click();
+  await expect.poll(async () => (await calls(page, "export_start")).length).toBe(1);
+  await expect(start).toBeDisabled();
+  await emit(page, "job://done", { id: "job-1", outputs: ["/home/u/out/combined.mp4"] });
+  await expect(start).toBeEnabled();
 });
