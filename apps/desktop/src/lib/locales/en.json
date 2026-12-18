@@ -265,5 +265,6 @@
   "mix.off": "Off",
   "mix.reset": "Reset to defaults",
   "mix.advancedHint": "Fades and loudness are in advanced mode (Options menu).",
-  "mix.previewNote": "You hear the mix in the exported video; the player plays the original only."
+  "mix.previewNote": "You hear the mix in the exported video; the player plays the original only.",
+  "projects.list": "Your projects"
 }

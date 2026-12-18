@@ -53,6 +53,8 @@ describe("ReactionStudio", () => {
     await $('[data-testid="rec"]').waitForDisplayed({ timeout: 10_000 });
     await click("Play");
     await sleep(3000);
+    // optional picture of the whole window for a look at the layout (Linux, ImageMagick)
+    if (process.env.RS_E2E_SHOT && process.platform !== "win32") execFileSync("import", ["-window", "root", process.env.RS_E2E_SHOT]);
     await click("Pause");
     await sleep(2000);
     await browser.execute(() => {

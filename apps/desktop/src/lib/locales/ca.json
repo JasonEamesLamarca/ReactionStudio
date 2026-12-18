@@ -265,5 +265,6 @@
   "mix.off": "No",
   "mix.reset": "Restableix els valors per defecte",
   "mix.advancedHint": "Les transicions i la sonoritat són al mode avançat (menú Opcions).",
-  "mix.previewNote": "La mescla se sent al vídeo exportat; el reproductor només reprodueix l'original."
+  "mix.previewNote": "La mescla se sent al vídeo exportat; el reproductor només reprodueix l'original.",
+  "projects.list": "Els teus projectes"
 }

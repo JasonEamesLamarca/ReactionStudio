@@ -8,23 +8,35 @@
 <h1>{$t("welcome.heading")}</h1>
 <ol class="steps">
   <li>
+    <span class="n" aria-hidden="true">1</span>
     <strong>{$t("welcome.step1")}</strong>
     <span>{$t("welcome.step1Detail")}</span>
     <button type="button" class="primary" onclick={newProject}>{$t("welcome.chooseVideo")}</button>
   </li>
-  <li><strong>{$t("welcome.step2")}</strong> <span>{$t("welcome.step2Detail")}</span></li>
-  <li><strong>{$t("welcome.step3")}</strong> <span>{$t("welcome.step3Detail")}</span></li>
+  <li><span class="n" aria-hidden="true">2</span> <strong>{$t("welcome.step2")}</strong> <span>{$t("welcome.step2Detail")}</span></li>
+  <li><span class="n" aria-hidden="true">3</span> <strong>{$t("welcome.step3")}</strong> <span>{$t("welcome.step3Detail")}</span></li>
 </ol>
 <p class="hint">{$t("welcome.menuHint")}</p>
-<h2>{$t("projects.heading")}</h2>
 <Projects />
 
 <style>
   .steps {
     display: grid;
     gap: 0.6rem;
-    padding-left: 1.4rem;
+    list-style: none;
+    padding: 0;
     margin: 0;
+  }
+  /* flex items lose the list numbers: drawn here (the list itself is still an <ol>) */
+  .n {
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 700;
   }
   .steps li {
     display: flex;
@@ -41,9 +53,5 @@
   .hint {
     margin: 0;
     font-size: 0.9em;
-  }
-  h2 {
-    font-size: 1.1rem;
-    margin: 0.5rem 0 0;
   }
 </style>

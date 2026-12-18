@@ -245,4 +245,8 @@
     font-size: 1.3rem;
     margin: 0.3rem 0;
   }
+  main :global(h2) {
+    font-size: 1.1rem;
+    margin: 0.4rem 0 0.2rem;
+  }
 </style>

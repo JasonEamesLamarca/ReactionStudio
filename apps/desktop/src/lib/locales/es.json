@@ -265,5 +265,6 @@
   "mix.off": "No",
   "mix.reset": "Restablecer valores por defecto",
   "mix.advancedHint": "Las transiciones y la sonoridad están en el modo avanzado (menú Opciones).",
-  "mix.previewNote": "La mezcla se oye en el vídeo exportado; el reproductor solo reproduce el original."
+  "mix.previewNote": "La mezcla se oye en el vídeo exportado; el reproductor solo reproduce el original.",
+  "projects.list": "Tus proyectos"
 }

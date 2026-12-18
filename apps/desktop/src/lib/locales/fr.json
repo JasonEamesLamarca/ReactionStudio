@@ -265,5 +265,6 @@
   "mix.off": "Non",
   "mix.reset": "Rétablir les valeurs par défaut",
   "mix.advancedHint": "Les fondus et la sonie sont dans le mode avancé (menu Options).",
-  "mix.previewNote": "Le mixage s'entend dans la vidéo exportée ; le lecteur ne joue que l'original."
+  "mix.previewNote": "Le mixage s'entend dans la vidéo exportée ; le lecteur ne joue que l'original.",
+  "projects.list": "Vos projets"
 }

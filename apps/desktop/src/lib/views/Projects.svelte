@@ -83,6 +83,7 @@
   <label><input type="checkbox" bind:checked={includeSource} /> {$t("projects.includeSource")}</label>
 </div>
 <p role="status">{notice}</p>
+<h2>{$t("projects.list")}</h2>
 {#if entries.length === 0}
   <p>{$t("projects.empty")}</p>
 {:else}
