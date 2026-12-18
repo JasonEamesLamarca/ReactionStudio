@@ -18,7 +18,13 @@ export const project = {
     preset: "medium",
     max_height: null,
     layout: { Pip: { pos: { Corner: "BottomRight" }, width_frac: 0.25, margin_px: 24, opacity: 1.0 } },
-    mix: {}, // opaque to the UI: sent back unchanged
+    mix: {
+      duck: { attenuation_db: 18, attack_ms: 120, release_ms: 600 },
+      vad: { threshold_db: -45, min_speech_ms: 200, hangover_ms: 300 },
+      loudness: { lufs: -16, true_peak_dbtp: -1 },
+      commentary_gain_db: 0,
+      original_gain_db: -6,
+    },
   },
 };
 
@@ -35,9 +41,23 @@ export const status = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+export const subtitleDoc = {
+  version: 1,
+  language: "en",
+  edited: false,
+  cues: [
+    { start: 1_000_000_000, end: 2_000_000_000, text: "first line" },
+    { start: 2_500_000_000, end: 4_000_000_000, text: "second line" },
+  ],
+  style: {
+    font: "Arial", size: 16, rgb: [255, 255, 255], background: null, opacity: 1, align: "Bottom", outline: 1, margin_v: 10,
+  },
+};
+
 export const baseResponses: Record<string, unknown> = {
-  settings_get: { theme: "system", language: "en", advanced: true, models_dir: null, model_download: false },
+  settings_get: { theme: "system", language: "en", advanced: true, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base", projects_dir: null },
   settings_set: null,
+  app_log_path: "/home/u/.local/share/reactionstudio/logs/reactionstudio.log",
   project_list: [{ id: project.id, name: project.name, path: project.path, updated_utc: 0, exists: true }],
   project_open: project,
   project_settings_set: project,
@@ -46,6 +66,11 @@ export const baseResponses: Record<string, unknown> = {
     playing: false, rate: 1, position_ms: 0, duration_ms: 60000, ended: false, volume: 1,
     audio_track: 1, subtitle_track: null, subtitle_text: null,
   },
+  encoders_list: [
+    { name: "h264_nvenc", kind: "Nvenc", usable: true, detail: "" },
+    { name: "h264_vaapi", kind: "Vaapi", usable: false, detail: "no /dev/dri render node" },
+    { name: "libx264", kind: "Software", usable: true, detail: "" },
+  ],
   devices_list: {
     cameras: [{ id: "/dev/video0", name: "Integrated Camera", formats: [] }, { id: "/dev/video2", name: "USB Camera", formats: [] }],
     mics: [{ id: "alsa:default", name: "Default", default: true }],
@@ -61,8 +86,13 @@ export const baseResponses: Record<string, unknown> = {
   record_resume: null,
   record_cancel: null,
   export_start: "job-1",
+  subtitles_get: subtitleDoc,
+  subtitles_edit: subtitleDoc,
+  subtitles_style_set: subtitleDoc,
   transcribe_start: "job-2",
   job_cancel: null,
+  menu_update: null,
+  "plugin:app|version": "0.1.0",
 };
 
 export async function mockTauri(page: Page, overrides: Record<string, unknown> = {}) {
@@ -116,6 +146,7 @@ export async function mockTauri(page: Page, overrides: Record<string, unknown> =
         callbacks.delete(id);
       },
     };
+    w.__listening = (event: string) => (listeners.get(event) ?? []).length > 0;
     w.__emit = (event: string, payload: unknown) => {
       for (const h of listeners.get(event) ?? []) callbacks.get(h)?.({ event, id: h, payload });
     };
@@ -124,6 +155,12 @@ export async function mockTauri(page: Page, overrides: Record<string, unknown> =
 
 export async function emit(page: Page, event: string, payload: unknown) {
   await page.evaluate(([e, p]) => (window as unknown as { __emit: (e: string, p: unknown) => void }).__emit(e as string, p), [event, payload]);
+}
+
+/** Click a menu item: menu://command once the app listens for it. */
+export async function menu(page: Page, id: string) {
+  await page.waitForFunction(() => (window as unknown as { __listening: (e: string) => boolean }).__listening("menu://command"));
+  await emit(page, "menu://command", id);
 }
 
 export async function calls(page: Page, cmd: string): Promise<Call[]> {

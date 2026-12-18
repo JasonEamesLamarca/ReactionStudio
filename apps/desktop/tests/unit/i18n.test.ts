@@ -37,8 +37,8 @@ describe("translate", () => {
   });
   test("the t store follows the locale", () => {
     locale.set("ca");
-    expect(get(t)("nav.projects")).toBe("Projectes");
+    expect(get(t)("projects.heading")).toBe("Projectes");
     locale.set("en");
-    expect(get(t)("nav.projects")).toBe("Projects");
+    expect(get(t)("projects.heading")).toBe("Projects");
   });
 });

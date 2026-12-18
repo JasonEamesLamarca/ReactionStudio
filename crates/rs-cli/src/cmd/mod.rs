@@ -33,6 +33,21 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
         Cmd::Project {
             cmd: ProjectCmd::List,
         } => project::list(),
+        Cmd::Project {
+            cmd: ProjectCmd::Duplicate { src, dst, name },
+        } => project::duplicate(&src, &dst, &name),
+        Cmd::Project {
+            cmd:
+                ProjectCmd::Archive {
+                    dir,
+                    output,
+                    include_source,
+                    include_exports,
+                },
+        } => project::archive(&dir, &output, include_source, include_exports),
+        Cmd::Project {
+            cmd: ProjectCmd::Restore { zip, dst },
+        } => project::restore(&zip, &dst),
         Cmd::Session {
             cmd:
                 SessionCmd::Record {
@@ -88,6 +103,17 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
                     output,
                 },
         } => work::subtitles(&project, session.as_deref(), format, timeline, &output),
+        Cmd::Subtitles {
+            cmd: SubtitlesCmd::Show { project, session },
+        } => work::subtitles_show(&project, session.as_deref()),
+        Cmd::Subtitles {
+            cmd:
+                SubtitlesCmd::Set {
+                    project,
+                    file,
+                    session,
+                },
+        } => work::subtitles_set(&project, session.as_deref(), &file),
         Cmd::Audio {
             cmd:
                 AudioCmd::Mix {
@@ -105,6 +131,7 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
             preset,
             crf,
             no_subtitles,
+            encoder,
         } => work::render(
             &project,
             session.as_deref(),
@@ -115,6 +142,7 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
                 preset,
                 crf,
                 no_subtitles,
+                encoder,
             },
             ctx,
         ),

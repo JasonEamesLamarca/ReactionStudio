@@ -393,6 +393,45 @@ fn project_settings_set_saves_export_settings() {
 }
 
 #[test]
+fn mix_out_of_range_is_refused() {
+    // the audio mixer (spec §9) sends these; nonsense must not reach the renderer
+    let a = app();
+    let p = new_project(&a);
+    project::project_open(&a.st, p.path.clone()).unwrap();
+    let ok = rs_export::ExportSettings::default();
+    project::project_settings_set(&a.st, ok.clone()).unwrap();
+    let bad: Vec<fn(&mut rs_export::audio::MixSettings)> = vec![
+        |m| m.original_gain_db = -61.0,
+        |m| m.original_gain_db = 13.0,
+        |m| m.commentary_gain_db = f32::NAN,
+        |m| m.duck.attenuation_db = -1.0,
+        |m| m.duck.attenuation_db = 41.0,
+        |m| m.duck.attack_ms = 0.0,
+        |m| m.duck.release_ms = 6000.0,
+        |m| m.loudness.lufs = -41.0,
+        |m| m.loudness.lufs = -4.0,
+        |m| m.loudness.true_peak_dbtp = 0.5,
+        |m| m.loudness.true_peak_dbtp = f64::INFINITY,
+    ];
+    for (i, f) in bad.into_iter().enumerate() {
+        let mut s = ok.clone();
+        f(&mut s.mix);
+        let e = project::project_settings_set(&a.st, s).unwrap_err();
+        assert_eq!(e.code, "invalid", "case {i}: {}", e.message);
+    }
+    // the edges are allowed
+    let mut s = ok.clone();
+    s.mix.original_gain_db = -60.0;
+    s.mix.commentary_gain_db = 12.0;
+    s.mix.duck.attenuation_db = 0.0;
+    s.mix.loudness.lufs = -40.0;
+    s.mix.loudness.true_peak_dbtp = 0.0;
+    project::project_settings_set(&a.st, s.clone()).unwrap();
+    let back = rs_project::store::load(Path::new(&p.path)).unwrap();
+    assert_eq!(back.export.mix, s.mix);
+}
+
+#[test]
 fn capabilities_are_minimal() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
     let files: Vec<_> = std::fs::read_dir(&dir)
@@ -454,6 +493,10 @@ fn stage_compose_mirrors_preview_only() {
         width_frac: 0.5,
         margin_px: 0,
         opacity: 1.0,
+        shape: Default::default(),
+        border: None,
+        shadow: false,
+        crop: Default::default(),
     };
     // the pip is the bottom-right 32x18 quarter
     let plain = rs_app::stage::compose(Some(&base), Some(&cam), &layout, false).unwrap();
@@ -480,6 +523,49 @@ fn stage_compose_mirrors_preview_only() {
     // original-only hides the camera
     let o = rs_app::stage::compose(Some(&base), Some(&cam), &Layout::OriginalOnly, false).unwrap();
     assert_eq!(px(&o, 36, 27), [0, 0, 0, 255]);
+}
+
+/// Review I-3: the preview builds the PiP shadow, border and mask once per layout and
+/// picture size, not on every frame (the same loop sends the REC status).
+#[test]
+fn stage_layers_built_once_per_layout() {
+    use rs_export::layout::{Border, Corner, Layout, PipPos, PipShape};
+    use rs_media::slot::BgraFrame;
+    let base = BgraFrame::new(640, 360, rs_core::time::Ns(0));
+    let cam = BgraFrame::new(320, 180, rs_core::time::Ns(0));
+    let styled = |width_frac: f32| Layout::Pip {
+        pos: PipPos::Corner(Corner::BottomRight),
+        width_frac,
+        margin_px: 16,
+        opacity: 1.0,
+        shape: PipShape::Rounded { radius_frac: 0.2 },
+        border: Some(Border {
+            width_px: 4,
+            rgb: [255, 255, 255],
+        }),
+        shadow: true,
+        crop: Default::default(),
+    };
+    let mut cache = rs_app::stage::Layers::default();
+    let first =
+        rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
+    for _ in 0..5 {
+        let again =
+            rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
+        assert_eq!(again, first, "same picture from the cached layers");
+    }
+    assert_eq!(cache.builds(), 1);
+    // the cached picture equals the uncached one
+    assert_eq!(
+        rs_app::stage::compose(Some(&base), Some(&cam), &styled(0.3), false).unwrap(),
+        first
+    );
+    // a new layout or picture size builds again
+    rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.4), false, &mut cache).unwrap();
+    assert_eq!(cache.builds(), 2);
+    let small = BgraFrame::new(160, 90, rs_core::time::Ns(0));
+    rs_app::stage::compose_with(Some(&base), Some(&small), &styled(0.4), false, &mut cache).unwrap();
+    assert_eq!(cache.builds(), 3);
 }
 
 #[test]
@@ -918,5 +1004,257 @@ fn export_into_long_path() {
             }
         }
         Err(e) => assert!(e.code == "invalid" || e.code == "io", "{e:?}"),
+    }
+}
+
+#[test]
+fn layout_presets_persist_and_validate() {
+    use rs_export::layout::{Corner, Layout, PipPos};
+    let a = app();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    assert!(s.layout_presets.is_empty());
+    s.layout_presets = vec![
+        settings::LayoutPreset {
+            name: "Round".into(),
+            layout: Layout::Pip {
+                pos: PipPos::Corner(Corner::TopLeft),
+                width_frac: 0.3,
+                margin_px: 10,
+                opacity: 1.0,
+                shape: rs_export::layout::PipShape::Circle,
+                border: None,
+                shadow: true,
+                crop: Default::default(),
+            },
+        },
+        settings::LayoutPreset {
+            name: "Split".into(),
+            layout: Layout::Split,
+        },
+    ];
+    settings::settings_set(&a.st, s.clone()).unwrap();
+    for bad in ["", "Round"] {
+        let mut b = s.clone();
+        b.layout_presets.push(settings::LayoutPreset {
+            name: bad.into(),
+            layout: Layout::OriginalOnly,
+        });
+        assert_eq!(
+            settings::settings_set(&a.st, b).unwrap_err().code,
+            "invalid",
+            "preset name '{bad}' (empty or duplicate)"
+        );
+    }
+    let App { tmp, .. } = a;
+    let b = app_in(tmp);
+    assert_eq!(
+        settings::settings_get(&b.st).unwrap().layout_presets,
+        s.layout_presets
+    );
+}
+
+/// Spec §11: post-recording transcription is the default mode (owner, 2026-12-17).
+#[test]
+fn settings_default_transcribes_after_recording() {
+    let a = app();
+    let s = settings::settings_get(&a.st).unwrap();
+    assert!(s.auto_transcribe);
+    assert_eq!(s.transcribe_model, "base");
+    let mut bad = s.clone();
+    bad.transcribe_model = "no-such-model".into();
+    assert_eq!(settings::settings_set(&a.st, bad).unwrap_err().code, "invalid");
+}
+
+/// With the model missing and downloads not allowed, starting a transcription says so at once
+/// (code `model_missing`) instead of failing later inside a job.
+#[test]
+fn transcribe_start_explains_missing_model() {
+    let a = app();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    s.models_dir = Some(a.tmp.path().join("no-models"));
+    s.model_download = false;
+    settings::settings_set(&a.st, s).unwrap();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    let e = export::transcribe_start(&a.st, sid, "base".into(), "auto".into()).unwrap_err();
+    assert_eq!(e.code, "model_missing", "{e:?}");
+    assert!(e.message.contains("base"), "{}", e.message);
+}
+
+/// New projects go under the projects folder chosen in Settings (owner, 2026-12-17: Windows
+/// Controlled folder access blocked the default Videos folder on winarm-laptop).
+#[test]
+fn project_create_uses_projects_dir_setting() {
+    let a = app();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    let root = a.tmp.path().join("my projects");
+    s.projects_dir = Some(root.clone());
+    settings::settings_set(&a.st, s).unwrap();
+    let p = new_project(&a);
+    assert!(p.path.starts_with(&root), "{:?}", p.path);
+    let mut rel = settings::settings_get(&a.st).unwrap();
+    rel.projects_dir = Some("relative/dir".into());
+    assert_eq!(settings::settings_set(&a.st, rel).unwrap_err().code, "invalid");
+}
+
+/// A folder the system refuses (Windows Controlled folder access answers "access denied") is
+/// reported as `folder_blocked` with the folder, so the UI can explain it; other I/O errors stay `io`.
+#[test]
+fn permission_denied_maps_to_folder_blocked() {
+    let dir = std::path::Path::new("/home/u/Videos/ReactionStudio");
+    let e = project::folder_error(dir, std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    assert_eq!(e.code, "folder_blocked");
+    assert!(e.message.contains("Videos"), "{}", e.message);
+    let e = project::folder_error(dir, std::io::Error::from(std::io::ErrorKind::NotFound));
+    assert_eq!(e.code, "io");
+}
+
+/// Two exports must never write the same file at once (on linux-laptop a second click on Start
+/// export ran two jobs into combined.mp4). A different output may run meanwhile, and the same
+/// output again once the first job has ended.
+#[test]
+fn second_export_to_same_output_is_refused() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let out = a.tmp.path().join("out");
+    let start = |k| export::export_start(&a.st, k, sid.clone(), out.clone(), None);
+    let job = start(export::ExportKind::Combined).unwrap();
+    let e = start(export::ExportKind::Combined).unwrap_err();
+    assert_eq!(e.code, "busy", "{e:?}");
+    let other = start(export::ExportKind::AudioTracks).unwrap();
+    a.ev.wait("job://done", 120.0, |v| v["id"] == job.as_str());
+    a.ev.wait("job://done", 120.0, |v| v["id"] == other.as_str());
+    let again = start(export::ExportKind::Combined).unwrap();
+    a.ev.wait("job://done", 120.0, |v| v["id"] == again.as_str());
+}
+
+/// Errors returned to the window and failed jobs are written to `<data_dir>/logs/reactionstudio.log`.
+#[test]
+fn api_error_is_logged() {
+    let a = app();
+    let e = rs_app::state::logged(
+        &a.st,
+        "project_open",
+        project::project_open(&a.st, a.tmp.path().join("no-such-project")),
+    )
+    .unwrap_err();
+    let log = std::fs::read_to_string(a.tmp.path().join("data/logs/reactionstudio.log")).unwrap();
+    assert!(log.contains("project_open"), "{log}");
+    assert!(log.contains(&format!("[{}]", e.code)), "{log}");
+    assert_eq!(a.st.log_path(), a.tmp.path().join("data/logs/reactionstudio.log"));
+}
+
+#[test]
+fn job_failure_is_logged() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    drop(_m);
+    let out = a.tmp.path().join("out");
+    let job = export::export_start(&a.st, export::ExportKind::Combined, sid, out, None).unwrap();
+    export::job_cancel(&a.st, job.clone()).unwrap();
+    a.ev.wait("job://failed", 60.0, |v| v["id"] == job.as_str());
+    let log = std::fs::read_to_string(a.tmp.path().join("data/logs/reactionstudio.log")).unwrap();
+    assert!(log.contains(&job) && log.contains("[cancelled]"), "{log}");
+}
+
+/// The preview draws the PiP as the export does (linux-laptop, 2026-12-17: the preview showed a plain
+/// rectangle while the export had the shape, border and shadow).
+mod stage_pip_style {
+    use super::px;
+    use rs_export::layout::{Border, Corner, Geometry, Layout, PipPlan, PipPos, PipShape, pip_plan};
+    use rs_media::slot::BgraFrame;
+
+    const GREY: [u8; 4] = [128, 128, 128, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+
+    fn frame(w: u32, h: u32, bgra: [u8; 4]) -> BgraFrame {
+        let mut f = BgraFrame::new(w, h, rs_core::time::Ns(0));
+        for y in 0..h as usize {
+            for x in 0..w as usize {
+                let i = y * f.stride + x * 4;
+                f.data[i..i + 4].copy_from_slice(&bgra);
+            }
+        }
+        f
+    }
+
+    fn pip(shape: PipShape, border: Option<Border>, shadow: bool) -> Layout {
+        Layout::Pip {
+            pos: PipPos::Corner(Corner::BottomRight),
+            width_frac: 0.25,
+            margin_px: 24,
+            opacity: 1.0,
+            shape,
+            border,
+            shadow,
+            crop: Default::default(),
+        }
+    }
+
+    fn draw(l: &Layout) -> (BgraFrame, PipPlan) {
+        let (src, cam) = (frame(320, 180, GREY), frame(160, 90, GREEN));
+        let plan = pip_plan(
+            l,
+            &Geometry {
+                out: (320, 180),
+                src: (320, 180),
+                cam: (160, 90),
+            },
+        )
+        .unwrap();
+        (
+            rs_app::stage::compose(Some(&src), Some(&cam), l, false).unwrap(),
+            plan,
+        )
+    }
+
+    #[test]
+    fn stage_circle_masks_corners() {
+        let (out, plan) = draw(&pip(PipShape::Circle, None, false));
+        let (x, y, w, h) = plan.pip;
+        assert_eq!(
+            px(&out, x, y),
+            GREY,
+            "the corner of a circle PiP shows the source"
+        );
+        assert_eq!(
+            px(&out, x + w / 2, y + h / 2),
+            GREEN,
+            "the centre shows the camera"
+        );
+    }
+
+    #[test]
+    fn stage_draws_border() {
+        let border = Border {
+            width_px: 4,
+            rgb: [255, 0, 0],
+        };
+        let (out, plan) = draw(&pip(PipShape::Rect, Some(border), false));
+        let (ox, oy, _, oh) = plan.border.unwrap().outer;
+        assert_eq!(
+            px(&out, ox as u32 + 1, oy as u32 + oh / 2),
+            [0, 0, 255, 255],
+            "red ring (BGRA)"
+        );
+        let (x, y, w, h) = plan.pip;
+        assert_eq!(px(&out, x + w / 2, y + h / 2), GREEN);
+    }
+
+    #[test]
+    fn stage_draws_shadow() {
+        let (out, plan) = draw(&pip(PipShape::Rect, None, true));
+        let ((ox, oy, ow, oh), _) = plan.outer();
+        let p = px(&out, (ox + ow as i32 + 2) as u32, (oy + oh as i32 + 2) as u32);
+        assert!(
+            p[..3].iter().all(|&c| c < 128),
+            "below-right of the PiP is darker: {p:?}"
+        );
+        assert_eq!(px(&out, 4, 4), GREY, "far from the PiP the source is untouched");
     }
 }

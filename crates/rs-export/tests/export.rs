@@ -1,7 +1,9 @@
 use rs_core::time::Ns;
 use rs_core::{CancelToken, Error};
 use rs_export::layout::pip_rect;
-use rs_export::{ExportSettings, export_combined, export_combined_with_progress, export_reaction};
+use rs_export::{
+    EncoderChoice, ExportSettings, export_combined, export_combined_with_progress, export_reaction,
+};
 use rs_media::{MediaSource, StreamKind, probe};
 use rs_session::journal::read_journal;
 use rs_session::record::{Script, SessionDir, record, sha256_file};
@@ -172,7 +174,8 @@ fn check_sync(b: &Built, out: &Path, fps: f64) -> f64 {
     // the source barcode fills the top quarter of the frame; the PiP sits in the bottom corner
     assert!(py >= h / 4);
     let src = frame_indices(out, Rect::full(w, h)).unwrap();
-    let beeps = beep_onsets(out, 1, 1000.0).unwrap();
+    // the commentary is audio stream 2 (ADR-0009: mix, original, commentary)
+    let beeps = beep_onsets(out, 2, 1000.0).unwrap();
     let session_secs: Vec<i64> = (0..)
         .take_while(|k| k * 1000 < b.end.as_millis())
         .filter(|k| session_to_output(&b.tl, Ns::from_millis(k * 1000 + 50)).is_some()) // beep middle recorded
@@ -213,12 +216,13 @@ fn combined_has_three_tracks() {
     let a = audio_streams(&out);
     assert_eq!(a.len(), 3);
     let titles: Vec<&str> = a.iter().map(title).collect();
-    assert_eq!(titles, ["Original Audio", "Commentary", "Commentary + Original"]);
+    // owner, 2026-12-17 (ADR-0009): the mix first and default, then the original, then the voice
+    assert_eq!(titles, ["Commentary + Original", "Original Audio", "Commentary"]);
     let defaults: Vec<i64> = a
         .iter()
         .map(|s| s["disposition"]["default"].as_i64().unwrap())
         .collect();
-    assert_eq!(defaults, [0, 0, 1]);
+    assert_eq!(defaults, [1, 0, 0]);
     for s in &a {
         assert_eq!(s["tags"]["language"].as_str(), Some("und"));
         assert_eq!(s["sample_rate"].as_str(), Some("48000"));
@@ -317,10 +321,11 @@ fn no_audio_source() {
     let b = build(&c);
     let out = combined(&b);
     assert_eq!(audio_streams(&out).len(), 3);
-    let (_, _, x) = decode_mono(&out, 0).unwrap();
-    assert!(x.len() > 48_000 * 5, "track 1 length {}", x.len());
+    // the original is audio stream 1 (ADR-0009: mix, original, commentary)
+    let (_, _, x) = decode_mono(&out, 1).unwrap();
+    assert!(x.len() > 48_000 * 5, "original track length {}", x.len());
     let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    assert!(peak < 1e-4, "track 1 peak {peak}");
+    assert!(peak < 1e-4, "original track peak {peak}");
 }
 
 #[test]
@@ -396,4 +401,293 @@ fn reaction_has_one_commentary_track() {
     let f = frame_indices(&r, Rect::full(640, 360)).unwrap();
     let at5 = f.iter().rev().find(|(t, _)| *t <= 5.0005).unwrap().1;
     assert!((at5 as i64 - 150).abs() <= 1, "{at5}");
+}
+
+/// The encoder `Auto` must pick here: the first usable hardware encoder, else libx264.
+fn auto_choice() -> &'static str {
+    rs_media::init();
+    rs_media::hwenc::probe().iter().find(|e| e.usable).unwrap().name
+}
+
+fn duration_s(p: &Path) -> f64 {
+    let o = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(p)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&o.stdout).trim().parse().unwrap()
+}
+
+#[test]
+fn auto_without_hardware_uses_libx264() {
+    let b = build(&case(short_script()));
+    let r = b.dir.join("reaction.mp4");
+    let s = ExportSettings {
+        encoder: EncoderChoice::Auto,
+        ..settings()
+    };
+    let rep = export_reaction(&b.sd, &b.tl, None, &s, &r, &CancelToken::new()).unwrap();
+    assert_eq!(rep.encoder, auto_choice());
+    let v: Vec<_> = ffprobe_streams(&r)
+        .into_iter()
+        .filter(|s| s["codec_type"] == "video")
+        .collect();
+    assert_eq!(v[0]["codec_name"], "h264");
+}
+
+#[test]
+fn named_unusable_encoder_falls_back_with_warning() {
+    rs_media::init();
+    let Some(bad) = rs_media::hwenc::probe().iter().find(|e| !e.usable) else {
+        eprintln!("every encoder is usable here: nothing to fall back from");
+        return;
+    };
+    let b = build(&case(short_script()));
+    let r = b.dir.join("reaction.mp4");
+    let s = ExportSettings {
+        encoder: EncoderChoice::Named(bad.name.into()),
+        ..settings()
+    };
+    let rep = export_reaction(&b.sd, &b.tl, None, &s, &r, &CancelToken::new()).unwrap();
+    assert_eq!(rep.encoder, "libx264");
+    assert!(
+        rep.warnings.iter().any(|w| w.contains(bad.name)),
+        "{:?}",
+        rep.warnings
+    );
+}
+
+/// A hardware encoder that fails mid-export (simulated: `libx264-faulty` fails after 30 frames,
+/// feature `fault-inject`) still yields a complete libx264 file and one warning.
+#[test]
+fn hw_failure_mid_export_falls_back() {
+    let b = build(&case(short_script()));
+    let r = b.dir.join("combined.mp4");
+    let s = ExportSettings {
+        encoder: EncoderChoice::Named("libx264-faulty".into()),
+        ..settings()
+    };
+    let rep = export_combined(
+        &b.sd,
+        &b.tl,
+        &MediaSource::File(b.src.clone()),
+        None,
+        &s,
+        &r,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    assert_eq!(rep.encoder, "libx264");
+    let w: Vec<_> = rep
+        .warnings
+        .iter()
+        .filter(|w| w.contains("libx264-faulty"))
+        .collect();
+    assert_eq!(w.len(), 1, "{:?}", rep.warnings);
+    let d = duration_s(&r);
+    let want = b.tl.duration.as_secs_f64();
+    assert!((d - want).abs() < 0.15, "duration {d} vs timeline {want}");
+    assert!(!staged_any(&b.dir), "temp files left behind");
+}
+
+fn staged_any(dir: &Path) -> bool {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+}
+
+// ---- Plan 4 Task 2: styled PiP, split and side by side -------------------------------------
+// The source fixture is flat grey (luma 100) and the simulated camera flat grey (luma 60) below
+// their barcodes (top quarter of each picture), so the lower parts of both identify them.
+
+use rs_export::layout::{Border, Corner, Crop, Layout, PipPos, PipShape};
+
+/// One decoded pixel at `t` seconds: `fmt` "gray" (1 byte) or "rgb24" (3 bytes).
+fn pixel(p: &Path, t: f64, x: u32, y: u32, fmt: &str) -> Vec<u8> {
+    let o = Command::new("ffmpeg")
+        .args(["-v", "error", "-ss", &format!("{t:.3}"), "-i"])
+        .arg(p)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", fmt, "-"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let info = probe(&MediaSource::File(p.to_path_buf())).unwrap();
+    let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
+    let w = v.width.unwrap();
+    let bpp = if fmt == "gray" { 1 } else { 3 };
+    let i = ((y * w + x) * bpp) as usize;
+    o.stdout[i..i + bpp as usize].to_vec()
+}
+
+fn luma(p: &Path, t: f64, x: u32, y: u32) -> i32 {
+    pixel(p, t, x, y, "gray")[0] as i32
+}
+
+/// (source luma, camera luma) measured in the fixtures themselves, below their barcodes.
+fn refs(b: &Built) -> (i32, i32) {
+    (luma(&b.src, 1.0, 20, 500), luma(&b.sd.camera(), 1.0, 20, 340))
+}
+
+fn export_with(b: &Built, layout: Layout) -> PathBuf {
+    let out = b.dir.join("styled.mp4");
+    let s = ExportSettings { layout, ..settings() };
+    export_combined(
+        &b.sd,
+        &b.tl,
+        &MediaSource::File(b.src.clone()),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    out
+}
+
+fn styled(shape: PipShape, border: Option<Border>, shadow: bool) -> Layout {
+    Layout::Pip {
+        pos: PipPos::Corner(Corner::BottomRight),
+        width_frac: 0.25,
+        margin_px: 24,
+        opacity: 1.0,
+        shape,
+        border,
+        shadow,
+        crop: Crop::default(),
+    }
+}
+
+fn near(got: i32, want: i32, tol: i32, what: &str) {
+    assert!((got - want).abs() <= tol, "{what}: got {got}, want {want} ±{tol}");
+}
+
+#[test]
+fn circle_pip_shows_source_at_pip_corner() {
+    let b = build(&case(short_script()));
+    let (src, cam) = refs(&b);
+    let l = styled(PipShape::Circle, None, false);
+    let out = export_with(&b, l);
+    let (x, y, pw, ph) = pip_rect(960, 540, 640, 360, &l).unwrap();
+    near(
+        luma(&out, 1.0, x + 3, y + ph - 4),
+        src,
+        12,
+        "PiP corner shows the source",
+    );
+    near(
+        luma(&out, 1.0, x + pw / 2, y + ph * 3 / 4),
+        cam,
+        12,
+        "PiP centre shows the camera",
+    );
+}
+
+#[test]
+fn border_colour_drawn() {
+    let b = build(&case(short_script()));
+    let rgb = [200u8, 40, 40];
+    let l = styled(PipShape::Rect, Some(Border { width_px: 10, rgb }), false);
+    let out = export_with(&b, l);
+    let (x, y, _, ph) = pip_rect(960, 540, 640, 360, &l).unwrap();
+    // 2 px inside the border's outer edge, left side, below the barcodes
+    let got = pixel(&out, 1.0, x - 10 + 2, y + ph * 3 / 4, "rgb24");
+    for (c, (g, w)) in got.iter().zip(rgb).enumerate() {
+        near(*g as i32, w as i32, 16, &format!("border channel {c}"));
+    }
+}
+
+#[test]
+fn shadow_darkens_source() {
+    let b = build(&case(short_script()));
+    let (src, _) = refs(&b);
+    let l = styled(PipShape::Rect, None, true);
+    let out = export_with(&b, l);
+    let (x, y, pw, ph) = pip_rect(960, 540, 640, 360, &l).unwrap();
+    let got = luma(&out, 1.0, x + pw + 3, y + ph + 3);
+    assert!(got < src - 10, "shadow below-right: {got} vs source {src}");
+    // the shadow is only below-right: above-left of the PiP is untouched source
+    near(luma(&out, 1.0, x - 4, y + ph / 2), src, 6, "left of the PiP");
+}
+
+#[test]
+fn split_layout_halves() {
+    let b = build(&case(short_script()));
+    let (src, cam) = refs(&b);
+    let out = export_with(&b, Layout::Split);
+    near(luma(&out, 1.0, 240, 400), src, 12, "left half is the source");
+    near(luma(&out, 1.0, 720, 400), cam, 12, "right half is the camera");
+    let info = probe(&MediaSource::File(out)).unwrap();
+    let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
+    assert_eq!((v.width.unwrap(), v.height.unwrap()), (960, 540));
+}
+
+#[test]
+fn side_by_side_letterboxed() {
+    let b = build(&case(short_script()));
+    let (src, cam) = refs(&b);
+    let out = export_with(&b, Layout::SideBySide);
+    // 960x540 output, two 16:9 pictures of 480x270 at y = 135
+    assert!(luma(&out, 1.0, 240, 60) <= 24, "black bar above");
+    assert!(luma(&out, 1.0, 720, 500) <= 24, "black bar below");
+    near(luma(&out, 1.0, 240, 380), src, 12, "left picture is the source");
+    near(luma(&out, 1.0, 720, 380), cam, 12, "right picture is the camera");
+}
+
+#[test]
+fn extreme_pip_geometry_renders() {
+    let b = build(&case(short_script()));
+    let l = Layout::Pip {
+        pos: PipPos::Corner(Corner::TopLeft),
+        width_frac: 1.0,
+        margin_px: 0,
+        opacity: 0.5,
+        shape: PipShape::Rounded { radius_frac: 0.5 },
+        border: Some(Border {
+            width_px: 20,
+            rgb: [255, 255, 255],
+        }),
+        shadow: true,
+        crop: Crop {
+            zoom: 4.0,
+            cx: 1.0,
+            cy: 1.0,
+        },
+    };
+    let out = export_with(&b, l);
+    let info = probe(&MediaSource::File(out)).unwrap();
+    let v = info.streams.iter().find(|s| s.kind == StreamKind::Video).unwrap();
+    assert_eq!((v.width.unwrap(), v.height.unwrap()), (960, 540));
+}
+
+/// The commentary and the mix carry the commentary's language when it is known (from the
+/// transcript); the original's language is unknown (`und`).
+#[test]
+fn combined_tracks_tagged_with_commentary_language() {
+    let b = build(&case(short_script()));
+    let out = b.dir.join("combined.mp4");
+    let mut s = settings();
+    s.subtitles.language = Some("spa".into());
+    export_combined(
+        &b.sd,
+        &b.tl,
+        &MediaSource::File(b.src.clone()),
+        None,
+        &s,
+        &out,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    let langs: Vec<String> = audio_streams(&out)
+        .iter()
+        .map(|s| s["tags"]["language"].as_str().unwrap_or("").to_string())
+        .collect();
+    assert_eq!(langs, ["spa", "und", "spa"]);
 }

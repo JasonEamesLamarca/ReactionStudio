@@ -1,5 +1,5 @@
 //! Encoder + muxer helpers shared by recording and export.
-use crate::fferr;
+use crate::{fferr, received};
 use ff::{Rational, codec, encoder, format, frame};
 use ffmpeg_next as ff;
 use rs_core::{Error, Result};
@@ -116,7 +116,7 @@ pub fn encode(
         .ok_or_else(|| Error::Media("missing output stream".into()))?
         .time_base();
     let mut pkt = ff::Packet::empty();
-    while enc.receive_packet(&mut pkt).is_ok() {
+    while !received(enc.receive_packet(&mut pkt))? {
         pkt.set_stream(s.index);
         if pkt.duration() == 0 && s.default_duration > 0 {
             pkt.set_duration(s.default_duration);

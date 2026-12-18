@@ -160,3 +160,26 @@ fn channel_layouts() {
         assert_eq!(chans(&t.mixed), Some(2));
     }
 }
+
+/// Owner, 2026-12-17: by default the original sits in the background and the voice in front.
+/// While the commentary speaks, the mix holds the original 6 dB down plus 18 dB of ducking (the
+/// top of the spec's 12–18 dB range), so the voice-to-original ratio in the mix is at least
+/// ~21 dB better than in the separate tracks (the ducker is at ~95 % of its depth 350 ms in).
+#[test]
+fn default_mix_puts_original_behind_voice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (src, sd) = setup(tmp.path(), 2, (4.0, 400));
+    let (t, _) = render(tmp.path(), &src, &sd);
+    let (_, r, mixed) = decode_mono(&t.mixed, 0).unwrap();
+    let (_, _, orig) = decode_mono(&t.original, 0).unwrap();
+    let (_, _, comm) = decode_mono(&t.commentary, 0).unwrap();
+    for k in [4.0, 16.0] {
+        let (a, b) = (k + 0.35, k + 0.4);
+        let tracks = window_db(&comm, r, a, b, 1000.0) - window_db(&orig, r, a, b, 440.0);
+        let mix = window_db(&mixed, r, a, b, 1000.0) - window_db(&mixed, r, a, b, 440.0);
+        assert!(
+            mix - tracks >= 21.0,
+            "at {k}s: voice over original {mix:.1} dB in the mix, {tracks:.1} dB in the tracks"
+        );
+    }
+}

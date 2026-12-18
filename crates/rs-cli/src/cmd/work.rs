@@ -8,8 +8,10 @@ use rs_project::atomic::atomic_write;
 use rs_project::format::Project;
 use rs_project::store::save;
 use rs_session::timeline::{CompositeTimeline, SegKind};
-use rs_subtitles::format::{to_srt, to_vtt};
-use rs_subtitles::{Cue, CueRules, cues_from_transcript, map_to_output};
+use rs_subtitles::edit::iso639_2;
+use rs_subtitles::format::{to_ass, to_srt, to_vtt};
+use rs_subtitles::style::ass_header;
+use rs_subtitles::{Cue, CueDoc, CueRules, map_to_output};
 use rs_transcribe::models::{default_model_dir, ensure_model_with};
 use rs_transcribe::run::{TranscribeOpts, Transcript, transcribe as run_transcribe};
 use serde_json::json;
@@ -70,6 +72,8 @@ pub fn transcribe(
     let bytes = serde_json::to_vec_pretty(&t).map_err(|e| Error::Media(e.to_string()))?;
     std::fs::create_dir_all(p.transcripts_dir(dir))?;
     atomic_write(&transcript_path(&p, dir, id), &bytes)?;
+    // edited subtitles are never replaced by a new transcript (regenerate them in the editor)
+    let cues_kept = p.cues_path(dir, id).is_file();
     let text = t
         .segments
         .iter()
@@ -78,23 +82,78 @@ pub fn transcribe(
         .join(" ");
     Ok(Out::ok(
         json!({"session": id, "language": t.language, "segments": t.segments.len(), "text": text,
-               "path": transcript_path(&p, dir, id)}),
-        format!("[{}] {text}", t.language),
+               "path": transcript_path(&p, dir, id), "cues_kept": cues_kept}),
+        if cues_kept {
+            format!("[{}] {text}\n(the edited subtitles were kept)", t.language)
+        } else {
+            format!("[{}] {text}", t.language)
+        },
     ))
 }
 
-fn cues(p: &Project, dir: &Path, id: Uuid, tl: &CompositeTimeline, which: TimelineArg) -> Result<Vec<Cue>> {
-    let t = read_transcript(p, dir, id)?.ok_or_else(|| {
+/// The session's subtitles: the saved (edited) cue document, else one generated from the
+/// transcript; `None` when there is neither.
+fn cue_doc(p: &Project, dir: &Path, id: Uuid) -> Result<Option<CueDoc>> {
+    let path = p.cues_path(dir, id);
+    if path.is_file() {
+        return Ok(Some(CueDoc::load(&path)?));
+    }
+    Ok(read_transcript(p, dir, id)?.map(|t| CueDoc::from_transcript(&t, &CueRules::default())))
+}
+
+fn need_doc(p: &Project, dir: &Path, id: Uuid) -> Result<CueDoc> {
+    cue_doc(p, dir, id)?.ok_or_else(|| {
         Error::InvalidInput(format!(
             "session {id} has no transcript; run `reactionstudio transcribe` first"
         ))
-    })?;
-    let c = cues_from_transcript(&t, &CueRules::default());
-    Ok(match which {
-        TimelineArg::Session => c,
-        // both exports use the composite timeline as their output clock
-        TimelineArg::Reaction | TimelineArg::Combined => map_to_output(&c, tl),
     })
+}
+
+fn on_timeline(d: &CueDoc, tl: &CompositeTimeline, which: TimelineArg) -> Vec<Cue> {
+    match which {
+        TimelineArg::Session => d.cues.clone(),
+        // both exports use the composite timeline as their output clock
+        TimelineArg::Reaction | TimelineArg::Combined => map_to_output(&d.cues, tl),
+    }
+}
+
+fn cue_lines(c: &[Cue]) -> String {
+    c.iter()
+        .enumerate()
+        .map(|(i, c)| {
+            format!(
+                "{:>3}  {:>9.3} → {:>9.3}  {}",
+                i + 1,
+                c.start.as_secs_f64(),
+                c.end.as_secs_f64(),
+                c.text.replace('\n', " / ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn subtitles_show(dir: &Path, session: Option<&str>) -> Result<Out> {
+    let p = open_project(dir)?;
+    let (id, _) = pick_session(&p, dir, session)?;
+    let d = need_doc(&p, dir, id)?;
+    let json = serde_json::to_value(&d).map_err(|e| Error::Media(e.to_string()))?;
+    Ok(Out::ok(json, cue_lines(&d.cues)))
+}
+
+pub fn subtitles_set(dir: &Path, session: Option<&str>, file: &Path) -> Result<Out> {
+    let p = open_project(dir)?;
+    let (id, _) = pick_session(&p, dir, session)?;
+    let mut d: CueDoc = serde_json::from_slice(&std::fs::read(file)?)
+        .map_err(|e| Error::InvalidInput(format!("{}: {e}", file.display())))?;
+    d.validate()?;
+    d.edited = true;
+    d.save(&p.cues_path(dir, id))?;
+    let json = serde_json::to_value(&d).map_err(|e| Error::Media(e.to_string()))?;
+    Ok(Out::ok(
+        json,
+        format!("saved {} cues for session {id}", d.cues.len()),
+    ))
 }
 
 fn write_text(path: &Path, text: &str) -> Result<()> {
@@ -114,10 +173,12 @@ pub fn subtitles(
     let p = open_project(dir)?;
     let (id, sd) = pick_session(&p, dir, session)?;
     guard_output(&p, dir, out)?;
-    let c = cues(&p, dir, id, &timeline(&sd)?, which)?;
+    let d = need_doc(&p, dir, id)?;
+    let c = on_timeline(&d, &timeline(&sd)?, which);
     let text = match format {
         SubFormat::Srt => to_srt(&c),
         SubFormat::Vtt => to_vtt(&c),
+        SubFormat::Ass => to_ass(&c, &d.style),
     };
     write_text(out, &text)?;
     Ok(Out::ok(
@@ -157,6 +218,7 @@ pub struct RenderOpts {
     pub preset: Option<String>,
     pub crf: Option<u8>,
     pub no_subtitles: bool,
+    pub encoder: Option<String>,
 }
 
 /// Apply the command-line overrides to the project's saved settings.
@@ -169,6 +231,7 @@ fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
                 _ => Layout::default(),
             },
             LayoutArg::SideBySide => Layout::SideBySide,
+            LayoutArg::Split => Layout::Split,
             LayoutArg::ReactionOnly => Layout::ReactionOnly,
             LayoutArg::OriginalOnly => Layout::OriginalOnly,
         };
@@ -205,6 +268,18 @@ fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
         }
         s.preset = pr.clone();
     }
+    if let Some(e) = &o.encoder {
+        s.encoder = match e.as_str() {
+            "auto" => rs_export::EncoderChoice::Auto,
+            "software" => rs_export::EncoderChoice::Software,
+            n if rs_media::hwenc::known(n) => rs_export::EncoderChoice::Named(n.to_string()),
+            n => {
+                return Err(Error::InvalidInput(format!(
+                    "unknown --encoder '{n}' (auto, software, or one of the hw_encoders in diagnostics)"
+                )));
+            }
+        };
+    }
     if let Some(c) = o.crf {
         if c > 51 {
             return Err(Error::InvalidInput(format!("--crf {c} is outside 0..=51")));
@@ -226,13 +301,23 @@ pub fn render(dir: &Path, session: Option<&str>, o: RenderOpts, ctx: &Ctx) -> Re
     };
     let exports = p.exports_dir(dir);
     std::fs::create_dir_all(&exports)?;
-    let srt = if o.no_subtitles || read_transcript(&p, dir, id)?.is_none() {
+    let doc = if o.no_subtitles {
         None
     } else {
-        let c = cues(&p, dir, id, &tl, TimelineArg::Combined)?;
-        let path = p.subtitles_dir(dir).join(format!("{id}.srt"));
-        write_text(&path, &to_srt(&c))?;
-        Some(path)
+        cue_doc(&p, dir, id)?
+    };
+    let srt = match doc.filter(|d| !d.cues.is_empty()) {
+        None => None,
+        Some(d) => {
+            let c = on_timeline(&d, &tl, TimelineArg::Combined);
+            let path = p.subtitles_dir(dir).join(format!("{id}.srt"));
+            write_text(&path, &to_srt(&c))?;
+            p.export.subtitles = rs_export::SubtitleMeta {
+                language: Some(iso639_2(d.language.as_deref()).to_string()),
+                ass_header: Some(ass_header(&d.style)),
+            };
+            Some(path)
+        }
     };
     let reaction = exports.join(format!("reaction.{ext}"));
     let combined = exports.join(format!("combined.{ext}"));
@@ -261,7 +346,8 @@ pub fn render(dir: &Path, session: Option<&str>, o: RenderOpts, ctx: &Ctx) -> Re
     let mut warnings = r1.warnings.clone();
     warnings.extend(r2.warnings.iter().cloned());
     if srt.is_none() && !o.no_subtitles {
-        warnings.push("no transcript for this session: exported without subtitles".into());
+        warnings
+            .push("no transcript or no subtitle cues for this session: exported without subtitles".into());
     }
     let mut text = format!("{}\n{}", reaction.display(), combined.display());
     for w in &warnings {
@@ -269,7 +355,8 @@ pub fn render(dir: &Path, session: Option<&str>, o: RenderOpts, ctx: &Ctx) -> Re
     }
     Ok(Out::ok(
         json!({"session": id, "reaction": reaction, "combined": combined, "subtitles": srt.is_some(),
-               "reencoded": r2.reencoded, "downscaled_from": r2.downscaled_from, "warnings": warnings}),
+               "reencoded": r2.reencoded, "downscaled_from": r2.downscaled_from, "warnings": warnings,
+               "encoder": r2.encoder, "reaction_encoder": r1.encoder}),
         text,
     ))
 }
@@ -331,14 +418,15 @@ pub fn export(dir: &Path, session: Option<&str>, asset: Asset, out: &Path) -> Re
             }
             copy_atomic(&t, out)?
         }
-        Asset::Srt | Asset::Vtt => {
-            let c = cues(&p, dir, id, &timeline(&sd)?, TimelineArg::Combined)?;
+        Asset::Srt | Asset::Vtt | Asset::Ass => {
+            let d = need_doc(&p, dir, id)?;
+            let c = on_timeline(&d, &timeline(&sd)?, TimelineArg::Combined);
             write_text(
                 out,
-                &if matches!(asset, Asset::Srt) {
-                    to_srt(&c)
-                } else {
-                    to_vtt(&c)
+                &match asset {
+                    Asset::Srt => to_srt(&c),
+                    Asset::Vtt => to_vtt(&c),
+                    _ => to_ass(&c, &d.style),
                 },
             )?
         }

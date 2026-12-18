@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-16 (Plan 3, Windows desktop app, branch `plan3-windows-desktop`; Plans 1 and 2 merged to `main`)
+Last updated: 2026-12-18 (Plans 4, 4b and 4c on branch `plan4-editors-hwenc-soak`: editors, hardware encoders, soak test, hardware-test fixes, one window with menus, audio mixer; Plans 1–3 merged to `main`)
 
 | Area | Status |
 |---|---|
@@ -29,9 +29,19 @@ Last updated: 2026-12-16 (Plan 3, Windows desktop app, branch `plan3-windows-des
 | Plan 3, Task 6 (WebDriver end-to-end on Windows) | PASS in the lab: 3 of 3 runs as a standard user; camera timing error ≤ 19.9 ms |
 | Plan 3, Task 7 (winarm-laptop hardware test kit) | PASS in the lab: `hw-test-windows.ps1 -TestDevices` from the x64 portable folder: 8 PASS, 2 NOT EXECUTED (ffprobe not installed; A/V sync is manual); stub test reports a failed capture as FAIL, exit 1 |
 | Plan 3 final review fix pass (fresh reviewer; I1–I4) | PASS in the lab at `a887ef6`: mapped drives, `\\.\UNC` and `-o` network outputs refused; mapper acquisition window (no chunk stamped after it was seen); Windows replace waits out a sharing lock; stage layout after a window resize checked (did not reproduce). Each with a test that failed first, except the resize check (it passed on the old code). I5 (dshow buffer and ids) deferred to the hardware test |
-| Windows ARM64 | cross-built only; never run (no ARM64 Windows in the lab) |
+| Plan 4, Task 1 (hardware encoders: probe NVENC/VAAPI/AMF/Media Foundation, use the first that works, fall back to x264 mid-export) | PASS in the lab, probe and fallback only: no GPU in the lab, so every hardware encoder probes as unusable and x264 is used; the fallback is tested by fault injection (Linux and Windows) |
+| Plan 4, Task 2 (PiP shape, border, shadow, zoom and pan, presets; side-by-side and split exports) | PASS in the lab (Linux and Windows workspace, Playwright) |
+| Plan 4, Task 3 (subtitle editor, style, ASS, language tag; edits survive re-transcription) | PASS in the lab (Linux and Windows workspace, Playwright) |
+| Plan 4, Task 4 (project duplicate, archive, restore) | PASS in the lab (Linux and Windows workspace, Playwright); restore rejects unsafe paths and checks the source's sha256 |
+| Plan 4, Task 5 (two-hour soak) | Linux PASS (2 h, lab LXC). Windows (2 h, lab VM, at `092ea25`): memory, sizes, render and sync PASS (camera −7.0 ms at three points), frames FAIL: 3 of 216011 dropped, all at 0.23 s after the start (the camera filled its 8-frame queue while the writer was still opening x264); fixed in `f30514c` (writer opened before the camera is read), RED→GREEN, and `86c5b5d` (one-second camera queue). At `86c5b5d`: one run FAIL on frames only (585 dropped in 13 stalls of 0.2–6.4 s mid-run, none at the start; the evidence points to the VM stalling: inferred); the rerun on the same VM PASS on all 7 checks (0 dropped, camera −19.2 ms; a VM-freeze watcher logged nothing). The soak found that the camera reader leaked every frame (~10 MiB/s, real cameras included by the shared code): fixed in `9ceeb4a`, RED→GREEN. `docs/benchmarks/soak-2026-12.md` |
+| Plan 4, Task 6 (packages, hardware checklists, hw-test encoder check) | Linux PASS at `8c39f8d` (fmt at `4091987`) and again at `86c5b5d`; Windows PARTIALLY VALIDATED at `86c5b5d`: clippy, workspace 250/0, hw-test stub, release builds and all four packages PASS; the desktop-session checks (stage selftest, standard-user install test, WebDriver) BLOCKED, the lab VM lost its signed-in desktop at a reboot (re-enabling it is an owner step) |
+| Plan 4b (owner's first hardware tests: adaptive voice detection for quiet mics, default mix −6 dB / ducking 18 dB, track order mix-original-commentary with language tags (ADR-0009), auto transcription after recording, Windows Controlled Folder Access explained, one export job per file, Esc leaves full screen, quiet-mic warning, app log file, styled PiP in the preview) | PASS in the lab, 11 tasks each RED→GREEN (Linux and Windows workspace, Playwright); details in the plan's ledger |
+| Plan 4c (one window with a native menu bar File/Edit/View/Record/Jobs/Options/Help, start page, tabs, dialogs; audio mixer panel; ADR-0010) | PASS in the lab on Linux: menu 8/8, vitest 47/47, Playwright 61/61, WebDriver, stage selftest with the menu bar, screenshots checked by eye. Windows at `86c5b5d`: build, clippy and workspace PASS; the menu bar on Windows (stage selftest, WebDriver) BLOCKED (no desktop session in the lab VM). Not tested on hardware |
+| Final review of Plans 4/4b/4c (fresh reviewer) | 0 Critical, 5 Important: I-1 archive of a changed source, I-2 hardware encoder errors at receive time, I-3 preview rebuilt PiP layers per frame, I-4 zoom shrank the PiP — each fixed RED→GREEN (`0645fa7`); I-5 (macOS menu: no app menu, no Copy/Paste items) deferred to Plan 5. 13 minor items deferred (listed in the PR) |
+| Windows ARM64 | cross-built and package-checked in the lab; run only on winarm-laptop (CLI, see below) |
 | Windows hardware test (winarm-laptop) | PARTIALLY VALIDATED 2026-12-16, first run of the ARM64 build anywhere: portable ZIP over SSH (non-admin), camera and mic open from the SSH session. At `a887ef6`: FAIL, the mic stopped at once on a cpal `Xrun` notice (WASAPI data discontinuity), mic.mkv 593 bytes; fixed in `c920336` (xruns counted, not fatal; RED→GREEN). At `c920336`: live recording FAIL only on frame count, 1055 of ~1800 (the camera delivers ~17.5 fps at 1280x720 with 30 requested; plain ffmpeg dshow gets the same 17-18 fps in both pixel formats, bright image, so inferred a device/driver limit), no warnings, mic 59.8 s; other 8 checks PASS, A/V sync NOT EXECUTED. Mic level -72.8 dB mean: silent room or SSH-session silence, not determined. App session, edge cases, clap test: NOT EXECUTED |
-| macOS, mobile | NOT EXECUTED (Plan 5) |
+| macOS, mobile | NOT EXECUTED (Plan 5). Before the first macOS build: an app menu and the predefined Edit items (Copy, Paste, Undo) are needed, or Cmd+C/V stop working in text fields (review I-5) |
+| Spec gaps still open | §9 live preview of the mix (the mixer changes are heard in the export only), AEC / noise suppression / EQ / compressor, burned-in subtitles, H.265/AV1, live transcription: Plan 4d |
 
 ## Plan 2 packages (lab build, Debian 13, release)
 
@@ -71,6 +81,58 @@ Final gates at `a887ef6`:
   --test-devices` 8 PASS 2 NOT EXECUTED.
 - `cargo deny` runs on Linux only (not installed in the Windows VM); the dependency graph is the same
   workspace lockfile.
+
+## Plan 4 packages (lab builds, release)
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `ReactionStudio_0.1.0_amd64.deb` (package `reaction-studio`) | 25604468 | `f42d04680429fe381673019249bb6033316de3bacd4df13ec854e4a2154d276e` |
+| `ReactionStudio_0.1.0_amd64.AppImage` | 112073208 | `72167637482ee036d7bce0d2fa39cb469277851a993b03fb3e5a79f1b944656a` |
+| `ReactionStudio_0.1.0_x64-setup.exe` | 17185712 | `fd85f5352cf57af7ca2f2cdc1d3b05d843a32e49d64abcaf119d780723ff0d7f` |
+| `ReactionStudio_0.1.0_x64-portable.zip` | 23478602 | `8667e8045bec6d50726458d416ecdceff92fe381dbd132f207ea65d5e0988d42` |
+| `ReactionStudio_0.1.0_arm64-setup.exe` | 15182609 | `8795c537eb9c74e91563a76fc2bd90ef6cbcb1e1d19508ff4a5ad66243405305` |
+| `ReactionStudio_0.1.0_arm64-portable.zip` | 21823479 | `dc66d06b448617df834ec62d22119216be50dbecbeda04b7927754aa9c94d218` |
+
+All built at `86c5b5d` (Plans 4, 4b, 4c, the review fixes and the camera start-up fixes): Linux by
+`scripts/package-linux.sh` (every library resolves inside the package), Windows by the Windows
+packaging script in the lab VM. Lab artefacts, not published. The `.deb` is on linux-laptop in
+`~/rs-hwtest-p4c` (hash checked there).
+
+Final gates, Plan 4:
+- Linux LXC at `8c39f8d` (`/work/logs/p4-final-linux.log`): clippy ×2, deny, workspace 217/0,
+  hw-test and soak stub tests, svelte-check 0/0, vitest 34/34, Playwright 23/23, stage selftest 1/1,
+  WebDriver 1/1 (camera −22.7 ms, source within 1 frame), packages built and checked, `.deb`
+  installed and `hw-test-linux.sh --test-devices` 10 PASS, 1 INFO (encoders: only libx264 usable,
+  no GPU), 1 NOT EXECUTED (clap test). fmt failed on the new CLI test only; rustfmt in `4091987`,
+  then rc=0. The hw-test needs a running audio server in the lab (PulseAudio started by hand; the
+  first try without it found no microphone).
+- Linux LXC at `bff42c5` (Plans 4, 4b, 4c and every fix; `/work/logs/p4c-final-linux.log`, logs `p4ch-*`):
+  fmt, clippy ×2, deny rc=0; workspace 252/0; hw-test and soak stub tests rc=0; svelte-check 0/0,
+  vitest 47/47, Playwright 61/61; stage selftest 1/1 (with the menu bar); WebDriver 1/1 (camera
+  −23.1 ms); packages built and checked; `.deb` installed; `hw-test-linux.sh --test-devices` 10 PASS,
+  1 INFO (only libx264 usable, no GPU), 1 NOT EXECUTED (clap test). At `0645fa7` one hw-test run
+  failed on frame count after the test camera started 3.1 s late (604 of ~696, 0 dropped); three
+  reruns passed (602 of ~600); the slow start was not explained. WebDriver 3/3 at `3978687`.
+- Linux LXC at `86c5b5d` (final; logs `p4ci-*`): fmt, clippy ×2, deny rc=0; workspace 253/0; stubs
+  rc=0; svelte-check 0/0, vitest 47/47, Playwright 61/61; stage selftest 1/1; WebDriver 1/1 (camera
+  −8.7 ms); packages built and checked; `.deb` installed; hw-test 10 PASS, 1 INFO, 1 NOT EXECUTED
+  (live recording 602 of ~600, 0 dropped). `rs-cli --test cli` 5/5.
+- Windows VM at `bff42c5` (`C:\work\p4c-wingates.log`): workspace 1 failure, rs-cli
+  `live_record_barcode_camera` (1 camera frame dropped: the barcode test camera handed out a backlog
+  at the start and overflowed the 8-frame queue). Fixed in `86c5b5d` (the queue holds one second of
+  frames; `camera_backlog_at_start_is_not_dropped` RED 3/3 → GREEN 3/3). A first attempt (the test
+  camera starting at its first read) was reverted in `47548a8`: it made the same test fail more often.
+- Windows VM at `86c5b5d`: clippy ×2 rc=0, workspace 250/0, hw-test stub rc=0, release CLI and
+  packages rc=0. `rs-cli --test cli` alone: 4 of 5 runs PASS; 1 FAIL "camera barcodes not increasing"
+  (no frame dropped). **Open issue, not fixed:** the export picks the newest camera frame at or
+  before each output frame with 0.5 ms slack, and camera.mkv stores millisecond times, so when the
+  camera's first frame falls within about 1 ms of the output frame grid one frame can be shown twice
+  and its neighbour skipped (inferred from the code; consistent with every run). It is pre-existing,
+  touches A/V sync, and is left for Plan 4d. Desktop-session checks (stage selftest with the menu,
+  install test as a standard user, WebDriver): BLOCKED, the VM has no signed-in desktop since a
+  reboot on 2026-12-18 (automatic sign-in off, the `gpx-ui` account gone); re-enabling needs the
+  owner (`C:\gpx\tools\gpx-desktop.ps1 -Action Enable`, a throwaway password). Last PASS of those
+  checks on Windows: Plan 3 at `a887ef6`; none of them has run on Windows since Plans 4, 4b and 4c.
 
 ## Test results (lab env rs-dev, Debian 13 LXC)
 

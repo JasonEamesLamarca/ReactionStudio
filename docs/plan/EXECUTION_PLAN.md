@@ -102,9 +102,10 @@ The phases above were cut into implementation plans under `docs/superpowers/plan
 | Plan | File | Scope | State |
 |---|---|---|---|
 | 1 | `2026-12-15-engine-and-cli.md` | Rust engine and `reactionstudio` CLI (P0, T1.1–T1.7) | merged to `main` (PR #1) |
-| 2 | `2026-12-16-linux-desktop-app.md` | Linux desktop app: native stage, live capture, UI, `.deb`/AppImage, linux-laptop kit (T1.8) | merged to `main` (PR #2); linux-laptop hardware test pending |
-| 3 | `2026-12-16-windows-desktop-app.md` | Windows desktop app, x64 and ARM64: FFmpeg cross-build, dshow camera, Win32 stage, NSIS installer and portable ZIP, winarm-laptop kit | branch `plan3-windows-desktop`; winarm-laptop hardware test pending |
-| 4 | not written | spec §14 editors (subtitles, PiP on export), hardware encoder probing, 2-hour soak test (P2) | — |
+| 2 | `2026-12-16-linux-desktop-app.md` | Linux desktop app: native stage, live capture, UI, `.deb`/AppImage, linux-laptop kit (T1.8) | merged to `main` (PR #2); linux-laptop CLI hardware test PASS 2026-12-16, app session pending |
+| 3 | `2026-12-16-windows-desktop-app.md` | Windows desktop app, x64 and ARM64: FFmpeg cross-build, dshow camera, Win32 stage, NSIS installer and portable ZIP, winarm-laptop kit | merged to `main` (PR #3, mic fix PR #4); winarm-laptop CLI hardware test run 2026-12-16 (camera ~17.5 fps), app session pending |
+| 4 | `2026-12-16-editors-hwenc-soak.md` | PiP styling and side-by-side/split, subtitle editor + styling + ASS, project duplicate/archive/restore, probed hardware encoders with fallback, 2-hour soak (P2) | branch `plan4-editors-hwenc-soak` |
+| 4d | not written | §9 audio processing (AEC, noise suppression, HPF/EQ/compressor/AGC, live mix preview), burned-in subtitles (libass), H.265/AV1, live transcription | — |
 | 5 | not written | macOS, Android, iOS, CI, release and publication (P3, P4) | — |
 
 Plan 1's own roadmap called its later plans "Plan 3 — project features and reliability" and

@@ -1,6 +1,8 @@
 //! ReactionStudio desktop app.
+pub mod applog;
 pub mod commands;
 pub mod jobs;
+pub mod menu;
 #[cfg(feature = "selftest")]
 mod selftest;
 pub mod stage;
@@ -10,7 +12,7 @@ use commands::export::ExportKind;
 use commands::player::PlayerCmd;
 use commands::record::{DeviceArgs, RecordArgs};
 use commands::settings::Settings;
-use commands::{devices, export, player, project, record, settings};
+use commands::{devices, export, player, project, record, settings, subtitles};
 use rs_export::ExportSettings;
 use state::{ApiResult, AppConfig, AppState, AudioFactory, EventSink};
 use std::path::PathBuf;
@@ -27,10 +29,16 @@ fn ui_ready(state: tauri::State<'_, UiReady>) {
     state.0.store(true, Ordering::Relaxed);
 }
 
-/// Show or hide the video stage (the UI shows it only in the Studio view).
+/// Show or hide the video stage (the UI hides it without a project and while a dialog is open).
 #[tauri::command]
 fn stage_show(stage: tauri::State<'_, stage::Stage>, visible: bool) {
     stage.visible.store(visible, Ordering::Relaxed);
+}
+
+/// New menu labels (the UI's language) and enabled / checked states.
+#[tauri::command]
+fn menu_update(menu: tauri::State<'_, menu::AppMenu<tauri::Wry>>, update: menu::MenuUpdate) -> ApiResult<()> {
+    menu.update(&update)
 }
 
 /// Events go to every window of the app.
@@ -60,7 +68,7 @@ macro_rules! commands {
         $(
             #[tauri::command(async)]
             fn $name(st: State<'_, AppState> $(, $arg: $ty)*) -> ApiResult<$ret> {
-                $path(&st $(, $arg)*)
+                state::logged(&st, stringify!($name), $path(&st $(, $arg)*))
             }
         )*
     };
@@ -70,12 +78,16 @@ commands! {
     project_list() -> Vec<project::ProjectEntry> = project::project_list;
     project_create(source_path: PathBuf, name: String) -> project::ProjectDto = project::project_create;
     project_open(path: PathBuf) -> project::ProjectDto = project::project_open;
+    project_duplicate(path: PathBuf, name: String) -> Vec<project::ProjectEntry> = project::project_duplicate;
+    project_archive(path: PathBuf, out: PathBuf, include_source: bool) -> project::ArchiveDto = project::project_archive;
+    project_restore(zip: PathBuf) -> Vec<project::ProjectEntry> = project::project_restore;
     project_settings_set(export: ExportSettings) -> project::ProjectDto = project::project_settings_set;
     media_inspect(path: PathBuf) -> project::MediaInfoDto = project::media_inspect;
     player_open(project: PathBuf) -> player::PlayerInfo = player::player_open;
     player_cmd(cmd: PlayerCmd) -> player::PlayerStateDto = player::player_cmd;
     player_state() -> player::PlayerStateDto = player::player_state;
     devices_list() -> devices::DevicesDto = devices::devices_list;
+    encoders_list() -> Vec<rs_media::hwenc::EncoderInfo> = export::encoders_list;
     preview_start(args: DeviceArgs) -> () = record::preview_start;
     preview_stop() -> () = record::preview_stop;
     record_start(args: RecordArgs) -> String = record::record_start;
@@ -86,8 +98,12 @@ commands! {
     export_start(kind: ExportKind, session: String, out_dir: PathBuf, subtitles: Option<bool>) -> String = export::export_start;
     transcribe_start(session: String, model: String, language: String) -> String = export::transcribe_start;
     job_cancel(id: String) -> () = export::job_cancel;
+    subtitles_get(session: String) -> rs_subtitles::CueDoc = subtitles::subtitles_get;
+    subtitles_edit(session: String, op: rs_subtitles::EditOp) -> rs_subtitles::CueDoc = subtitles::subtitles_edit;
+    subtitles_style_set(session: String, style: rs_subtitles::style::SubtitleStyle) -> rs_subtitles::CueDoc = subtitles::subtitles_style_set;
     settings_get() -> Settings = settings::settings_get;
     settings_set(settings: Settings) -> Settings = settings::settings_set;
+    app_log_path() -> PathBuf = settings::app_log_path;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -98,15 +114,20 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ui_ready,
             stage_show,
+            menu_update,
             project_list,
             project_create,
             project_open,
+            project_duplicate,
+            project_archive,
+            project_restore,
             project_settings_set,
             media_inspect,
             player_open,
             player_cmd,
             player_state,
             devices_list,
+            encoders_list,
             preview_start,
             preview_stop,
             record_start,
@@ -117,11 +138,20 @@ pub fn run() {
             export_start,
             transcribe_start,
             job_cancel,
+            subtitles_get,
+            subtitles_edit,
+            subtitles_style_set,
             settings_get,
-            settings_set
+            settings_set,
+            app_log_path
         ])
         .setup(|app| {
             let win = app.get_webview_window("main").ok_or("main window missing")?;
+            // the menu bar goes in before the stage, which is packed below it (ADR-0010)
+            let (bar, app_menu) = menu::build(app.handle())?;
+            win.set_menu(bar)?;
+            app.manage(app_menu);
+            menu::forward_clicks(app.handle());
             let stage = stage::Stage::attach(&win)?;
             #[cfg(feature = "selftest")]
             if let Some(out) = std::env::var_os("RS_STAGE_SELFTEST") {

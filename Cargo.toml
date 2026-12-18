@@ -38,6 +38,7 @@ toml = "1"
 # native-tls with the OS trust store: no bundled root certificates, no rustls/aws-lc (model downloads)
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 tempfile = "3"
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ebur128 = "0.1"
 cpal = "0.18"
 # lock-free single-producer/single-consumer ring (microphone callback -> capture reader)

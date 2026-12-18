@@ -138,11 +138,43 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
             source_path.display()
         )));
     }
-    let root = &st.inner.cfg.projects_dir;
-    std::fs::create_dir_all(root)?;
-    let root = std::path::absolute(root)?;
+    let dir = new_folder(st, name)?;
+    let p = Project::new(name, SourceRef::from_file(&source_path)?);
+    std::fs::create_dir_all(&dir).map_err(|e| folder_error(&dir, e))?;
+    save(&dir, &p)?;
+    touch_index(st, &p, &dir);
+    let d = dto(&dir, &p);
+    *lock(&st.inner.project) = Some(OpenProject { dir, p });
+    Ok(d)
+}
+
+/// An I/O error while writing in `dir`. "Access denied" becomes `folder_blocked` (on Windows
+/// usually Controlled folder access, which guards Videos and Documents), so the UI can say why
+/// and offer another folder; anything else stays `io`.
+pub fn folder_error(dir: &Path, e: std::io::Error) -> ApiError {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        ApiError::new("folder_blocked", format!("{}: {e}", dir.display()))
+    } else {
+        e.into()
+    }
+}
+
+/// The projects folder: the one chosen in Settings, else the default.
+fn projects_root(st: &AppState) -> PathBuf {
+    lock(&st.inner.settings)
+        .projects_dir
+        .clone()
+        .unwrap_or_else(|| st.inner.cfg.projects_dir.clone())
+}
+
+/// A folder under the projects folder named after `name` that does not exist yet (the projects
+/// folder itself is created).
+fn new_folder(st: &AppState, name: &str) -> ApiResult<PathBuf> {
+    let root = projects_root(st);
+    std::fs::create_dir_all(&root).map_err(|e| folder_error(&root, e))?;
+    let root = std::path::absolute(&root)?;
     let base = folder_name(name);
-    let dir = (1..)
+    Ok((1..)
         .map(|n| {
             if n == 1 {
                 root.join(&base)
@@ -151,13 +183,61 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
             }
         })
         .find(|d| !d.exists())
-        .unwrap_or_else(|| root.join(uuid::Uuid::new_v4().to_string()));
-    let p = Project::new(name, SourceRef::from_file(&source_path)?);
-    save(&dir, &p)?;
-    touch_index(st, &p, &dir);
-    let d = dto(&dir, &p);
-    *lock(&st.inner.project) = Some(OpenProject { dir, p });
-    Ok(d)
+        .unwrap_or_else(|| root.join(uuid::Uuid::new_v4().to_string())))
+}
+
+/// Copy the project in `path` to a new folder under the projects folder (see
+/// `rs_project::ops::duplicate`). Returns the updated project list.
+pub fn project_duplicate(st: &AppState, path: PathBuf, name: String) -> ApiResult<Vec<ProjectEntry>> {
+    rs_core::paths::check_local(&path)?;
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err(ApiError::invalid("the project name is empty"));
+    }
+    let dst = new_folder(st, &name)?;
+    std::fs::create_dir_all(&st.inner.cfg.data_dir)?;
+    rs_project::ops::duplicate(&path, &dst, &name, &index(st)?)?;
+    project_list(st)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchiveDto {
+    pub files: usize,
+    pub bytes: u64,
+}
+
+/// Write the project in `path` to the zip file `out`, with the original video if
+/// `include_source` (see `rs_project::ops::archive`).
+pub fn project_archive(
+    _st: &AppState,
+    path: PathBuf,
+    out: PathBuf,
+    include_source: bool,
+) -> ApiResult<ArchiveDto> {
+    rs_core::paths::check_local(&path)?;
+    let o = rs_project::ops::ArchiveOptions {
+        include_source,
+        include_exports: false,
+    };
+    let r = rs_project::ops::archive(&path, &out, &o)?;
+    Ok(ArchiveDto {
+        files: r.files,
+        bytes: r.bytes,
+    })
+}
+
+/// Unpack the project archive `zip` into a new folder under the projects folder (see
+/// `rs_project::ops::restore`). Returns the updated project list.
+pub fn project_restore(st: &AppState, zip: PathBuf) -> ApiResult<Vec<ProjectEntry>> {
+    rs_core::paths::check_local(&zip)?;
+    let stem = zip
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Restored".into());
+    let dst = new_folder(st, &stem)?;
+    std::fs::create_dir_all(&st.inner.cfg.data_dir)?;
+    rs_project::ops::restore(&zip, &dst, &index(st)?)?;
+    project_list(st)
 }
 
 /// Open the project in `path`; it becomes the open project.
@@ -213,6 +293,27 @@ fn recover_sessions(st: &AppState, dir: &Path, p: &mut Project) -> bool {
 }
 
 /// Save the open project's export settings (layout, mix, quality).
+/// Refuse mix values the renderer should never see (the audio mixer sends these, spec §9).
+fn check_mix(m: &rs_export::audio::MixSettings) -> ApiResult<()> {
+    let checks: [(&str, f64, f64, f64, &str); 7] = [
+        ("original level", m.original_gain_db as f64, -60.0, 12.0, "dB"),
+        ("voice level", m.commentary_gain_db as f64, -60.0, 12.0, "dB"),
+        ("ducking", m.duck.attenuation_db as f64, 0.0, 40.0, "dB"),
+        ("fade down", m.duck.attack_ms as f64, 1.0, 2000.0, "ms"),
+        ("fade up", m.duck.release_ms as f64, 10.0, 5000.0, "ms"),
+        ("loudness target", m.loudness.lufs, -40.0, -5.0, "LUFS"),
+        ("peak ceiling", m.loudness.true_peak_dbtp, -9.0, 0.0, "dBTP"),
+    ];
+    for (what, v, lo, hi, unit) in checks {
+        if !(v.is_finite() && (lo..=hi).contains(&v)) {
+            return Err(ApiError::invalid(format!(
+                "{what} {v} {unit} is outside {lo}…{hi} {unit}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn project_settings_set(st: &AppState, export: ExportSettings) -> ApiResult<ProjectDto> {
     if export.crf > 51 {
         return Err(ApiError::invalid(format!(
@@ -240,6 +341,7 @@ pub fn project_settings_set(st: &AppState, export: ExportSettings) -> ApiResult<
     {
         return Err(ApiError::invalid("pip size must be 5–100 % and opacity 0–100 %"));
     }
+    check_mix(&export.mix)?;
     let mut g = lock(&st.inner.project);
     let o = g
         .as_mut()

@@ -17,6 +17,7 @@ ffmpeg-next.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+rs-media = { workspace = true, features = ["fault-inject"] }
 rs-testkit.workspace = true
 tempfile.workspace = true
 serde_json.workspace = true

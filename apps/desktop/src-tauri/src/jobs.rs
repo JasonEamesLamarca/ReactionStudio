@@ -32,6 +32,8 @@ struct Shared {
     q: Mutex<Queue>,
     cv: Condvar,
     events: Arc<dyn EventSink>,
+    /// Failed jobs are written here.
+    log: Option<Arc<crate::applog::Log>>,
 }
 
 pub struct Jobs {
@@ -39,11 +41,12 @@ pub struct Jobs {
 }
 
 impl Jobs {
-    pub fn new(events: Arc<dyn EventSink>, workers: usize) -> Jobs {
+    pub fn new(events: Arc<dyn EventSink>, workers: usize, log: Option<Arc<crate::applog::Log>>) -> Jobs {
         let sh = Arc::new(Shared {
             q: Mutex::new(Queue::default()),
             cv: Condvar::new(),
             events,
+            log,
         });
         for n in 0..workers {
             let s = sh.clone();
@@ -134,7 +137,13 @@ fn worker(sh: &Shared) {
         lock(&sh.q).tokens.remove(&id);
         match r {
             Ok(outputs) => ev.emit("job://done", json!({"id": id, "outputs": outputs})),
-            Err(e) => ev.emit("job://failed", json!({"id": id, "error": ApiError::from(e)})),
+            Err(e) => {
+                let e = ApiError::from(e);
+                if let Some(log) = &sh.log {
+                    log.write("error", &format!("job {id} failed: [{}] {}", e.code, e.message));
+                }
+                ev.emit("job://failed", json!({"id": id, "error": e}));
+            }
         }
     }
 }
