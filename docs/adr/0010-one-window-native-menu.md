@@ -28,7 +28,7 @@ below it. A menu drawn by the web page would start under the video.
 - Accelerators only with Ctrl (Cmd) or a function key; the single-key shortcuts (Space, R, P, F…)
   stay in the page, where they are ignored while typing.
 - **One workspace**: without a project, a start page with three steps and the projects; with one,
-  the transport, tabs (Record, Layout, Audio mix, Subtitles, Export, Jobs) that View and Edit also
+  the transport, tabs (Recording, Layout, Audio mix, Subtitles, Export, Jobs) that View and Edit also
   drive, and a status line for jobs. Settings, Open project, Keyboard shortcuts and About are modal
   dialogs; the stage is hidden while one is open, and a camera preview closes with it (a recording
   continues). The camera preview stays on across tabs (useful while arranging the layout).

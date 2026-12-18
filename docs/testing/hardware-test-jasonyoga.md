@@ -74,7 +74,7 @@ not usable. "encoder auto" must PASS: the render used the first usable hardware 
 ## 4. App session: 10 minutes with pauses, seeks and a 2× section
 1. Start `reactionstudio-app.exe` from the unpacked folder.
 2. **Start page:** press **Choose a video…** (or **File → New project…**) and pick the video.
-3. **Record tab:**
+3. **Recording tab:**
    - pick the camera and microphone;
    - check the preview moves and the level meter reacts to your voice;
    - turn on "Mirror camera preview" and check that only the preview is mirrored.
@@ -172,7 +172,7 @@ above the video. Check each and note PASS/FAIL:
 - **Menu bar:** it sits above the video, not under it, and every menu opens with the mouse and with
   the keyboard (Alt or F10 opens the menu bar, arrows move, Enter chooses). Items that cannot be used are greyed out: without a project, Export and the
   panels; while recording, New / Open / Close project.
-- **Tabs:** with a project open, the tabs Record, Layout, Audio mix, Subtitles, Export and Jobs
+- **Tabs:** with a project open, the tabs Recording, Layout, Audio mix, Subtitles, Export and Jobs
   switch the panel under the video; **View** and **Edit** do the same, and View shows a tick on the
   open panel. The camera preview stays on when you change tabs.
 - **Dialogs:** **Options → Settings…** (Ctrl+,), **File → Open project…** (Ctrl+O) and **Help →

@@ -16,7 +16,7 @@ test("opening a project shows the workspace with the Record panel and the stage"
   await mockTauri(page);
   await openDemo(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Demo");
-  await expect(page.getByRole("tab", { name: "Record" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Recording" })).toHaveAttribute("aria-selected", "true");
   await expect.poll(async () => (await calls(page, "stage_show")).at(-1)?.args).toEqual({ visible: true });
 });
 
@@ -69,7 +69,7 @@ test("File › New project asks for a video and opens the new project", async ({
   await page.goto("/");
   await menu(page, "file.new");
   await expect.poll(async () => (await calls(page, "project_create")).at(-1)?.args).toEqual({ sourcePath: "/home/u/clip.mp4", name: "clip" });
-  await expect(page.getByRole("tab", { name: "Record" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Recording" })).toBeVisible();
 });
 
 test("File › Close project goes back to the start page", async ({ page }) => {

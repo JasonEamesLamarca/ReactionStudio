@@ -38,7 +38,7 @@ The design decisions below were therefore made by Claude and are recorded as rul
      Theme: system / light / dark (checks).
    - Help: Keyboard shortcuts, About ReactionStudio.
 4. **One workspace.** No project: a welcome page (three numbered steps, new project form, recent projects).
-   With a project: transport bar, a tab strip (Record · Layout · Audio mix · Subtitles · Export · Jobs) and one
+   With a project: transport bar, a tab strip (Recording · Layout · Audio mix · Subtitles · Export · Jobs) and one
    panel, and a job status line at the bottom. Settings, Open project and Keyboard shortcuts are modal
    `<dialog>`s; the stage is hidden while a dialog is open (the webview then gets the whole window).
 5. **Audio mixer panel.** Original level, commentary level, ducking amount (0 = off) always; attack, release,

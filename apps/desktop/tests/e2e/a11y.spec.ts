@@ -17,7 +17,7 @@ test("the start page has no serious or critical axe violations", async ({ page }
   await noSeriousViolations(page);
 });
 
-for (const tab of ["Record", "Layout", "Audio mix", "Subtitles", "Export", "Jobs"]) {
+for (const tab of ["Recording", "Layout", "Audio mix", "Subtitles", "Export", "Jobs"]) {
   test(`the ${tab} panel has no serious or critical axe violations`, async ({ page }) => {
     await mockTauri(page);
     await openDemo(page);
