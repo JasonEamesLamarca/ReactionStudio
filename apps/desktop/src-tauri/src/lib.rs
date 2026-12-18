@@ -2,6 +2,7 @@
 pub mod applog;
 pub mod commands;
 pub mod jobs;
+pub mod menu;
 #[cfg(feature = "selftest")]
 mod selftest;
 pub mod stage;
@@ -28,10 +29,16 @@ fn ui_ready(state: tauri::State<'_, UiReady>) {
     state.0.store(true, Ordering::Relaxed);
 }
 
-/// Show or hide the video stage (the UI shows it only in the Studio view).
+/// Show or hide the video stage (the UI hides it without a project and while a dialog is open).
 #[tauri::command]
 fn stage_show(stage: tauri::State<'_, stage::Stage>, visible: bool) {
     stage.visible.store(visible, Ordering::Relaxed);
+}
+
+/// New menu labels (the UI's language) and enabled / checked states.
+#[tauri::command]
+fn menu_update(menu: tauri::State<'_, menu::AppMenu<tauri::Wry>>, update: menu::MenuUpdate) -> ApiResult<()> {
+    menu.update(&update)
 }
 
 /// Events go to every window of the app.
@@ -107,6 +114,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ui_ready,
             stage_show,
+            menu_update,
             project_list,
             project_create,
             project_open,
@@ -139,6 +147,11 @@ pub fn run() {
         ])
         .setup(|app| {
             let win = app.get_webview_window("main").ok_or("main window missing")?;
+            // the menu bar goes in before the stage, which is packed below it (ADR-0010)
+            let (bar, app_menu) = menu::build(app.handle())?;
+            win.set_menu(bar)?;
+            app.manage(app_menu);
+            menu::forward_clicks(app.handle());
             let stage = stage::Stage::attach(&win)?;
             #[cfg(feature = "selftest")]
             if let Some(out) = std::env::var_os("RS_STAGE_SELFTEST") {
