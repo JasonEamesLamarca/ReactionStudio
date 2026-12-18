@@ -144,6 +144,17 @@ above the video. Check each and note PASS/FAIL:
   heard in the export only: the player plays the original video.
 - **Status line:** during an export or transcription the line under the panel shows how many jobs
   run and their progress; **Show jobs** (or Ctrl+J) opens the Jobs tab.
+- **Shortcuts in a text box:** click in the project name or a subtitle line and press Ctrl+J,
+  Ctrl+, and Ctrl+O: the menu commands still run (the webview must not swallow them), and typing
+  plain letters there never triggers a command.
+- **Full screen:** press F11: note whether the menu bar stays visible; Esc closes an open dialog
+  first and only a second Esc leaves full screen.
+- **Ticks:** choose **Options → Theme → Dark** twice, and **View → Layout** twice: the tick stays
+  on the current choice (a known issue may untick it; note what you see).
+- **Preview while styled:** on the Layout tab pick a rounded shape with a border and a shadow,
+  then record 20 s: the preview stays smooth and the REC timer keeps counting every second.
+- **Zoom:** on the Layout tab set camera zoom to 2: your face gets bigger inside the box; the box
+  itself keeps its size (before this fix it shrank to half).
 - **Quit:** **File → Quit** (Ctrl+Q) while recording: on the next start the session is listed and
   exports normally.
 
