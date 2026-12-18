@@ -32,7 +32,9 @@ test("moving a level saves it and keeps the rest of the mix", async ({ page }) =
 });
 
 test("ducking 0 turns it off and says so", async ({ page }) => {
-  await mockTauri(page);
+  // the mock answers with a fixed project: here, the one saved with ducking off
+  const off = { ...project, export: { ...project.export, mix: { ...project.export.mix, duck: { ...project.export.mix.duck, attenuation_db: 0 } } } };
+  await mockTauri(page, { project_settings_set: off });
   await openMixer(page);
   await page.getByLabel("Lower the original while you speak").fill("0");
   await expect.poll(async () => (await lastMix(page))?.duck.attenuation_db).toBe(0);

@@ -47,7 +47,10 @@ fn accelerators_use_a_modifier_or_a_function_key() {
 #[test]
 fn update_accepts_known_ids() {
     let u = MenuUpdate {
-        labels: HashMap::from([("file".into(), "Archivo".into()), ("file.new".into(), "Nuevo".into())]),
+        labels: HashMap::from([
+            ("file".into(), "Archivo".into()),
+            ("file.new".into(), "Nuevo".into()),
+        ]),
         enabled: HashMap::from([("file.export".into(), false)]),
         checked: HashMap::from([("view.record".into(), true)]),
     };
@@ -56,7 +59,10 @@ fn update_accepts_known_ids() {
 
 #[test]
 fn update_rejects_unknown_ids() {
-    let u = MenuUpdate { enabled: HashMap::from([("file.nope".into(), true)]), ..Default::default() };
+    let u = MenuUpdate {
+        enabled: HashMap::from([("file.nope".into(), true)]),
+        ..Default::default()
+    };
     let e = validate_update(&table(), &u).unwrap_err();
     assert_eq!(e.code, "invalid");
     assert!(e.message.contains("file.nope"), "{}", e.message);
@@ -64,12 +70,18 @@ fn update_rejects_unknown_ids() {
 
 #[test]
 fn update_rejects_checking_a_plain_item() {
-    let u = MenuUpdate { checked: HashMap::from([("file.new".into(), true)]), ..Default::default() };
+    let u = MenuUpdate {
+        checked: HashMap::from([("file.new".into(), true)]),
+        ..Default::default()
+    };
     assert!(validate_update(&table(), &u).is_err());
 }
 
 #[test]
 fn update_rejects_empty_labels() {
-    let u = MenuUpdate { labels: HashMap::from([("file".into(), " ".into())]), ..Default::default() };
+    let u = MenuUpdate {
+        labels: HashMap::from([("file".into(), " ".into())]),
+        ..Default::default()
+    };
     assert!(validate_update(&table(), &u).is_err());
 }

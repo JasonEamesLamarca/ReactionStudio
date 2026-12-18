@@ -34,7 +34,7 @@ The design decisions below were therefore made by Claude and are recorded as rul
    - View: Record, Layout, Audio mix, Subtitles, Export, Jobs (one panel at a time), Full screen (F11).
    - Record: Camera preview, Start / stop recording, Pause / resume, Play / pause video.
    - Jobs: Show jobs (Ctrl+J), Transcribe latest recording, Cancel all jobs.
-   - Options: Preferences… (Ctrl+,), Advanced mode (check), Transcribe after recording (check),
+   - Options: Settings… (Ctrl+,; first named Preferences, renamed to match the dialog), Advanced mode (check), Transcribe after recording (check),
      Theme: system / light / dark (checks).
    - Help: Keyboard shortcuts, About ReactionStudio.
 4. **One workspace.** No project: a welcome page (three numbered steps, new project form, recent projects).
