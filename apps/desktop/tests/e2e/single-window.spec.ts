@@ -103,10 +103,13 @@ test("a dialog opened while recording does not stop the recording", async ({ pag
 test("the menu gets translated labels and follows the language", async ({ page }) => {
   await mockTauri(page);
   await page.goto("/");
-  await expect.poll(async () => ((await calls(page, "menu_update")).at(-1)?.args.update as { labels: Record<string, string> } | undefined)?.labels?.file).toBe("File");
+  // label updates and state updates are separate calls
+  const fileLabel = async () =>
+    ((await calls(page, "menu_update")).map((c) => c.args.update as { labels?: Record<string, string> }).filter((u) => u.labels).at(-1))?.labels?.file;
+  await expect.poll(fileLabel).toBe("File");
   await menu(page, "options.preferences");
   await page.getByLabel("Language").selectOption("es");
-  await expect.poll(async () => ((await calls(page, "menu_update")).at(-1)?.args.update as { labels: Record<string, string> } | undefined)?.labels?.file).toBe("Archivo");
+  await expect.poll(fileLabel).toBe("Archivo");
 });
 
 test("the menu state follows the app: Export is enabled only with a project", async ({ page }) => {

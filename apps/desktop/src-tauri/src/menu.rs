@@ -1,7 +1,7 @@
 //! The window's menu bar (owner, 2026-12-17: "a drop down menu from the top using the traditional
 //! File/edit/view/jobs/options menu structure"). A native menu, because the video stage is a native
 //! surface at the top of the window (ADR-0005) that a menu drawn in the page would sit under
-//! (ADR-0010). The table in `src/lib/menu.json` is shared with the UI: Rust builds the menu with the
+//! (ADR-0010). The table in `src/lib/menu-table.json` is shared with the UI: Rust builds the menu with the
 //! English labels, the UI translates them and sets what is enabled and checked (`menu_update`), and a
 //! click reaches the UI as the event `menu://command` with the item id.
 use crate::state::{ApiError, ApiResult};
@@ -12,7 +12,7 @@ use tauri::menu::{
 };
 use tauri::{Emitter, Manager, Runtime};
 
-const TABLE: &str = include_str!("../../src/lib/menu.json");
+const TABLE: &str = include_str!("../../src/lib/menu-table.json");
 const EN: &str = include_str!("../../src/lib/locales/en.json");
 
 /// Event carrying the id of a clicked menu item.
@@ -41,7 +41,7 @@ pub struct Item {
 
 /// The menu table.
 pub fn table() -> Vec<Submenu> {
-    serde_json::from_str(TABLE).expect("src/lib/menu.json is valid")
+    serde_json::from_str(TABLE).expect("src/lib/menu-table.json is valid")
 }
 
 /// The English texts, by translation key.

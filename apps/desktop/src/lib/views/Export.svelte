@@ -5,6 +5,7 @@
   import { attempt } from "../controller";
   import { jobs, project, session } from "../stores";
   import SessionPicker from "../components/SessionPicker.svelte";
+  import JobQueue from "../components/JobQueue.svelte";
 
   const PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
   const HEIGHTS = [2160, 1440, 1080, 720, 480];
@@ -111,6 +112,7 @@
     <button type="submit" disabled={!Object.values(chosen).some(Boolean) || !outDir || exporting}>{$t("export.start")}</button>
   </form>
 {/if}
+<JobQueue />
 
 <style>
   .wizard {

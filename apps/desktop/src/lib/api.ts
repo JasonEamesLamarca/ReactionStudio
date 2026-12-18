@@ -185,6 +185,8 @@ export type Events = {
   "job://progress": JobProgress;
   "job://done": JobDone;
   "job://failed": JobFailed;
+  /** Id of the clicked menu item (ADR-0010). */
+  "menu://command": string;
 };
 
 export function on<K extends keyof Events>(name: K, cb: (p: Events[K]) => void): Promise<UnlistenFn> {

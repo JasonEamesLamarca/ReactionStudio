@@ -1,6 +1,6 @@
-// The window menu (ADR-0010). Rust builds it from menu.json with English labels; this module
+// The window menu (ADR-0010). Rust builds it from menu-table.json with English labels; this module
 // translates the labels and works out which items are enabled and checked.
-import table from "./menu.json";
+import table from "./menu-table.json";
 import type { Settings } from "./api";
 import type { Panel } from "./stores";
 

@@ -22,7 +22,7 @@ The design decisions below were therefore made by Claude and are recorded as rul
    (ADR-0005); a menu drawn in the webview would sit under the video. Tauri's menu (muda 0.19.3) gives a real
    OS menu bar above the stage on Linux (GTK `MenuBar`, verified: muda packs it at index 0 of the window vbox)
    and Windows (HMENU, outside the client area). Keyboard access (Alt / F10, accelerators) comes with it.
-2. **One menu table** `apps/desktop/src/lib/menu.json` read by Rust (`include_str!`, builds the menu with
+2. **One menu table** `apps/desktop/src/lib/menu-table.json` read by Rust (`include_str!`, builds the menu with
    English labels from `en.json`) and by the UI (translated labels, enabled/checked state, dispatch). Clicks
    reach the UI as the event `menu://command` with the item id. The UI pushes labels and state with the
    command `menu_update`; unknown ids are refused.
@@ -54,7 +54,7 @@ The design decisions below were therefore made by Claude and are recorded as rul
 ### Task 1: menu table, Rust menu and `menu_update`
 - Test (Rust, `src-tauri/src/menu.rs` unit tests): `table_ids_are_unique`, `every_label_key_is_in_en_json`,
   `update_rejects_unknown_ids`, `accelerators_parse`.
-- Code: `menu.rs` (`MenuTable` from `menu.json`, `build(app)`, `validate_update`), `menu_update` command,
+- Code: `menu.rs` (`MenuTable` from `menu-table.json`, `build(app)`, `validate_update`), `menu_update` command,
   `menu://command` emit, stage attach below the menu bar on Linux (index = leading `MenuBar` children).
 - Verify: `cargo test -p rs-app menu`; stage selftest still paints.
 

@@ -67,7 +67,7 @@ test("style panel previews and saves", async ({ page }) => {
   await page.getByLabel("Font size").fill("24");
   await page.getByLabel("Font size").dispatchEvent("change");
   await expect(preview).toHaveCSS("font-size", "24px");
-  await page.getByLabel("Position").selectOption("Top");
+  await page.getByRole("combobox", { name: "Position" }).selectOption("Top");
   await page.getByRole("button", { name: "Save style" }).click();
   await expect.poll(async () => (await calls(page, "subtitles_style_set")).at(-1)?.args.style).toMatchObject({ size: 24, align: "Top" });
 });
