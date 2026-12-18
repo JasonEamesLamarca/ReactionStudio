@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { emit, mockTauri, openDemo } from "./mock";
+import { menu, mockTauri, openDemo } from "./mock";
 
 async function noSeriousViolations(page: Page) {
   const r = await new AxeBuilder({ page }).analyze();
@@ -31,7 +31,7 @@ for (const [id, name] of [["options.preferences", "Settings"], ["file.open", "Pr
   test(`the ${name} dialog has no serious or critical axe violations`, async ({ page }) => {
     await mockTauri(page);
     await page.goto("/");
-    await emit(page, "menu://command", id);
+    await menu(page, id);
     await expect(page.getByRole("dialog", { name })).toBeVisible();
     await noSeriousViolations(page);
   });

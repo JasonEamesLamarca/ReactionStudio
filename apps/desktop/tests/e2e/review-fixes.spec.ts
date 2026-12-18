@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { calls, emit, mockTauri, openDemo, status } from "./mock";
-
-const menu = (page: import("@playwright/test").Page, id: string) => emit(page, "menu://command", id);
+import { calls, emit, menu, mockTauri, openDemo, status } from "./mock";
 
 test("REC stays visible in every view while capture runs (review I1)", async ({ page }) => {
   await mockTauri(page);

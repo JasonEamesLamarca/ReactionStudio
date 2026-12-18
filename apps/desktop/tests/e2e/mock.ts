@@ -18,7 +18,13 @@ export const project = {
     preset: "medium",
     max_height: null,
     layout: { Pip: { pos: { Corner: "BottomRight" }, width_frac: 0.25, margin_px: 24, opacity: 1.0 } },
-    mix: {}, // opaque to the UI: sent back unchanged
+    mix: {
+      duck: { attenuation_db: 18, attack_ms: 120, release_ms: 600 },
+      vad: { threshold_db: -45, min_speech_ms: 200, hangover_ms: 300 },
+      loudness: { lufs: -16, true_peak_dbtp: -1 },
+      commentary_gain_db: 0,
+      original_gain_db: -6,
+    },
   },
 };
 
@@ -140,6 +146,7 @@ export async function mockTauri(page: Page, overrides: Record<string, unknown> =
         callbacks.delete(id);
       },
     };
+    w.__listening = (event: string) => (listeners.get(event) ?? []).length > 0;
     w.__emit = (event: string, payload: unknown) => {
       for (const h of listeners.get(event) ?? []) callbacks.get(h)?.({ event, id: h, payload });
     };
@@ -148,6 +155,12 @@ export async function mockTauri(page: Page, overrides: Record<string, unknown> =
 
 export async function emit(page: Page, event: string, payload: unknown) {
   await page.evaluate(([e, p]) => (window as unknown as { __emit: (e: string, p: unknown) => void }).__emit(e as string, p), [event, payload]);
+}
+
+/** Click a menu item: menu://command once the app listens for it. */
+export async function menu(page: Page, id: string) {
+  await page.waitForFunction(() => (window as unknown as { __listening: (e: string) => boolean }).__listening("menu://command"));
+  await emit(page, "menu://command", id);
 }
 
 export async function calls(page: Page, cmd: string): Promise<Call[]> {

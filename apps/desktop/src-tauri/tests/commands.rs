@@ -393,6 +393,45 @@ fn project_settings_set_saves_export_settings() {
 }
 
 #[test]
+fn mix_out_of_range_is_refused() {
+    // the audio mixer (spec §9) sends these; nonsense must not reach the renderer
+    let a = app();
+    let p = new_project(&a);
+    project::project_open(&a.st, p.path.clone()).unwrap();
+    let ok = rs_export::ExportSettings::default();
+    project::project_settings_set(&a.st, ok.clone()).unwrap();
+    let bad: Vec<fn(&mut rs_export::audio::MixSettings)> = vec![
+        |m| m.original_gain_db = -61.0,
+        |m| m.original_gain_db = 13.0,
+        |m| m.commentary_gain_db = f32::NAN,
+        |m| m.duck.attenuation_db = -1.0,
+        |m| m.duck.attenuation_db = 41.0,
+        |m| m.duck.attack_ms = 0.0,
+        |m| m.duck.release_ms = 6000.0,
+        |m| m.loudness.lufs = -41.0,
+        |m| m.loudness.lufs = -4.0,
+        |m| m.loudness.true_peak_dbtp = 0.5,
+        |m| m.loudness.true_peak_dbtp = f64::INFINITY,
+    ];
+    for (i, f) in bad.into_iter().enumerate() {
+        let mut s = ok.clone();
+        f(&mut s.mix);
+        let e = project::project_settings_set(&a.st, s).unwrap_err();
+        assert_eq!(e.code, "invalid", "case {i}: {}", e.message);
+    }
+    // the edges are allowed
+    let mut s = ok.clone();
+    s.mix.original_gain_db = -60.0;
+    s.mix.commentary_gain_db = 12.0;
+    s.mix.duck.attenuation_db = 0.0;
+    s.mix.loudness.lufs = -40.0;
+    s.mix.loudness.true_peak_dbtp = 0.0;
+    project::project_settings_set(&a.st, s.clone()).unwrap();
+    let back = rs_project::store::load(Path::new(&p.path)).unwrap();
+    assert_eq!(back.export.mix, s.mix);
+}
+
+#[test]
 fn capabilities_are_minimal() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
     let files: Vec<_> = std::fs::read_dir(&dir)

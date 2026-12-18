@@ -1,8 +1,6 @@
 // One window with a menu bar instead of four screens (owner, 2026-12-17).
 import { expect, test } from "@playwright/test";
-import { calls, emit, mockTauri, openDemo, project } from "./mock";
-
-const menu = (page: import("@playwright/test").Page, id: string) => emit(page, "menu://command", id);
+import { calls, menu, mockTauri, openDemo, project } from "./mock";
 
 test("without a project the window shows the three steps and the projects", async ({ page }) => {
   await mockTauri(page);
