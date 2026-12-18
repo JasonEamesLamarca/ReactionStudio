@@ -127,6 +127,19 @@ pub fn pip_rect(
     cam_h: u32,
     layout: &Layout,
 ) -> Option<(u32, u32, u32, u32)> {
+    pip_rect_capped(out_w, out_h, cam_w, cam_h, cam_w, layout)
+}
+
+/// [`pip_rect`] for a cropped (zoomed) camera picture: the box is never wider than `cap_w`,
+/// the camera's own width, so zooming in brings the face closer instead of shrinking the box.
+fn pip_rect_capped(
+    out_w: u32,
+    out_h: u32,
+    cam_w: u32,
+    cam_h: u32,
+    cap_w: u32,
+    layout: &Layout,
+) -> Option<(u32, u32, u32, u32)> {
     let Layout::Pip {
         pos,
         width_frac,
@@ -137,7 +150,7 @@ pub fn pip_rect(
         return None;
     };
     let frac = finite(width_frac, 0.25).clamp(0.05, 1.0) as f64;
-    let mut pw = (out_w as f64 * frac).min(cam_w as f64);
+    let mut pw = (out_w as f64 * frac).min(cap_w.max(cam_w) as f64);
     let mut ph = pw * cam_h as f64 / cam_w as f64;
     if ph > out_h as f64 {
         ph = out_h as f64;
@@ -293,7 +306,7 @@ pub fn pip_plan(l: &Layout, g: &Geometry) -> Option<PipPlan> {
         return None;
     };
     let crop = crop_rect(g.cam.0, g.cam.1, &crop);
-    let pip = pip_rect(g.out.0, g.out.1, crop.2, crop.3, l)?;
+    let pip = pip_rect_capped(g.out.0, g.out.1, crop.2, crop.3, g.cam.0, l)?;
     let (x, y, pw, ph) = pip;
     let border = border.filter(|b| b.width_px > 0).map(|b| {
         let bw = b.width_px.min(g.out.0.max(g.out.1));

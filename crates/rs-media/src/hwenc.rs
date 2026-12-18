@@ -2,7 +2,7 @@
 //! type for export that wraps libx264, encoders fed with software frames (NVENC, AMF, Media
 //! Foundation) and VA-API (frames uploaded to the GPU).
 use crate::encode::OutStream;
-use crate::fferr;
+use crate::{fferr, received};
 use ff::{Rational, codec, encoder, format, frame};
 use ffmpeg_next as ff;
 use rs_core::{Error, Result};
@@ -324,12 +324,12 @@ impl Core {
         for i in 0..n {
             f.set_pts(Some(i));
             self.send(Some(&f))?;
-            while self.enc.receive_packet(&mut pkt).is_ok() {
+            while !received(self.enc.receive_packet(&mut pkt))? {
                 packets += 1;
             }
         }
         self.send(None)?;
-        while self.enc.receive_packet(&mut pkt).is_ok() {
+        while !received(self.enc.receive_packet(&mut pkt))? {
             packets += 1;
         }
         if packets == 0 {
@@ -417,7 +417,7 @@ impl VideoEnc {
             .ok_or_else(|| Error::Media("missing output stream".into()))?
             .time_base();
         let mut pkt = ff::Packet::empty();
-        while self.core.enc.receive_packet(&mut pkt).is_ok() {
+        while !received(self.core.enc.receive_packet(&mut pkt))? {
             pkt.set_stream(os.index);
             if pkt.duration() == 0 && os.default_duration > 0 {
                 pkt.set_duration(os.default_duration);

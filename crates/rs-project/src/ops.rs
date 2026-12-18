@@ -210,6 +210,15 @@ pub fn archive(dir: &Path, out: &Path, o: &ArchiveOptions) -> Result<ArchiveRepo
         if !source.is_file() {
             return Err(invalid(format!("source {} not found", source.display())));
         }
+        // restore checks the archived copy against the recorded size and sha256: refuse here,
+        // while the user can still act, rather than write an archive that can never be restored
+        if std::fs::metadata(&source)?.len() != q.source.size || sha256_file(&source)? != q.source.sha256 {
+            return Err(invalid(format!(
+                "the source {} has changed since the project was created (its sha256 no longer \
+                 matches); archive without the original video, or put the original file back",
+                source.display()
+            )));
+        }
         let fname = source
             .file_name()
             .and_then(|n| n.to_str())

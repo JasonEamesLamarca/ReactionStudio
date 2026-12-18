@@ -235,6 +235,7 @@ pub(crate) fn record_status(inner: &Inner) -> Option<Value> {
 fn ticker(inner: &Inner) {
     let mut last_src: Option<BgraFrame> = None;
     let mut last_cam: Option<BgraFrame> = None;
+    let mut layers = stage::Layers::default();
     let mut last_player = Value::Null;
     let mut last_rec = Value::Null;
     let mut next_event = Instant::now();
@@ -270,7 +271,9 @@ fn ticker(inner: &Inner) {
                 .map(|o| o.p.export.layout)
                 .unwrap_or_default();
             let mirror = inner.mirror.load(Ordering::Relaxed);
-            if let Some(f) = stage::compose(last_src.as_ref(), last_cam.as_ref(), &layout, mirror) {
+            if let Some(f) =
+                stage::compose_with(last_src.as_ref(), last_cam.as_ref(), &layout, mirror, &mut layers)
+            {
                 inner.cfg.stage.put(f);
             }
         }

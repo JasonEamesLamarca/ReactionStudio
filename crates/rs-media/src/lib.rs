@@ -39,6 +39,18 @@ pub(crate) fn fferr(e: ff::Error) -> rs_core::Error {
     rs_core::Error::Media(e.to_string())
 }
 
+/// The outcome of `receive_packet`/`receive_frame`: `Ok(false)` when something was received,
+/// `Ok(true)` when the codec has nothing more for now ("try again") or at all (end of
+/// stream), and the error otherwise. Some hardware encoders (NVENC) report failures here.
+pub(crate) fn received(r: std::result::Result<(), ff::Error>) -> rs_core::Result<bool> {
+    match r {
+        Ok(()) => Ok(false),
+        Err(ff::Error::Eof) => Ok(true),
+        Err(ff::Error::Other { errno }) if errno == ff::util::error::EAGAIN => Ok(true),
+        Err(e) => Err(fferr(e)),
+    }
+}
+
 /// True when a library's runtime version (`AV_VERSION_INT` packing) has the expected major.
 pub fn abi_matches(header_major: u32, runtime_version: u32) -> bool {
     runtime_version >> 16 == header_major

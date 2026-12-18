@@ -1,7 +1,7 @@
 //! The stage: a native drawing surface in the app window where Rust paints video frames.
 //! Frames never cross the webview IPC (spec §3, ADR-0005).
 use rs_export::layout::{
-    Geometry, IRect, Layout, PipShape, border_alpha, halves, pip_mask, pip_plan, shadow_alpha,
+    Geometry, IRect, Layout, PipPlan, PipShape, border_alpha, halves, pip_mask, pip_plan, shadow_alpha,
 };
 use rs_media::slot::{BgraFrame, FrameSlot};
 use std::sync::Arc;
@@ -60,6 +60,53 @@ pub fn compose(
     layout: &Layout,
     mirror: bool,
 ) -> Option<BgraFrame> {
+    compose_with(src, cam, layout, mirror, &mut Layers::default())
+}
+
+/// The PiP plan and its shadow, border and shape layers, kept while the layout and the
+/// picture sizes stay the same: building them (a blur, square roots per pixel) on every
+/// preview frame would slow the loop that also sends the REC status.
+#[derive(Default)]
+pub struct Layers {
+    key: Option<(Layout, Geometry)>,
+    plan: Option<PipPlan>,
+    shadow: Option<Vec<u8>>,
+    border: Option<Vec<u8>>,
+    mask: Option<Vec<u8>>,
+    builds: u64,
+}
+
+impl Layers {
+    /// How many times the layers were built (tests).
+    pub fn builds(&self) -> u64 {
+        self.builds
+    }
+
+    fn update(&mut self, layout: &Layout, g: &Geometry) {
+        if self.key == Some((*layout, *g)) {
+            return;
+        }
+        let plan = pip_plan(layout, g);
+        self.shadow = plan.as_ref().and_then(shadow_alpha);
+        self.border = plan.as_ref().and_then(border_alpha);
+        self.mask = plan
+            .as_ref()
+            .filter(|p| p.shape != PipShape::Rect)
+            .map(|p| pip_mask(p.pip.2, p.pip.3, p.shape));
+        self.plan = plan;
+        self.key = Some((*layout, *g));
+        self.builds += 1;
+    }
+}
+
+/// [`compose`] reusing `layers` between frames.
+pub fn compose_with(
+    src: Option<&BgraFrame>,
+    cam: Option<&BgraFrame>,
+    layout: &Layout,
+    mirror: bool,
+    layers: &mut Layers,
+) -> Option<BgraFrame> {
     let whole = |f: &BgraFrame| (0, 0, f.width, f.height);
     let full_cam = |c: &BgraFrame| {
         let mut out = BgraFrame::new(c.width, c.height, c.pts);
@@ -113,15 +160,15 @@ pub fn compose(
                     cam: (c.width, c.height),
                 };
                 // the same plan and masks as the export, so the preview looks like the result
-                if let Some(p) = pip_plan(layout, &g) {
-                    if let (Some(r), Some(a)) = (p.shadow, shadow_alpha(&p)) {
-                        tint(&mut out, r, &a, [0, 0, 0]);
+                layers.update(layout, &g);
+                if let Some(p) = &layers.plan {
+                    if let (Some(r), Some(a)) = (p.shadow, &layers.shadow) {
+                        tint(&mut out, r, a, [0, 0, 0]);
                     }
-                    if let (Some(b), Some(a)) = (p.border, border_alpha(&p)) {
+                    if let (Some(b), Some(a)) = (p.border, &layers.border) {
                         let [r, g, b2] = b.border.rgb;
-                        tint(&mut out, b.outer, &a, [b2, g, r]);
+                        tint(&mut out, b.outer, a, [b2, g, r]);
                     }
-                    let mask = (p.shape != PipShape::Rect).then(|| pip_mask(p.pip.2, p.pip.3, p.shape));
                     blit(
                         &mut out,
                         c,
@@ -129,7 +176,7 @@ pub fn compose(
                         p.pip,
                         opacity.clamp(0.0, 1.0),
                         mirror,
-                        mask.as_deref(),
+                        layers.mask.as_deref(),
                     );
                 }
                 Some(out)
