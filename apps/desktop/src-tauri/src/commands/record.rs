@@ -10,7 +10,7 @@ use rs_project::store::{load, save};
 use rs_session::capture::{AudioCapture, AudioFormat, VideoCapture};
 use rs_session::journal::Event;
 use rs_session::live::{LiveOptions, LiveSession};
-use rs_session::sim::{Paced, SimCamera};
+use rs_session::sim::LiveSimCamera;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -133,12 +133,8 @@ fn open_devices(inner: &Inner, k: &Key) -> ApiResult<(Camera, Option<Arc<FrameSl
                 "the barcode test camera needs RS_TEST_DEVICES=1",
             ));
         }
-        let sim = SimCamera::new(640, 360, (30, 1), inner.clock.now(), Ns(i64::MAX));
         (
-            Box::new(Paced {
-                inner: sim,
-                clock: inner.clock.clone(),
-            }),
+            Box::new(LiveSimCamera::new(640, 360, (30, 1), Ns(i64::MAX), inner.clock.clone())),
             None,
         )
     } else {

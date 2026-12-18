@@ -194,3 +194,40 @@ impl<T: AudioCapture> AudioCapture for Paced<T> {
         Ok(c)
     }
 }
+
+/// The barcode camera for live test recordings: a [`SimCamera`] paced to `clock` whose first
+/// frame is the one due when it is first read, like a real camera, which starts delivering when
+/// the recorder starts reading it. A camera made earlier would hand out a backlog of frames
+/// timed before the session at once.
+pub struct LiveSimCamera {
+    fmt: VideoFormat,
+    end: Ns,
+    clock: Arc<dyn Clock>,
+    inner: Option<Paced<SimCamera>>,
+}
+
+impl LiveSimCamera {
+    pub fn new(width: u32, height: u32, fps: (u32, u32), end: Ns, clock: Arc<dyn Clock>) -> Self {
+        LiveSimCamera {
+            fmt: VideoFormat { width, height, fps },
+            end,
+            clock,
+            inner: None,
+        }
+    }
+}
+
+impl VideoCapture for LiveSimCamera {
+    fn format(&self) -> VideoFormat {
+        self.fmt
+    }
+    fn next_frame(&mut self) -> Result<Option<CapturedFrame>> {
+        let (fmt, end, clock) = (self.fmt, self.end, &self.clock);
+        self.inner
+            .get_or_insert_with(|| Paced {
+                inner: SimCamera::new(fmt.width, fmt.height, fmt.fps, clock.now(), end),
+                clock: clock.clone(),
+            })
+            .next_frame()
+    }
+}
