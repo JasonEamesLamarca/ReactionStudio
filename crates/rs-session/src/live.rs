@@ -12,7 +12,7 @@ use crate::capture::{AudioCapture, AudioFormat, CapturedAudio, CapturedFrame, Vi
 use crate::clock::Clock;
 use crate::journal::{Entry, Event, JournalWriter};
 use crate::record::{
-    SessionDir, SessionMeta, joined, sha256_file, unix_now, write_camera, write_meta, write_mic,
+    CameraWriter, SessionDir, SessionMeta, joined, sha256_file, unix_now, write_meta, write_mic,
 };
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
@@ -320,6 +320,11 @@ impl LiveSession {
             mic_start: None,
         };
         partial.save(dir)?;
+        // ready before the camera is read: see CameraWriter
+        let cam_writer = CameraWriter::open(&sd.camera(), vfmt).inspect_err(|_| {
+            let _ = std::fs::remove_file(sd.camera());
+            let _ = std::fs::remove_file(dir.join(PARTIAL));
+        })?;
         let mut jw = JournalWriter::create(&sd.journal())?;
         let started = clock.now();
         jw.append(&Entry {
@@ -413,7 +418,7 @@ impl LiveSession {
         let vw = std::thread::Builder::new()
             .name("rs-live-camera-writer".into())
             .spawn(move || {
-                let r = write_camera(vrx, &path, vfmt, &mut |t| s.first(true, t));
+                let r = cam_writer.run(vrx, &mut |t| s.first(true, t));
                 if let Err(e) = &r {
                     s.camera_ok.store(false, Ordering::SeqCst);
                     s.fail(format!("camera: writing {}: {e}", path.display()));

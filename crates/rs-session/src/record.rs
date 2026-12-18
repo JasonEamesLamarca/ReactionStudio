@@ -140,43 +140,64 @@ fn mkv_opts() -> ff::Dictionary<'static> {
     o
 }
 
-/// Encode frames to `path` until `rx` closes; `on_first` gets the first frame's session time as
-/// soon as it arrives (file time 0). Returns that time.
+/// The camera file, open and ready for frames: the file is created, x264 opened and the
+/// header written. Opening takes long enough (a few hundred ms on a slow machine) that a
+/// camera started first fills its queue and drops frames, so the live recorder opens this
+/// before it reads the camera.
+pub(crate) struct CameraWriter {
+    octx: format::context::Output,
+    enc: ff::encoder::Video,
+    os: encode::OutStream,
+}
+
+impl CameraWriter {
+    pub(crate) fn open(path: &Path, fmt: VideoFormat) -> Result<CameraWriter> {
+        rs_media::init();
+        let mut octx = format::output_as(path, "matroska").map_err(|e| Error::Media(e.to_string()))?;
+        let mut xo = ff::Dictionary::new();
+        xo.set("preset", "veryfast");
+        xo.set("crf", "20");
+        let tb = Rational(1, 1000);
+        let rate = Rational(fmt.fps.0 as i32, fmt.fps.1 as i32);
+        let (enc, os) = encode::video_encoder(&mut octx, "libx264", fmt.width, fmt.height, tb, rate, xo)?;
+        octx.write_header_with(mkv_opts())
+            .map_err(|e| Error::Media(e.to_string()))?;
+        Ok(CameraWriter { octx, enc, os })
+    }
+
+    /// Encode frames until `rx` closes; `on_first` gets the first frame's session time as soon
+    /// as it arrives (file time 0). Returns that time.
+    pub(crate) fn run(mut self, rx: Receiver<CapturedFrame>, on_first: &mut dyn FnMut(Ns)) -> Result<Option<Ns>> {
+        let mut first: Option<Ns> = None;
+        let mut last_pts = i64::MIN;
+        for cf in rx {
+            if first.is_none() {
+                on_first(cf.t);
+            }
+            let start = *first.get_or_insert(cf.t);
+            let pts = (cf.t - start).as_millis();
+            if pts <= last_pts {
+                continue; // never send non-increasing timestamps to the encoder
+            }
+            last_pts = pts;
+            let mut f = cf.frame;
+            f.set_pts(Some(pts));
+            encode::encode(&mut self.enc, &self.os, Some(&f), &mut self.octx)?;
+        }
+        encode::encode(&mut self.enc, &self.os, None, &mut self.octx)?;
+        self.octx.write_trailer().map_err(|e| Error::Media(e.to_string()))?;
+        Ok(first)
+    }
+}
+
+/// Encode frames to `path` until `rx` closes; `on_first` as for [`CameraWriter::run`].
 pub(crate) fn write_camera(
     rx: Receiver<CapturedFrame>,
     path: &Path,
     fmt: VideoFormat,
     on_first: &mut dyn FnMut(Ns),
 ) -> Result<Option<Ns>> {
-    rs_media::init();
-    let mut octx = format::output_as(path, "matroska").map_err(|e| Error::Media(e.to_string()))?;
-    let mut xo = ff::Dictionary::new();
-    xo.set("preset", "veryfast");
-    xo.set("crf", "20");
-    let tb = Rational(1, 1000);
-    let rate = Rational(fmt.fps.0 as i32, fmt.fps.1 as i32);
-    let (mut enc, os) = encode::video_encoder(&mut octx, "libx264", fmt.width, fmt.height, tb, rate, xo)?;
-    octx.write_header_with(mkv_opts())
-        .map_err(|e| Error::Media(e.to_string()))?;
-    let mut first: Option<Ns> = None;
-    let mut last_pts = i64::MIN;
-    for cf in rx {
-        if first.is_none() {
-            on_first(cf.t);
-        }
-        let start = *first.get_or_insert(cf.t);
-        let pts = (cf.t - start).as_millis();
-        if pts <= last_pts {
-            continue; // never send non-increasing timestamps to the encoder
-        }
-        last_pts = pts;
-        let mut f = cf.frame;
-        f.set_pts(Some(pts));
-        encode::encode(&mut enc, &os, Some(&f), &mut octx)?;
-    }
-    encode::encode(&mut enc, &os, None, &mut octx)?;
-    octx.write_trailer().map_err(|e| Error::Media(e.to_string()))?;
-    Ok(first)
+    CameraWriter::open(path, fmt)?.run(rx, on_first)
 }
 
 struct Fifo {
