@@ -583,3 +583,61 @@ fn camera_writer_ready_before_first_frame() {
     );
     assert_eq!(s.status().dropped_frames, 0);
 }
+
+/// A camera that holds back its first `backlog` frames and hands them out at once, like a device
+/// (or the CLI's barcode camera) that captured while the recorder was still opening its files.
+struct Backlog {
+    inner: SimCamera,
+    clock: Arc<dyn Clock>,
+    backlog: u64,
+    served: u64,
+}
+
+impl VideoCapture for Backlog {
+    fn format(&self) -> VideoFormat {
+        self.inner.format()
+    }
+    fn next_frame(&mut self) -> Result<Option<CapturedFrame>> {
+        let f = self.inner.next_frame()?;
+        if let Some(f) = &f
+            && self.served >= self.backlog
+        {
+            wait_until(&*self.clock, f.t);
+        }
+        self.served += 1;
+        Ok(f)
+    }
+}
+
+/// Windows lab (rs-cli live_record_barcode_camera under load): a backlog of camera frames at the
+/// start overflowed the 8-frame queue and one was dropped. Half a second of frames handed out at
+/// once must all be recorded.
+#[test]
+fn camera_backlog_at_start_is_not_dropped() {
+    let r = Rig::new();
+    let t0 = r.clock.now();
+    let end = secs(120.0);
+    let cam = Backlog {
+        inner: SimCamera::new(320, 180, (30, 1), t0, end),
+        clock: r.clock.clone(),
+        backlog: 15,
+        served: 0,
+    };
+    let mic = Paced {
+        inner: SimMic::new(48_000, 1, 1000.0, t0, end),
+        clock: r.clock.clone(),
+        fail_at: None,
+    };
+    let s = LiveSession::start(
+        &r.dir(),
+        &MediaSource::File(r.src.clone()),
+        Box::new(cam),
+        Box::new(mic),
+        r.clock.clone(),
+        LiveOptions::default(),
+    )
+    .unwrap();
+    r.at(t0, 1.5);
+    s.stop().unwrap();
+    assert_eq!(s.status().dropped_frames, 0);
+}
