@@ -539,19 +539,27 @@ fn stage_layers_built_once_per_layout() {
         margin_px: 16,
         opacity: 1.0,
         shape: PipShape::Rounded { radius_frac: 0.2 },
-        border: Some(Border { width_px: 4, rgb: [255, 255, 255] }),
+        border: Some(Border {
+            width_px: 4,
+            rgb: [255, 255, 255],
+        }),
         shadow: true,
         crop: Default::default(),
     };
     let mut cache = rs_app::stage::Layers::default();
-    let first = rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
+    let first =
+        rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
     for _ in 0..5 {
-        let again = rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
+        let again =
+            rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.3), false, &mut cache).unwrap();
         assert_eq!(again, first, "same picture from the cached layers");
     }
     assert_eq!(cache.builds(), 1);
     // the cached picture equals the uncached one
-    assert_eq!(rs_app::stage::compose(Some(&base), Some(&cam), &styled(0.3), false).unwrap(), first);
+    assert_eq!(
+        rs_app::stage::compose(Some(&base), Some(&cam), &styled(0.3), false).unwrap(),
+        first
+    );
     // a new layout or picture size builds again
     rs_app::stage::compose_with(Some(&base), Some(&cam), &styled(0.4), false, &mut cache).unwrap();
     assert_eq!(cache.builds(), 2);

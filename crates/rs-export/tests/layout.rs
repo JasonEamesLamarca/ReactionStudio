@@ -92,7 +92,16 @@ fn zoom_keeps_the_pip_size() {
         cam: (640, 480),
     };
     let with_zoom = |zoom: f32| {
-        let Layout::Pip { pos, margin_px, opacity, shape, border, shadow, .. } = Layout::default() else {
+        let Layout::Pip {
+            pos,
+            margin_px,
+            opacity,
+            shape,
+            border,
+            shadow,
+            ..
+        } = Layout::default()
+        else {
             unreachable!()
         };
         let l = Layout::Pip {
@@ -103,7 +112,11 @@ fn zoom_keeps_the_pip_size() {
             shape,
             border,
             shadow,
-            crop: Crop { zoom, cx: 0.5, cy: 0.5 },
+            crop: Crop {
+                zoom,
+                cx: 0.5,
+                cy: 0.5,
+            },
         };
         pip_plan(&l, &g).unwrap().pip
     };

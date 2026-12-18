@@ -100,9 +100,19 @@ mod receive_tests {
     #[test]
     fn receive_ends_only_on_again_or_eof() {
         assert!(!received(Ok(())).unwrap());
-        assert!(received(Err(ff::Error::Other { errno: ff::util::error::EAGAIN })).unwrap());
+        assert!(
+            received(Err(ff::Error::Other {
+                errno: ff::util::error::EAGAIN
+            }))
+            .unwrap()
+        );
         assert!(received(Err(ff::Error::Eof)).unwrap());
         assert!(received(Err(ff::Error::External)).is_err());
-        assert!(received(Err(ff::Error::Other { errno: ff::util::error::EIO })).is_err());
+        assert!(
+            received(Err(ff::Error::Other {
+                errno: ff::util::error::EIO
+            }))
+            .is_err()
+        );
     }
 }
