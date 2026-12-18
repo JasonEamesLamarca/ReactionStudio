@@ -85,6 +85,8 @@ export const baseResponses: Record<string, unknown> = {
   subtitles_style_set: subtitleDoc,
   transcribe_start: "job-2",
   job_cancel: null,
+  menu_update: null,
+  "plugin:app|version": "0.1.0",
 };
 
 export async function mockTauri(page: Page, overrides: Record<string, unknown> = {}) {

@@ -8,6 +8,8 @@ export const API_ERROR_CODES = ["invalid", "io", "processing", "cancelled", "bus
 export const WHISPER_MODELS = ["tiny", "base", "small"];
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 export type ApiError = { code: string; message: string };
+/** New menu labels and states, by menu item id (all optional). */
+export type MenuUpdate = { labels?: Record<string, string>; enabled?: Record<string, boolean>; checked?: Record<string, boolean> };
 
 function isApiError(e: unknown): e is ApiError {
   return typeof e === "object" && e !== null && typeof (e as ApiError).code === "string" && typeof (e as ApiError).message === "string";
@@ -141,6 +143,7 @@ export type JobFailed = { id: string; error: ApiError };
 export const api = {
   uiReady: () => invoke<void>("ui_ready"),
   stageShow: (visible: boolean) => invoke<void>("stage_show", { visible }),
+  menuUpdate: (update: MenuUpdate) => invoke<void>("menu_update", { update }),
   projectList: () => invoke<ProjectEntry[]>("project_list"),
   projectCreate: (sourcePath: string, name: string) => invoke<Project>("project_create", { sourcePath, name }),
   projectOpen: (path: string) => invoke<Project>("project_open", { path }),

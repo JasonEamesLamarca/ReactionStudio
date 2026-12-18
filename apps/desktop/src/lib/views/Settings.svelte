@@ -25,7 +25,6 @@
   }
 </script>
 
-<h1>{$t("settings.heading")}</h1>
 <div class="form">
   <label>{$t("settings.theme")}
     <select value={$settings.theme} onchange={(e) => update({ theme: (e.currentTarget as HTMLSelectElement).value as Settings["theme"] })}>

@@ -1,15 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { calls, emit, mockTauri, openDemo, status } from "./mock";
 
+const menu = (page: import("@playwright/test").Page, id: string) => emit(page, "menu://command", id);
+
 test("REC stays visible in every view while capture runs (review I1)", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
   await page.getByRole("button", { name: "Record", exact: true }).click();
   await emit(page, "record://status", status({ elapsed_ms: 3000 }));
-  await page.getByRole("link", { name: "Export" }).click();
+  await page.getByRole("tab", { name: "Export" }).click();
   await expect(page.getByTestId("rec-global")).toBeVisible();
   await expect(page.getByTestId("rec-global")).toContainText("00:03");
-  await page.getByRole("link", { name: "Settings" }).click();
+  await menu(page, "options.preferences");
   await expect(page.getByTestId("rec-global")).toBeVisible();
   await emit(page, "record://status", status({ state: "stopped" }));
   await expect(page.getByTestId("rec-global")).toBeHidden();
@@ -34,7 +36,11 @@ test("preview can be stopped, and stops when leaving the Studio (review I2)", as
   await expect.poll(async () => (await calls(page, "preview_stop")).length).toBe(1);
   await page.getByRole("button", { name: "Preview devices" }).click();
   await expect.poll(async () => (await calls(page, "preview_start")).length).toBe(2);
-  await page.getByRole("link", { name: "Export" }).click();
+  // other panels keep the preview (the stage still shows it); a dialog over the stage closes it
+  await page.getByRole("tab", { name: "Layout" }).click();
+  await page.waitForTimeout(200);
+  expect(await calls(page, "preview_stop")).toHaveLength(1);
+  await menu(page, "options.preferences");
   await expect.poll(async () => (await calls(page, "preview_stop")).length).toBe(2);
 });
 

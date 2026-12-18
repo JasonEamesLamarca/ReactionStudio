@@ -8,7 +8,7 @@ const lastOp = async (page: Page) => (await ops(page)).at(-1);
 async function openEditor(page: Page) {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("link", { name: "Export" }).click();
+  await page.getByRole("tab", { name: "Subtitles" }).click();
   await expect(page.getByRole("region", { name: "Subtitles" })).toBeVisible();
   await expect.poll(async () => (await calls(page, "subtitles_get")).length).toBeGreaterThan(0);
 }

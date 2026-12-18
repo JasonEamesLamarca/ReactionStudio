@@ -4,10 +4,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { t } from "../i18n";
   import { api, type ProjectEntry } from "../api";
-  import { attempt, openProject } from "../controller";
-  import { project, playerInfo, view } from "../stores";
-
-  const VIDEO = ["mp4", "mkv", "mov", "webm", "avi", "m4v"];
+  import { VIDEO_EXTENSIONS as VIDEO, attempt, createProject, openProject } from "../controller";
   let entries = $state<ProjectEntry[]>([]);
   let name = $state("");
   let source = $state<string | null>(null);
@@ -65,17 +62,10 @@
   }
 
   async function create() {
-    if (!source) return;
-    const p = await attempt(api.projectCreate(source, name.trim() || "Project"));
-    if (!p) return;
-    project.set(p);
-    view.set("studio");
-    const info = await attempt(api.playerOpen(p.path));
-    if (info) playerInfo.set(info);
+    if (source) await createProject(source, name);
   }
 </script>
 
-<h1>{$t("projects.heading")}</h1>
 <section aria-labelledby="new-h" class="card">
   <h2 id="new-h">{$t("projects.new")}</h2>
   <div class="row">

@@ -73,7 +73,7 @@ describe("ReactionStudio", () => {
     expect(contrast).toBeGreaterThan(0.02);
 
     // Export reaction + combined
-    await $("a=Export").click();
+    await $("button=Export").click();
     await $("label*=Reaction video").$("input").click();
     await click("Start export");
     await browser.waitUntil(async () => (await $$("li*=Done")).length >= 2, {
