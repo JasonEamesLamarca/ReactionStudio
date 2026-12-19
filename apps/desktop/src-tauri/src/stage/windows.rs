@@ -128,10 +128,12 @@ unsafe fn create(parent: HWND, controller: ICoreWebView2Controller, stage: Stage
 }
 
 /// The webview height the UI asked for, in physical pixels (0 = not reported yet).
-fn panel_px(stage: &Stage) -> i32 {
-    let css = stage.panel_css.load(Ordering::Relaxed);
-    let scale = stage.scale_milli.load(Ordering::Relaxed).max(1000) as f64 / 1000.0;
-    (css as f64 * scale).ceil() as i32
+fn panel_px(st: &State) -> i32 {
+    super::geometry::panel_physical(
+        st.stage.panel_css.load(Ordering::Relaxed),
+        0,
+        st.stage.scale_milli.load(Ordering::Relaxed),
+    )
 }
 
 /// Put the stage at the top of the app window and the webview below it (the webview takes the
@@ -141,7 +143,7 @@ unsafe fn layout(st: &mut State) {
         let mut rc: RECT = zeroed();
         GetClientRect(st.parent, &mut rc);
         let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
-        st.panel_px = panel_px(&st.stage);
+        st.panel_px = panel_px(st);
         let top = if st.shown {
             super::geometry::split(h, st.panel_px)
         } else {
@@ -233,7 +235,7 @@ unsafe extern "system" fn stage_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
 unsafe fn tick(st: &mut State) {
     let show = st.stage.visible.load(Ordering::Relaxed);
     unsafe {
-        if show != st.shown || panel_px(&st.stage) != st.panel_px {
+        if show != st.shown || panel_px(st) != st.panel_px {
             st.shown = show;
             layout(st);
         }

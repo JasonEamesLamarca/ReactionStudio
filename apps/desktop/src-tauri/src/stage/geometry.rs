@@ -42,9 +42,31 @@ pub fn split(client: i32, panel: i32) -> i32 {
     (client - panel).max(floor)
 }
 
+/// The webview height the page reported (`css` px) in physical pixels for a window at `dpi`
+/// (96 = 100 %; 0 = unknown, then the page's last reported scale `scale_milli`/1000 is used).
+/// Rounded up so the bar is never cut.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn panel_physical(css: i32, dpi: u32, scale_milli: i32) -> i32 {
+    let _ = dpi;
+    let scale = scale_milli.max(1000) as f64 / 1000.0;
+    (css as f64 * scale).ceil() as i32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Final review I2: the webview height the page reports (CSS px) becomes physical pixels at
+    /// the window's current DPI (96 = 100 %), so moving to a 150 % monitor gives it 1.5× the pixels.
+    #[test]
+    fn panel_css_becomes_physical_pixels_at_the_window_dpi() {
+        assert_eq!(panel_physical(120, 96, 1000), 120);
+        assert_eq!(panel_physical(120, 144, 1000), 180);
+        assert_eq!(panel_physical(121, 120, 1000), 152); // 151.25 rounds up: never cut the bar
+        assert_eq!(panel_physical(0, 144, 1000), 0); // not reported yet
+        // no DPI from the window: the scale the page last reported (x1000)
+        assert_eq!(panel_physical(120, 0, 1500), 180);
+    }
 
     #[test]
     fn split_gives_the_stage_what_the_panel_does_not_need() {
