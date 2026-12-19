@@ -192,11 +192,13 @@ fn pick_pixel(codec: ff::Codec, kind: EncoderKind) -> Result<format::Pixel> {
 }
 
 /// The pixel format to feed a hardware encoder that `offered` these input formats (FFmpeg's list;
-/// empty means any).
+/// empty means any). Media Foundation gets NV12 when offered: FFmpeg's h264_mf lists yuv420p too,
+/// but hardware MFTs may take NV12 only (jasonyoga's QCOM encoder: NV12 and P010).
 pub fn input_pixel(kind: EncoderKind, offered: &[format::Pixel]) -> Result<format::Pixel> {
     use format::Pixel::{NV12, YUV420P};
-    let _ = kind;
-    if offered.is_empty() || offered.contains(&YUV420P) {
+    if kind == EncoderKind::MediaFoundation && offered.contains(&NV12) {
+        Ok(NV12)
+    } else if offered.is_empty() || offered.contains(&YUV420P) {
         Ok(YUV420P)
     } else if offered.contains(&NV12) {
         Ok(NV12)
