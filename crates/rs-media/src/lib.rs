@@ -14,6 +14,11 @@ pub use source::MediaSource;
 
 use ffmpeg_next as ff;
 
+/// The FFmpeg log level named by `RS_FFMPEG_LOG` (stub, RED).
+pub fn log_level_from(_v: Option<&str>) -> Option<ff::log::Level> {
+    None
+}
+
 /// Initialise FFmpeg once with quiet logging.
 pub fn init() {
     static ONCE: std::sync::Once = std::sync::Once::new();
