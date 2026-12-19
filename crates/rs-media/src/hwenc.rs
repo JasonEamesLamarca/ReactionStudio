@@ -73,8 +73,10 @@ fn probed() -> &'static Probed {
     P.get_or_init(|| {
         crate::init();
         // An encoder that cannot open here is reported in `detail`; FFmpeg's own error lines
-        // for it would only be noise on stderr. `init` sets Error; restore that afterwards.
-        ff::log::set_level(ff::log::Level::Quiet);
+        // for it would only be noise on stderr (unless RS_FFMPEG_LOG asks for them). `init` sets
+        // Error; restore that afterwards.
+        let diag = crate::diagnostic_log_level();
+        ff::log::set_level(diag.unwrap_or(ff::log::Level::Quiet));
         let mut vaapi_device = None;
         let info = candidates()
             .iter()
@@ -96,7 +98,7 @@ fn probed() -> &'static Probed {
                 }
             })
             .collect();
-        ff::log::set_level(ff::log::Level::Error);
+        ff::log::set_level(diag.unwrap_or(ff::log::Level::Error));
         Probed { info, vaapi_device }
     })
 }
