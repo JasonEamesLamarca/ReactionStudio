@@ -71,6 +71,9 @@ impl VideoCursor {
         })
     }
 
+    /// The camera's nominal frame rate (stub, Task 1 RED).
+    pub fn set_cadence(&mut self, _fps: Option<(u32, u32)>) {}
+
     /// Media time of the frame last returned by `frame_at`.
     pub fn current_time(&self) -> Option<f64> {
         self.cur.as_ref().map(|c| c.0)
