@@ -3,6 +3,7 @@ use crate::state::{ApiError, ApiResult, AppState, OpenProject, lock};
 use rs_core::time::Ns;
 use rs_export::ExportSettings;
 use rs_media::{MediaSource, StreamKind, probe};
+use rs_project::atomic::atomic_write;
 use rs_project::format::{Project, SourceRef};
 use rs_project::store::{Index, load, save};
 use serde::{Deserialize, Serialize};
@@ -76,6 +77,44 @@ pub(crate) fn touch_index(st: &AppState, p: &Project, dir: &Path) {
     let _ = index(st).and_then(|i| i.upsert(p, dir));
 }
 
+/// The file in the config folder that names the project open when the app last ran.
+const LAST: &str = "last-project.json";
+
+#[derive(Serialize, Deserialize)]
+struct LastProject {
+    path: PathBuf,
+}
+
+/// Remember `dir` as the project to reopen at the next launch. A convenience: a failure is not
+/// fatal (the app then starts without a project).
+fn remember(st: &AppState, dir: &Path) {
+    let cfg = &st.inner.cfg.config_dir;
+    let _ = std::fs::create_dir_all(cfg);
+    if let Ok(b) = serde_json::to_vec(&LastProject { path: dir.to_path_buf() }) {
+        let _ = atomic_write(&cfg.join(LAST), &b);
+    }
+}
+
+/// The project to reopen at launch: the last one opened or created and not closed since, if its
+/// folder still holds a project.
+pub fn project_last(st: &AppState) -> ApiResult<Option<PathBuf>> {
+    let Ok(b) = std::fs::read(st.inner.cfg.config_dir.join(LAST)) else {
+        return Ok(None);
+    };
+    Ok(serde_json::from_slice::<LastProject>(&b)
+        .ok()
+        .map(|l| l.path)
+        .filter(|p| p.join("project.json").is_file()))
+}
+
+/// File › Close: the app starts without a project next time.
+pub fn project_close(st: &AppState) -> ApiResult<()> {
+    match std::fs::remove_file(st.inner.cfg.config_dir.join(LAST)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
 /// A folder name from a project name: letters, digits, spaces, `-`, `_` and `.` kept, the rest
 /// replaced by `_`, no leading dot, at most 64 characters.
 fn folder_name(name: &str) -> String {
@@ -143,6 +182,7 @@ pub fn project_create(st: &AppState, source_path: PathBuf, name: String) -> ApiR
     std::fs::create_dir_all(&dir).map_err(|e| folder_error(&dir, e))?;
     save(&dir, &p)?;
     touch_index(st, &p, &dir);
+    remember(st, &dir);
     let d = dto(&dir, &p);
     *lock(&st.inner.project) = Some(OpenProject { dir, p });
     Ok(d)
@@ -255,6 +295,7 @@ pub fn project_open(st: &AppState, path: PathBuf) -> ApiResult<ProjectDto> {
         save(&dir, &p)?;
     }
     touch_index(st, &p, &dir);
+    remember(st, &dir);
     let d = dto(&dir, &p);
     *lock(&st.inner.project) = Some(OpenProject { dir, p });
     Ok(d)

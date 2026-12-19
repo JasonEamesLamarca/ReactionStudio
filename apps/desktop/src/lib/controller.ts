@@ -5,8 +5,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, errorKey, toApiError, type PlayerCmd, type Project, type RecordStatus, type Settings } from "./api";
 import type { Command } from "./shortcuts";
 import {
-  CAMERA_PICKER_ID, MIC_PICKER_ID, banner, dialog, drawer, jobs, notice, panel, playerInfo, playerState, project, recordStatus, session,
-  settings, videoOnly,
+  CAMERA_PICKER_ID, MIC_PICKER_ID, banner, dialog, drawer, jobs, notice, panel, playerInfo, playerState, project, recent, recordStatus,
+  session, settings, videoOnly,
 } from "./stores";
 import { PANEL_ITEMS } from "./menu";
 import { locale, t } from "./i18n";
@@ -128,6 +128,38 @@ export async function openProject(path: string) {
   if (p) await show(p);
 }
 
+/** At most this many projects in File › Open Recent (as `MAX_RECENT` in menu.rs). */
+export const MAX_RECENT = 8;
+
+/** Fill File › Open Recent from the project index: folders still there, newest first. */
+export async function refreshRecent() {
+  const list = ((await attempt(api.projectList())) ?? []).filter((e) => e.exists).slice(0, MAX_RECENT);
+  recent.set(list);
+  await api.menuUpdate({ recent: list.map((e) => e.name) }).catch(() => {});
+}
+
+/** File › Open Recent › entry `n`. */
+export async function openRecent(n: number) {
+  const e = get(recent)[n];
+  if (e) await openProject(e.path);
+}
+
+/** File › Open…: pick a project folder. */
+export async function openFolder() {
+  const d = await attempt(open({ directory: true, multiple: false }));
+  if (typeof d === "string") await openProject(d);
+}
+
+/** At launch: the project that was open when the app last ran. One that no longer opens is
+ *  forgotten (the error is shown) and the window stays empty. */
+export async function reopenLast() {
+  const path = await api.projectLast().catch(() => null);
+  if (!path) return;
+  const p = await attempt(api.projectOpen(path));
+  if (p) await show(p);
+  else await api.projectClose().catch(() => {});
+}
+
 /** Make `p` the open project: the workspace (the drawer keeps its last panel), its video in
  *  the player. */
 async function show(p: Project) {
@@ -139,6 +171,7 @@ async function show(p: Project) {
   videoOnly.set(false);
   const info = await attempt(api.playerOpen(p.path));
   if (info) playerInfo.set(info);
+  await refreshRecent();
 }
 
 export const VIDEO_EXTENSIONS = ["mp4", "mkv", "mov", "webm", "avi", "m4v"];
@@ -149,14 +182,24 @@ export async function createProject(source: string, name: string) {
   if (p) await show(p);
 }
 
-/** File › New project: pick the video to react to; the project takes the file's name. */
-export async function newProject() {
-  const f = await attempt(open({ multiple: false, directory: false, filters: [{ name: get(t)("projects.video"), extensions: VIDEO_EXTENSIONS }] }));
-  if (typeof f !== "string") return;
-  await createProject(f, f.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? "");
+/** File › New project: the wizard (video, devices, create). */
+export function newProject() {
+  dialog.set("new");
 }
 
-/** File › Close project: back to the start page (refused while recording). */
+/** Pick a video file to react to (null when the dialog is cancelled). */
+export async function chooseVideo(): Promise<string | null> {
+  const f = await attempt(open({ multiple: false, directory: false, filters: [{ name: get(t)("projects.video"), extensions: VIDEO_EXTENSIONS }] }));
+  return typeof f === "string" ? f : null;
+}
+
+/** A project name from a video path: the file name without its extension. */
+export function nameFromPath(path: string): string {
+  return path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? "";
+}
+
+/** File › Close project: the empty window, and no project at the next launch (refused while
+ *  recording). */
 export async function closeProject() {
   if (get(recording)) {
     banner.set({ titleKey: "error.stopRecordingFirst", detail: "" });
@@ -168,13 +211,17 @@ export async function closeProject() {
   playerInfo.set(null);
   playerState.set(null);
   session.set("");
+  await attempt(api.projectClose());
 }
 
 export async function duplicateProject() {
   const p = get(project);
   if (!p) return;
   const name = get(t)("projects.copyName", { name: p.name });
-  if (await attempt(api.projectDuplicate(p.path, name))) notice.set(get(t)("projects.duplicated", { name }));
+  if (await attempt(api.projectDuplicate(p.path, name))) {
+    notice.set(get(t)("projects.duplicated", { name }));
+    await refreshRecent();
+  }
 }
 
 export async function archiveProject(includeSource = false) {
@@ -191,7 +238,10 @@ export async function archiveProject(includeSource = false) {
 export async function restoreProject() {
   const zip = await attempt(open({ multiple: false, directory: false, filters: [{ name: "Zip", extensions: ["zip"] }] }));
   if (typeof zip !== "string") return;
-  if (await attempt(api.projectRestore(zip))) dialog.set("projects");
+  if (await attempt(api.projectRestore(zip))) {
+    dialog.set("projects");
+    await refreshRecent();
+  }
 }
 
 export async function cancelAllJobs() {
@@ -209,6 +259,10 @@ export async function updateSettings(over: Partial<Settings>) {
 /** A click on a menu item (menu://command). */
 export function runMenu(id: string) {
   const p = get(project);
+  if (id.startsWith("file.recent.")) {
+    if (!get(recording)) void openRecent(Number(id.slice("file.recent.".length)));
+    return;
+  }
   const to = PANEL_ITEMS[id];
   if (to) {
     if (p) {
@@ -223,7 +277,8 @@ export function runMenu(id: string) {
   const s = get(settings);
   const actions: Record<string, () => unknown> = {
     "file.new": newProject,
-    "file.open": () => dialog.set("projects"),
+    "file.open": openFolder,
+    "file.manage": () => dialog.set("projects"),
     "file.close": closeProject,
     "file.duplicate": duplicateProject,
     "file.archive": () => archiveProject(false),

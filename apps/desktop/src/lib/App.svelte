@@ -5,11 +5,14 @@
   import { locale, t } from "./i18n";
   import { commandFor } from "./shortcuts";
   import { menuLabels, menuState } from "./menu";
-  import { dialog, drawer, jobs, panel, playerInfo, playerState, project, recordStatus, session, settings, updateJob, videoOnly } from "./stores";
-  import { attempt, CAPTURING, fmtTime, onStatus, previewStop, previewing, recording, runCommand, runMenu, fullscreen } from "./controller";
+  import { dialog, drawer, jobs, panel, playerInfo, playerState, project, recent, recordStatus, session, settings, updateJob, videoOnly } from "./stores";
+  import {
+    attempt, CAPTURING, fmtTime, onStatus, previewStop, previewing, recording, refreshRecent, reopenLast, runCommand, runMenu, fullscreen,
+  } from "./controller";
   import ErrorBanner from "./components/ErrorBanner.svelte";
   import Dialog from "./components/Dialog.svelte";
-  import Welcome from "./views/Welcome.svelte";
+  import Empty from "./views/Empty.svelte";
+  import NewProjectWizard from "./components/NewProjectWizard.svelte";
   import Workspace from "./views/Workspace.svelte";
   import Projects from "./views/Projects.svelte";
   import SettingsView from "./views/Settings.svelte";
@@ -32,6 +35,9 @@
       await on("menu://command", runMenu),
     );
     api.uiReady().catch(() => {});
+    // no start page (Plan 4e): File › Open Recent, then the project open when the app last ran
+    await refreshRecent();
+    await reopenLast();
     version = await getVersion().catch(() => "");
   });
   onDestroy(() => unlisten.forEach((u) => u()));
@@ -48,9 +54,10 @@
   $effect(() => {
     api.stageShow(stageShown).catch(() => {});
   });
-  // previewed devices (camera light on) close when the video is hidden; a recording goes on
+  // previewed devices (camera light on) close when the video is hidden; a recording goes on, and
+  // the New project wizard checks the devices under its dialog
   $effect(() => {
-    if (!stageShown && untrack(() => $previewing)) previewStop();
+    if (!stageShown && $dialog !== "new" && untrack(() => $previewing)) previewStop();
   });
   // the menu speaks the UI's language and follows the app's state (ADR-0010)
   $effect(() => {
@@ -67,6 +74,7 @@
       panel: $panel,
       drawerOpen: $drawer.open,
       videoOnly: $videoOnly,
+      recentCount: $recent.length,
       settings: $settings,
     });
     api.menuUpdate(st).catch(() => {});
@@ -96,9 +104,9 @@
       report();
     }
   });
-  // the header (brand, REC) shows on the start page and under dialogs; in the workspace the
-  // control bar has the REC indicator and the window title has the name
-  const showHeader = $derived(!$project || $dialog !== null || $fullscreen);
+  // the header (brand, REC) shows under dialogs and in full screen; otherwise the control bar has
+  // the REC indicator and the window title has the name
+  const showHeader = $derived($dialog !== null || $fullscreen);
 
   // the REC indicator is visible whatever is on screen whenever capture runs (spec §6)
   const capture = $derived($recording && $recordStatus && CAPTURING.includes($recordStatus.state) ? $recordStatus : null);
@@ -136,7 +144,7 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="root" class:fill={!stageShown} bind:this={root}>
+<div class="root" class:fill={!stageShown} class:no-project={!$project} bind:this={root}>
   {#if showHeader}
     <header>
       <span class="brand">{$t("app.title")}</span>
@@ -165,17 +173,19 @@
       <button type="button" onclick={() => videoOnly.set(false)}>{$t("bar.showControls")}</button>
     </div>
   {:else}
-    <main class:workspace={$project !== null}>
+    <main class:workspace={$project !== null} class:empty={!$project}>
       {#if $project}
         <Workspace />
       {:else}
-        <Welcome />
+        <Empty />
       {/if}
     </main>
   {/if}
 </div>
 
-{#if $dialog === "projects"}
+{#if $dialog === "new"}
+  <Dialog title={$t("projects.new")}><NewProjectWizard /></Dialog>
+{:else if $dialog === "projects"}
   <Dialog title={$t("projects.heading")}><Projects /></Dialog>
 {:else if $dialog === "settings"}
   <Dialog title={$t("settings.heading")}><SettingsView /></Dialog>
@@ -310,6 +320,20 @@
   }
   .root.fill {
     min-height: 100vh;
+  }
+  .root.no-project {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    min-height: 0;
+  }
+  main.empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    gap: 0;
+    min-height: 0;
   }
   main :global(h1) {
     font-size: 1.3rem;
