@@ -35,6 +35,9 @@ pub struct LiveOptions {
     pub min_free_bytes: u64,
     /// Free bytes on the volume holding the session (default: statvfs).
     pub free_space: FreeSpace,
+    /// Player events that describe where the player already is (rate, seek, play): journaled at
+    /// the session's start, before any device is read, so no frame precedes them.
+    pub initial: Vec<Event>,
 }
 
 impl Default for LiveOptions {
@@ -42,6 +45,7 @@ impl Default for LiveOptions {
         LiveOptions {
             min_free_bytes: 500 * MIB,
             free_space: Box::new(free_bytes),
+            initial: Vec::new(),
         }
     }
 }
