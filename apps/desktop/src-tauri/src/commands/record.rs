@@ -260,41 +260,38 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
         Some(d) => d,
         None => open_devices(inner, &k)?,
     };
+    // The timeline starts paused at 0 at 1×: the session journals where the player is now at its
+    // start, before any device is read. The player lock is held until the session is live, so no
+    // command slips in between.
+    let pg = lock(&inner.player);
+    let mut initial = Vec::new();
+    if let Some(p) = pg.as_ref() {
+        p.sync();
+        let s = p.state();
+        if s.rate != 1.0 {
+            initial.push(Event::Rate { rate: s.rate });
+        }
+        if s.position > Ns::ZERO {
+            initial.push(Event::Seek {
+                from: Ns::ZERO,
+                to: s.position,
+            });
+        }
+        if s.playing {
+            initial.push(Event::Play { src: s.position });
+        }
+    }
     let session = Arc::new(LiveSession::start(
         &path,
         &src,
         cam,
         Box::new(mic) as Box<dyn AudioCapture>,
         inner.clock.clone(),
-        LiveOptions::default(),
+        LiveOptions {
+            initial,
+            ..LiveOptions::default()
+        },
     )?);
-    // The timeline starts paused at 0 at 1×: journal where the player is now. The player lock is
-    // held until the session is live, so no command slips in between.
-    let pg = lock(&inner.player);
-    if let Some(p) = pg.as_ref() {
-        p.sync();
-        let s = p.state();
-        let journaled = (|| {
-            if s.rate != 1.0 {
-                session.event(Event::Rate { rate: s.rate })?;
-            }
-            if s.position > Ns::ZERO {
-                session.event(Event::Seek {
-                    from: Ns::ZERO,
-                    to: s.position,
-                })?;
-            }
-            if s.playing {
-                session.event(Event::Play { src: s.position })?;
-            }
-            Ok::<_, rs_core::Error>(())
-        })();
-        if let Err(e) = journaled {
-            drop(pg);
-            let _ = session.cancel();
-            return Err(e.into());
-        }
-    }
     inner.mirror.store(a.mirror, Ordering::Relaxed);
     *lock(&inner.cam_slot) = slot;
     *lock(&inner.rec) = Some(Recording { id, dir });

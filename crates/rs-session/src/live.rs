@@ -283,6 +283,16 @@ impl LiveSession {
         clock: Arc<dyn Clock>,
         opts: LiveOptions,
     ) -> Result<LiveSession> {
+        if let Some(ev) = opts.initial.iter().find(|e| {
+            matches!(
+                e,
+                Event::SessionStart | Event::Stop | Event::SessionPause | Event::SessionResume
+            )
+        }) {
+            return Err(Error::InvalidInput(format!(
+                "{ev:?} is recorded by the session itself"
+            )));
+        }
         let info = probe(source)?;
         let source_duration = info
             .duration
@@ -335,6 +345,10 @@ impl LiveSession {
             t: started,
             ev: Event::SessionStart,
         })?;
+        // where the player already is, before any device is read (no frame may precede it)
+        for &ev in &opts.initial {
+            jw.append(&Entry { t: started, ev })?;
+        }
 
         let sh = Arc::new(Shared {
             sd: sd.clone(),
