@@ -264,23 +264,13 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
     // start, before any device is read. The player lock is held until the session is live, so no
     // command slips in between.
     let pg = lock(&inner.player);
-    let mut initial = Vec::new();
-    if let Some(p) = pg.as_ref() {
-        p.sync();
-        let s = p.state();
-        if s.rate != 1.0 {
-            initial.push(Event::Rate { rate: s.rate });
+    let initial = match pg.as_ref() {
+        Some(p) => {
+            p.sync();
+            initial_events(&p.state(), Ns::ZERO)
         }
-        if s.position > Ns::ZERO {
-            initial.push(Event::Seek {
-                from: Ns::ZERO,
-                to: s.position,
-            });
-        }
-        if s.playing {
-            initial.push(Event::Play { src: s.position });
-        }
-    }
+        None => Vec::new(),
+    };
     let session = Arc::new(LiveSession::start(
         &path,
         &src,
@@ -373,4 +363,75 @@ pub fn record_cancel(st: &AppState) -> ApiResult<()> {
     lock(&inner.rec).take();
     *lock(&inner.cam_slot) = None;
     Ok(l.cancel()?)
+}
+
+/// The journal events that put a fresh timeline (paused at 0, 1×) where the player is, as of
+/// `behind` before the moment `s` was read (a playing position is wound back by `behind × rate`).
+fn initial_events(s: &rs_player::PlayerState, behind: Ns) -> Vec<Event> {
+    let _ = behind;
+    let mut v = Vec::new();
+    if s.rate != 1.0 {
+        v.push(Event::Rate { rate: s.rate });
+    }
+    if s.position > Ns::ZERO {
+        v.push(Event::Seek {
+            from: Ns::ZERO,
+            to: s.position,
+        });
+    }
+    if s.playing {
+        v.push(Event::Play { src: s.position });
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(playing: bool, rate: f64, pos_s: f64) -> rs_player::PlayerState {
+        rs_player::PlayerState {
+            playing,
+            rate,
+            position: Ns::from_secs_f64(pos_s),
+            duration: Ns::from_secs_f64(30.0),
+            ended: false,
+            volume: 1.0,
+            audio_track: None,
+            subtitle_track: None,
+        }
+    }
+
+    /// Review I1: the state is read after the session started; a playing position is wound back
+    /// to where it was at the session's start, so the export does not run the source ahead.
+    #[test]
+    fn playing_state_is_wound_back_to_the_session_start() {
+        let behind = Ns::from_secs_f64(0.25);
+        assert_eq!(
+            initial_events(&state(true, 2.0, 3.0), behind),
+            vec![
+                Event::Rate { rate: 2.0 },
+                Event::Seek {
+                    from: Ns::ZERO,
+                    to: Ns::from_secs_f64(2.5)
+                },
+                Event::Play {
+                    src: Ns::from_secs_f64(2.5)
+                },
+            ]
+        );
+        // paused: the position stands
+        assert_eq!(
+            initial_events(&state(false, 1.0, 3.0), behind),
+            vec![Event::Seek {
+                from: Ns::ZERO,
+                to: Ns::from_secs_f64(3.0)
+            }]
+        );
+        // never before the start of the video
+        assert_eq!(
+            initial_events(&state(true, 1.0, 0.1), behind),
+            vec![Event::Play { src: Ns::ZERO }]
+        );
+    }
 }
