@@ -185,6 +185,31 @@ fn create_and_open_project() {
     assert_ne!(q.path, p.path);
 }
 
+/// Plan 4e: the app reopens the last project at launch; File › Close forgets it.
+#[test]
+fn last_project_is_remembered_across_runs_and_forgotten_on_close() {
+    let a = app();
+    assert_eq!(project::project_last(&a.st).unwrap(), None);
+    let p = new_project(&a);
+    assert_eq!(project::project_last(&a.st).unwrap(), Some(p.path.clone()));
+    // a new run of the app over the same folders still knows it
+    let b = app_in(a.tmp);
+    assert_eq!(project::project_last(&b.st).unwrap(), Some(p.path.clone()));
+    project::project_close(&b.st).unwrap();
+    assert_eq!(project::project_last(&b.st).unwrap(), None);
+    // opening sets it again
+    project::project_open(&b.st, p.path.clone()).unwrap();
+    assert_eq!(project::project_last(&b.st).unwrap(), Some(p.path.clone()));
+}
+
+#[test]
+fn last_project_whose_folder_is_gone_is_none() {
+    let a = app();
+    let p = new_project(&a);
+    std::fs::remove_dir_all(&p.path).unwrap();
+    assert_eq!(project::project_last(&a.st).unwrap(), None);
+}
+
 #[test]
 fn project_create_missing_file_is_invalid() {
     let a = app();

@@ -60,6 +60,8 @@ export const baseResponses: Record<string, unknown> = {
   app_log_path: "/home/u/.local/share/reactionstudio/logs/reactionstudio.log",
   project_list: [{ id: project.id, name: project.name, path: project.path, updated_utc: 0, exists: true }],
   project_open: project,
+  project_last: null,
+  project_close: null,
   project_settings_set: project,
   player_open: { duration_ms: 60000, audio_tracks: [1], subtitle_tracks: [] },
   player_state: {
@@ -175,9 +177,21 @@ export async function openPanel(page: Page, name: string) {
   await page.getByRole("tab", { name }).click();
 }
 
-/** Start the app and open the Demo project into the Studio. */
+/** Start the app and open the Demo project (File › Open Recent, first entry). */
 export async function openDemo(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Open Demo" }).click();
+  await menu(page, "file.recent.0");
   await page.getByRole("region", { name: "Controls" }).waitFor();
+}
+
+/** File › New… with the wizard: the video picked by the mocked file dialog, the devices step
+ *  passed, then Create and open. */
+export async function wizardCreate(page: Page, name?: string) {
+  await menu(page, "file.new");
+  const dlg = page.getByRole("dialog", { name: "New project" });
+  await dlg.getByRole("button", { name: "Choose video…" }).click();
+  if (name !== undefined) await dlg.getByLabel("Project name").fill(name);
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await dlg.getByRole("button", { name: "Create and open" }).click();
 }

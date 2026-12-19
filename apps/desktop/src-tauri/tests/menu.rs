@@ -1,6 +1,6 @@
 //! The window menu (owner, 2026-12-17: "a drop down menu from the top using the traditional
 //! File/edit/view/jobs/options menu structure").
-use rs_app::menu::{MenuUpdate, en_labels, item_ids, table, validate_update};
+use rs_app::menu::{MAX_RECENT, MenuUpdate, en_labels, item_ids, menu_text, recent_id, table, validate_update};
 use std::collections::{HashMap, HashSet};
 
 #[test]
@@ -53,6 +53,7 @@ fn update_accepts_known_ids() {
         ]),
         enabled: HashMap::from([("file.export".into(), false)]),
         checked: HashMap::from([("view.record".into(), true)]),
+        ..Default::default()
     };
     assert!(validate_update(&table(), &u).is_ok());
 }
@@ -84,4 +85,45 @@ fn update_rejects_empty_labels() {
         ..Default::default()
     };
     assert!(validate_update(&table(), &u).is_err());
+}
+
+/// Plan 4e: File › New… (wizard), Open… (folder), Open Recent (submenu), Manage projects….
+#[test]
+fn file_menu_has_open_recent_and_manage() {
+    let t = table();
+    let file: Vec<String> = t[0].items.iter().filter(|i| !i.separator).map(|i| i.id.clone()).collect();
+    assert_eq!(&file[..4], ["file.new", "file.open", "file.recent", "file.manage"]);
+    let recent = t[0].items.iter().find(|i| i.id == "file.recent").unwrap();
+    assert!(recent.submenu && !recent.check && recent.accel.is_none());
+}
+
+#[test]
+fn update_accepts_a_recent_list_and_rejects_bad_ones() {
+    let ok = MenuUpdate {
+        recent: Some(vec!["Demo".into(), "Other".into()]),
+        ..Default::default()
+    };
+    assert!(validate_update(&table(), &ok).is_ok());
+    let empty_list = MenuUpdate {
+        recent: Some(vec![]),
+        ..Default::default()
+    };
+    assert!(validate_update(&table(), &empty_list).is_ok());
+    let too_many = MenuUpdate {
+        recent: Some((0..=MAX_RECENT).map(|n| format!("P{n}")).collect()),
+        ..Default::default()
+    };
+    assert!(validate_update(&table(), &too_many).is_err());
+    let blank = MenuUpdate {
+        recent: Some(vec![" ".into()]),
+        ..Default::default()
+    };
+    assert!(validate_update(&table(), &blank).is_err());
+    assert_eq!(recent_id(3), "file.recent.3");
+}
+
+#[test]
+fn project_names_keep_a_literal_ampersand_in_the_menu() {
+    assert_eq!(menu_text("Tom & Jerry"), "Tom && Jerry");
+    assert_eq!(menu_text("Plain"), "Plain");
 }
