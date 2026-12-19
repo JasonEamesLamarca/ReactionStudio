@@ -39,10 +39,22 @@ fn probe_is_cached() {
 fn media_foundation_gets_nv12_and_others_keep_yuv420p() {
     use ffmpeg_next::format::Pixel::{NV12, RGB24, YUV420P};
     use rs_media::hwenc::input_pixel;
-    assert_eq!(input_pixel(EncoderKind::MediaFoundation, &[NV12, YUV420P]).unwrap(), NV12);
-    assert_eq!(input_pixel(EncoderKind::MediaFoundation, &[YUV420P, NV12]).unwrap(), NV12);
-    assert_eq!(input_pixel(EncoderKind::MediaFoundation, &[YUV420P]).unwrap(), YUV420P);
-    assert_eq!(input_pixel(EncoderKind::Nvenc, &[YUV420P, NV12]).unwrap(), YUV420P);
+    assert_eq!(
+        input_pixel(EncoderKind::MediaFoundation, &[NV12, YUV420P]).unwrap(),
+        NV12
+    );
+    assert_eq!(
+        input_pixel(EncoderKind::MediaFoundation, &[YUV420P, NV12]).unwrap(),
+        NV12
+    );
+    assert_eq!(
+        input_pixel(EncoderKind::MediaFoundation, &[YUV420P]).unwrap(),
+        YUV420P
+    );
+    assert_eq!(
+        input_pixel(EncoderKind::Nvenc, &[YUV420P, NV12]).unwrap(),
+        YUV420P
+    );
     assert_eq!(input_pixel(EncoderKind::Amf, &[NV12]).unwrap(), NV12);
     assert_eq!(input_pixel(EncoderKind::Nvenc, &[]).unwrap(), YUV420P);
     assert!(input_pixel(EncoderKind::Amf, &[RGB24]).is_err());
