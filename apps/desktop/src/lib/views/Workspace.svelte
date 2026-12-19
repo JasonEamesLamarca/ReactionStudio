@@ -56,20 +56,18 @@
 <ControlBar />
 {#if $drawer.open}
   <div id="drawer" class="drawer">
-    <div
+    <!-- drag, or focus and use the arrow keys, to resize the drawer -->
+    <button
+      type="button"
       class="grip"
-      role="separator"
-      aria-orientation="horizontal"
       aria-label={$t("drawer.resize")}
-      aria-valuenow={$drawer.height}
-      aria-valuemin={DRAWER_MIN}
-      tabindex="0"
+      title={$t("drawer.resize")}
       onpointerdown={down}
       onpointermove={move}
       onpointerup={up}
       onpointercancel={up}
       onkeydown={keyResize}
-    ></div>
+    ></button>
     <div class="tabs" role="tablist" aria-label={$t("panel.label")} tabindex="-1" onkeydown={onKey}>
       {#each PANELS as p (p)}
         <button type="button" role="tab" id={`tab-${p}`} aria-selected={$panel === p} aria-controls="panel" tabindex={$panel === p ? 0 : -1}
@@ -104,11 +102,16 @@
     padding: 0 0.6rem;
   }
   .grip {
-    height: 6px;
+    display: block;
+    width: calc(100% + 1.2rem);
+    height: 8px;
     margin: 0 -0.6rem;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    border-bottom: 1px solid var(--border);
     cursor: ns-resize;
     background: var(--surface);
-    border-bottom: 1px solid var(--border);
   }
   .tabs {
     display: flex;
