@@ -37,8 +37,24 @@ below it. A menu drawn by the web page would start under the video.
   out-of-range values (gains −60…+12 dB, ducking 0…40 dB, fades 1…2000 / 10…5000 ms, −40…−5 LUFS,
   −9…0 dBTP).
 
+- **Layout A (Plan 4d, owner decision 2026-12-19)**: with a project open, the video takes the
+  window between the menu bar and one slim control bar (record / play / position, a compact mic
+  meter with the quiet-mic warning, a quick picture-in-picture picker, full screen, Panels). The
+  tabs live in a drawer under the bar, closed by default, resizable, its state (open, height, tab)
+  kept in the page's local storage. View → Panels toggles it; View → Video only (V) hides bar and
+  drawer behind a thin strip. The page reports its own height with `stage_panel(height)` (CSS px,
+  multiplied by the window's scale factor in Rust); `geometry::split` gives the stage the rest of
+  the client area, never less than `min(180, client / 2)`, and half the window until the page has
+  reported. Windows lays the stage child and the webview out with that split. Linux does it in the
+  window box's `size-allocate` handler, after GtkBox's own layout: WebKitGTK reports the page's
+  content height as its natural height, which GtkBox serves before stretching, so size requests
+  alone left the stage at its minimum (seen in the self-test).
+
 ## Consequences
 - Every option is reachable from the menu bar and from the page; no page changes hide the video.
+- The stage self-test (Linux under Xvfb, Windows in the lab VM's desktop session) checks that the
+  stage grows past half the window when the page asks for a 120 px bar, and that the webview starts
+  below it.
 - Not done: a live preview of the mix while playing (spec §9 "with live preview"). The player plays the
   source only; the mix is heard in the export. Open item for a later plan.
 - Native menus cannot be driven by the browser tests: Playwright sends `menu://command` and checks
