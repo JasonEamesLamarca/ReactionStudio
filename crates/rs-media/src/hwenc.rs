@@ -182,19 +182,26 @@ struct Core {
     up: Option<vaapi::Upload>,
 }
 
-fn pick_pixel(codec: ff::Codec) -> Result<format::Pixel> {
-    use format::Pixel::{NV12, YUV420P};
+fn pick_pixel(codec: ff::Codec, kind: EncoderKind) -> Result<format::Pixel> {
     let v = codec.video().map_err(fferr)?;
     let fm: Vec<format::Pixel> = v.formats().map(|i| i.collect()).unwrap_or_default();
-    if fm.is_empty() || fm.contains(&YUV420P) {
+    input_pixel(kind, &fm).map_err(|e| match e {
+        Error::Unsupported(m) => Error::Unsupported(format!("encoder '{}': {m}", codec.name())),
+        e => e,
+    })
+}
+
+/// The pixel format to feed a hardware encoder that `offered` these input formats (FFmpeg's list;
+/// empty means any).
+pub fn input_pixel(kind: EncoderKind, offered: &[format::Pixel]) -> Result<format::Pixel> {
+    use format::Pixel::{NV12, YUV420P};
+    let _ = kind;
+    if offered.is_empty() || offered.contains(&YUV420P) {
         Ok(YUV420P)
-    } else if fm.contains(&NV12) {
+    } else if offered.contains(&NV12) {
         Ok(NV12)
     } else {
-        Err(Error::Unsupported(format!(
-            "encoder '{}' takes neither yuv420p nor nv12",
-            codec.name()
-        )))
+        Err(Error::Unsupported("takes neither yuv420p nor nv12".into()))
     }
 }
 
@@ -260,7 +267,7 @@ fn open_core(
                     return Err(Error::Unsupported("VA-API is Linux only".into()));
                 }
             } else {
-                sw_pix = pick_pixel(codec)?;
+                sw_pix = pick_pixel(codec, kind)?;
                 ctx.set_format(sw_pix);
             }
         }
