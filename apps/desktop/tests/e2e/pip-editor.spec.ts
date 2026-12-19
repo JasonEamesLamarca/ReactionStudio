@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { calls, mockTauri, openDemo, project } from "./mock";
+import { calls, mockTauri, openDemo, project, openPanel } from "./mock";
 
 type Pip = { shape: unknown; border: unknown; shadow: boolean; crop: { zoom: number; cx: number; cy: number } };
 const lastLayout = async (page: Parameters<typeof calls>[0]) => {
@@ -10,7 +10,7 @@ const lastLayout = async (page: Parameters<typeof calls>[0]) => {
 test("PiP style controls save shape, border, shadow, zoom and pan", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("tab", { name: "Layout" }).click();
+  await openPanel(page, "Layout");
   await page.getByLabel("Shape").selectOption("Circle");
   await expect.poll(async () => ((await lastLayout(page)) as { Pip: Pip } | undefined)?.Pip?.shape).toBe("Circle");
   await page.getByLabel("Shape").selectOption("Rounded");
@@ -31,7 +31,7 @@ test("PiP style controls save shape, border, shadow, zoom and pan", async ({ pag
 test("side by side and split are selectable", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("tab", { name: "Layout" }).click();
+  await openPanel(page, "Layout");
   await page.getByRole("radio", { name: "Side by side" }).check();
   await expect.poll(() => lastLayout(page)).toBe("SideBySide");
   await page.getByRole("radio", { name: "Split screen" }).check();
@@ -42,7 +42,7 @@ test("layout presets are saved, applied and deleted", async ({ page }) => {
   // saves answer with a split layout, so the store holds Split after the first save
   await mockTauri(page, { project_settings_set: { ...project, export: { ...project.export, layout: "Split" } } });
   await openDemo(page);
-  await page.getByRole("tab", { name: "Layout" }).click();
+  await openPanel(page, "Layout");
   await page.getByRole("radio", { name: "Split screen" }).check();
   await page.getByLabel("Preset name").fill("Halves");
   await page.getByRole("button", { name: "Save preset" }).click();

@@ -86,6 +86,9 @@ async function chooseDevice(id: string) {
   if (get(recording)) await recordStop();
   dialog.set(null);
   panel.set("record");
+  // the picker is in the drawer (Layout A): show it
+  videoOnly.set(false);
+  drawer.update((d) => ({ ...d, open: true }));
   focusLater(id);
 }
 
@@ -125,14 +128,15 @@ export async function openProject(path: string) {
   if (p) await show(p);
 }
 
-/** Make `p` the open project: the workspace on the Record panel, its video in the player. */
+/** Make `p` the open project: the workspace (the drawer keeps its last panel), its video in
+ *  the player. */
 async function show(p: Project) {
   project.set(p);
   playerInfo.set(null);
   playerState.set(null);
   session.set(p.sessions.at(-1) ?? "");
   dialog.set(null);
-  panel.set("record");
+  videoOnly.set(false);
   const info = await attempt(api.playerOpen(p.path));
   if (info) playerInfo.set(info);
 }

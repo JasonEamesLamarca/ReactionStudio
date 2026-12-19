@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { menu, mockTauri, openDemo } from "./mock";
+import { menu, mockTauri, openDemo, openPanel } from "./mock";
 
 async function noSeriousViolations(page: Page) {
   const r = await new AxeBuilder({ page }).analyze();
@@ -21,7 +21,7 @@ for (const tab of ["Recording", "Layout", "Audio mix", "Subtitles", "Export", "J
   test(`the ${tab} panel has no serious or critical axe violations`, async ({ page }) => {
     await mockTauri(page);
     await openDemo(page);
-    await page.getByRole("tab", { name: tab }).click();
+    await openPanel(page, tab);
     await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
     await noSeriousViolations(page);
   });

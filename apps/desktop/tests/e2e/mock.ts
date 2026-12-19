@@ -169,6 +169,12 @@ export async function calls(page: Page, cmd: string): Promise<Call[]> {
   return all.filter((c) => c.cmd === cmd);
 }
 
+/** Show a panel: open the drawer if it is closed (Layout A), then choose the tab. */
+export async function openPanel(page: Page, name: string) {
+  if ((await page.getByRole("tablist").count()) === 0) await page.getByRole("button", { name: "Panels" }).click();
+  await page.getByRole("tab", { name }).click();
+}
+
 /** Start the app and open the Demo project into the Studio. */
 export async function openDemo(page: Page) {
   await page.goto("/");

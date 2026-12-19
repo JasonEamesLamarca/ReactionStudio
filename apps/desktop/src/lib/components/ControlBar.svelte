@@ -109,6 +109,9 @@
         {st.state === "paused" ? $t("record.paused") : st.state === "starting" ? $t("record.starting") : $t("record.rec")}
         <span class="time" aria-label={$t("record.elapsed")}>{fmtTime(st.elapsed_ms)}</span>
       </p>
+      {#if st.dropped_frames > 0}
+        <p class="dropped">{$t("record.dropped", { n: st.dropped_frames })}</p>
+      {/if}
     {/if}
   </div>
   <div class="group transport">
@@ -201,6 +204,11 @@
     font-weight: 700;
     color: var(--rec);
     white-space: nowrap;
+  }
+  .dropped {
+    margin: 0;
+    white-space: nowrap;
+    color: var(--rec);
   }
   .time {
     font-variant-numeric: tabular-nums;

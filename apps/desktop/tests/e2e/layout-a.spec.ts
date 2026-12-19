@@ -82,5 +82,5 @@ test("while recording with the drawer closed, the bar shows REC, the timer and S
   const bar = page.getByRole("region", { name: "Controls" });
   await expect(bar.getByTestId("rec")).toContainText("00:12");
   await expect(bar.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
-  await expect(bar.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Pause recording", exact: true })).toBeVisible();
 });

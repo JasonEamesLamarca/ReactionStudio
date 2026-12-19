@@ -37,7 +37,6 @@
   </div>
   {#if live && st}
     <p class="stats">
-      <span>{$t("record.dropped", { n: st.dropped_frames })}</span>
       <span>{$t("record.freeDisk", { size: fmtBytes(st.free_bytes) })}</span>
     </p>
   {/if}
