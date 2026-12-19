@@ -1,4 +1,4 @@
-export type Command = "playPause" | "back5" | "forward5" | "stepBack" | "stepForward" | "record" | "sessionPause" | "fullscreen" | "exitFullscreen";
+export type Command = "playPause" | "back5" | "forward5" | "stepBack" | "stepForward" | "record" | "sessionPause" | "fullscreen" | "exitFullscreen" | "videoOnly";
 
 export type KeyInput = { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; tag?: string };
 
@@ -11,6 +11,7 @@ const MAP: Record<string, Command> = {
   r: "record",
   p: "sessionPause",
   f: "fullscreen",
+  v: "videoOnly",
 };
 
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);

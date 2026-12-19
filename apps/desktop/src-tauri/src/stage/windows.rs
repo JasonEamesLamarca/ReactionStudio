@@ -48,6 +48,8 @@ struct State {
     /// The last frame painted, kept to repaint when no new frame came.
     last: Option<BgraFrame>,
     shown: bool,
+    /// The webview height (physical px) the last layout used.
+    panel_px: i32,
     #[cfg(feature = "selftest")]
     ticks: u32,
 }
@@ -107,6 +109,7 @@ unsafe fn create(parent: HWND, controller: ICoreWebView2Controller, stage: Stage
             controller,
             last: None,
             shown,
+            panel_px: 0,
             #[cfg(feature = "selftest")]
             ticks: 0,
         }))
@@ -124,10 +127,11 @@ unsafe fn create(parent: HWND, controller: ICoreWebView2Controller, stage: Stage
     Ok(())
 }
 
-/// Height of the stage in a client area `h` pixels high: the top half, as GTK shares the Linux
-/// window between two expanding children.
-fn stage_height(h: i32) -> i32 {
-    h.max(0) / 2
+/// The webview height the UI asked for, in physical pixels (0 = not reported yet).
+fn panel_px(stage: &Stage) -> i32 {
+    let css = stage.panel_css.load(Ordering::Relaxed);
+    let scale = stage.scale_milli.load(Ordering::Relaxed).max(1000) as f64 / 1000.0;
+    (css as f64 * scale).ceil() as i32
 }
 
 /// Put the stage at the top of the app window and the webview below it (the webview takes the
@@ -137,7 +141,8 @@ unsafe fn layout(st: &mut State) {
         let mut rc: RECT = zeroed();
         GetClientRect(st.parent, &mut rc);
         let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
-        let top = if st.shown { stage_height(h) } else { 0 };
+        st.panel_px = panel_px(&st.stage);
+        let top = if st.shown { super::geometry::split(h, st.panel_px) } else { 0 };
         SetWindowPos(st.child, null_mut(), 0, 0, w, top, SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(st.child, if st.shown { SW_SHOWNA } else { SW_HIDE });
         let bounds = if st.host == st.parent {
@@ -224,7 +229,7 @@ unsafe extern "system" fn stage_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
 unsafe fn tick(st: &mut State) {
     let show = st.stage.visible.load(Ordering::Relaxed);
     unsafe {
-        if show != st.shown {
+        if show != st.shown || panel_px(&st.stage) != st.panel_px {
             st.shown = show;
             layout(st);
         }

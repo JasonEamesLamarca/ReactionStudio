@@ -23,6 +23,11 @@ pub struct Stage {
     pub area_height: Arc<AtomicI32>,
     /// Whether the drawing area is shown (the UI hides it outside the Studio view).
     pub visible: Arc<AtomicBool>,
+    /// Height the webview below the stage asks for, in CSS pixels (Layout A); 0 = not reported.
+    pub panel_css: Arc<AtomicI32>,
+    /// The window's display scale × 1000 when `panel_css` was set (Windows lays out in physical
+    /// pixels; GTK in logical ones).
+    pub scale_milli: Arc<AtomicI32>,
     /// Centre pixel (R, G, B) of the area as last read back from the screen (selftest only).
     #[cfg(feature = "selftest")]
     pub center_rgb: Arc<std::sync::Mutex<Option<[u8; 3]>>>,

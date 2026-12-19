@@ -72,10 +72,18 @@ pub(super) fn attach<R: tauri::Runtime>(
 
     #[cfg(feature = "selftest")]
     let (center, mut ticks) = (stage.center_rgb.clone(), 0u32);
+    let panel = stage.panel_css.clone();
+    let mut applied: Option<(bool, i32, i32)> = None;
     glib::timeout_add_local(TICK, move || {
         let show = visible.load(Ordering::Relaxed);
         if area.is_visible() != show {
             area.set_visible(show);
+        }
+        // Layout A: the webview keeps the height the UI asks for and the stage takes the rest
+        let want = (show, panel.load(Ordering::Relaxed), vbox.allocated_height());
+        if applied != Some(want) {
+            applied = Some(want);
+            size_webview(&vbox, &area, want.0, want.1);
         }
         area.queue_draw();
         #[cfg(feature = "selftest")]
@@ -88,6 +96,32 @@ pub(super) fn attach<R: tauri::Runtime>(
         glib::ControlFlow::Continue
     });
     Ok(())
+}
+
+/// Pack the webview (every child of the window box but the menu bar and the stage) to the
+/// height the UI asked for while the stage shows; otherwise let it fill the window as before.
+/// GTK sizes are logical pixels, the same as the webview's CSS pixels.
+fn size_webview(vbox: &gtk::Box, area: &gtk::DrawingArea, show: bool, panel_css: i32) {
+    let menu: i32 = vbox
+        .children()
+        .iter()
+        .filter(|c| c.is::<gtk::MenuBar>())
+        .map(|c| c.allocated_height())
+        .sum();
+    let client = vbox.allocated_height() - menu;
+    let sized = show && panel_css > 0;
+    let height = if sized {
+        client - super::geometry::split(client, panel_css)
+    } else {
+        -1
+    };
+    for c in vbox.children() {
+        if c.is::<gtk::MenuBar>() || c == *area.upcast_ref::<gtk::Widget>() {
+            continue;
+        }
+        vbox.set_child_packing(&c, !sized, true, 0, gtk::PackType::Start);
+        c.set_size_request(-1, height.max(-1));
+    }
 }
 
 /// Read back the on-screen centre pixel of the area.

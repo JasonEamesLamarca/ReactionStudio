@@ -4,7 +4,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, errorKey, toApiError, type PlayerCmd, type Project, type RecordStatus, type Settings } from "./api";
 import type { Command } from "./shortcuts";
-import { CAMERA_PICKER_ID, MIC_PICKER_ID, banner, dialog, jobs, notice, panel, playerInfo, playerState, project, recordStatus, session, settings } from "./stores";
+import {
+  CAMERA_PICKER_ID, MIC_PICKER_ID, banner, dialog, drawer, jobs, notice, panel, playerInfo, playerState, project, recordStatus, session,
+  settings, videoOnly,
+} from "./stores";
 import { PANEL_ITEMS } from "./menu";
 import { locale, t } from "./i18n";
 
@@ -207,6 +210,9 @@ export function runMenu(id: string) {
     if (p) {
       dialog.set(null);
       panel.set(to);
+      // a panel chosen from the menu shows: open the drawer and the controls
+      drawer.update((d) => ({ ...d, open: true }));
+      videoOnly.set(false);
     }
     return;
   }
@@ -219,6 +225,8 @@ export function runMenu(id: string) {
     "file.archive": () => archiveProject(false),
     "file.restore": restoreProject,
     "view.fullscreen": toggleFullscreen,
+    "view.panels": () => p && drawer.update((d) => ({ ...d, open: !d.open })),
+    "view.videoOnly": () => p && videoOnly.update((v) => !v),
     "record.preview": () => (get(previewing) ? previewStop() : previewStart()),
     "record.toggle": () => p && recordToggle(),
     "record.pause": sessionPause,
@@ -335,6 +343,7 @@ export function runCommand(c: Command) {
     sessionPause,
     fullscreen: toggleFullscreen,
     exitFullscreen,
+    videoOnly: () => videoOnly.update((v) => !v),
   };
   actions[c]();
 }

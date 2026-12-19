@@ -26,9 +26,39 @@ pub fn area_px(logical: (f64, f64), scale: f64) -> (i32, i32) {
     )
 }
 
+/// Smallest stage height (px) while the webview asks for more than its share of the window.
+pub const MIN_STAGE: i32 = 180;
+
+/// Height of the stage in a client area `client` pixels high when the webview below it asks for
+/// `panel` pixels (Layout A, ADR-0010). `panel <= 0` (not reported yet) splits the area in half.
+/// The stage never gets less than [`MIN_STAGE`], or half the area when the window is shorter
+/// than twice that; the webview scrolls what does not fit.
+pub fn split(client: i32, panel: i32) -> i32 {
+    let client = client.max(0);
+    if panel <= 0 {
+        return client / 2;
+    }
+    let floor = MIN_STAGE.min(client / 2);
+    (client - panel).max(floor)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_gives_the_stage_what_the_panel_does_not_need() {
+        assert_eq!(split(800, 120), 680);
+        assert_eq!(split(800, 0), 400); // not reported yet: half and half
+        assert_eq!(split(800, -5), 400);
+    }
+
+    #[test]
+    fn split_keeps_a_minimum_stage() {
+        assert_eq!(split(400, 300), 180);
+        assert_eq!(split(100, 80), 50); // window shorter than 2 x MIN_STAGE: half
+        assert_eq!(split(0, 50), 0);
+    }
 
     #[test]
     fn fit_letterboxes_wide_into_tall() {

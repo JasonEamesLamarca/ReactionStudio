@@ -21,6 +21,10 @@ export type MenuInputs = {
   previewing: boolean;
   jobsRunning: boolean;
   panel: Panel;
+  /** The drawer of panels is open (Layout A). */
+  drawerOpen?: boolean;
+  /** View → Video only is on. */
+  videoOnly?: boolean;
   settings: Pick<Settings, "theme" | "advanced" | "auto_transcribe">;
 };
 
@@ -69,6 +73,8 @@ export function menuState(i: MenuInputs): { enabled: Record<string, boolean>; ch
     "jobs.cancelAll": i.jobsRunning,
   });
   for (const [id] of Object.entries(PANEL_ITEMS)) enabled[id] = p;
+  enabled["view.panels"] = p;
+  enabled["view.videoOnly"] = p;
   const checked: Record<string, boolean> = {
     "options.advanced": i.settings.advanced,
     "options.autoTranscribe": i.settings.auto_transcribe,
@@ -76,6 +82,10 @@ export function menuState(i: MenuInputs): { enabled: Record<string, boolean>; ch
     "options.themeLight": i.settings.theme === "light",
     "options.themeDark": i.settings.theme === "dark",
   };
-  for (const [id, panel] of Object.entries(PANEL_ITEMS)) if (id.startsWith("view.")) checked[id] = p && i.panel === panel;
+  // a panel is ticked while it shows: drawer open and the controls not hidden
+  const panelShown = p && (i.drawerOpen ?? true) && !i.videoOnly;
+  for (const [id, panel] of Object.entries(PANEL_ITEMS)) if (id.startsWith("view.")) checked[id] = panelShown && i.panel === panel;
+  checked["view.panels"] = p && (i.drawerOpen ?? true);
+  checked["view.videoOnly"] = p && !!i.videoOnly;
   return { enabled, checked };
 }
