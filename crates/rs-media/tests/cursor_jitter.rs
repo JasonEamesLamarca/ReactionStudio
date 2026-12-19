@@ -32,6 +32,9 @@ fn camera_mkv(dir: &Path, name: &str, fps: u32, n: u32) -> PathBuf {
         &setpts,
         "-fps_mode",
         "passthrough",
+        // else the encoder runs at 1/fps and the times come out rounded, not cut down
+        "-enc_time_base:v",
+        "1/1000",
         "-c:v",
         "libx264",
         "-bf",
