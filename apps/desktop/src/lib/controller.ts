@@ -131,15 +131,25 @@ export async function openProject(path: string) {
 /** At most this many projects in File › Open Recent (as `MAX_RECENT` in menu.rs). */
 export const MAX_RECENT = 8;
 
+// A click on File › Open Recent can arrive before the list is first loaded: it waits for it.
+let recentLoaded!: () => void;
+let recentLoad: Promise<void> = new Promise((r) => (recentLoaded = r));
+
 /** Fill File › Open Recent from the project index: folders still there, newest first. */
 export async function refreshRecent() {
-  const list = ((await attempt(api.projectList())) ?? []).filter((e) => e.exists).slice(0, MAX_RECENT);
-  recent.set(list);
-  await api.menuUpdate({ recent: list.map((e) => e.name) }).catch(() => {});
+  const load = (async () => {
+    const list = ((await attempt(api.projectList())) ?? []).filter((e) => e.exists).slice(0, MAX_RECENT);
+    recent.set(list);
+    await api.menuUpdate({ recent: list.map((e) => e.name) }).catch(() => {});
+  })();
+  recentLoad = load;
+  await load;
+  recentLoaded();
 }
 
 /** File › Open Recent › entry `n`. */
 export async function openRecent(n: number) {
+  await recentLoad;
   const e = get(recent)[n];
   if (e) await openProject(e.path);
 }
