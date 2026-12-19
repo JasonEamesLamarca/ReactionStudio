@@ -31,3 +31,31 @@ fn probe_is_cached() {
     rs_media::init();
     assert!(std::ptr::eq(probe(), probe()));
 }
+
+/// jasonyoga (Snapdragon, 2026-12-19, RS_FFMPEG_LOG=verbose): the QCOM hardware MFT offers NV12 and
+/// P010 input only, so h264_mf fed yuv420p failed with "format negotiation failed (1/0)" although
+/// FFmpeg's h264_mf lists both nv12 and yuv420p. Media Foundation gets NV12 whenever it is offered.
+#[test]
+fn media_foundation_gets_nv12_and_others_keep_yuv420p() {
+    use ffmpeg_next::format::Pixel::{NV12, RGB24, YUV420P};
+    use rs_media::hwenc::input_pixel;
+    assert_eq!(
+        input_pixel(EncoderKind::MediaFoundation, &[NV12, YUV420P]).unwrap(),
+        NV12
+    );
+    assert_eq!(
+        input_pixel(EncoderKind::MediaFoundation, &[YUV420P, NV12]).unwrap(),
+        NV12
+    );
+    assert_eq!(
+        input_pixel(EncoderKind::MediaFoundation, &[YUV420P]).unwrap(),
+        YUV420P
+    );
+    assert_eq!(
+        input_pixel(EncoderKind::Nvenc, &[YUV420P, NV12]).unwrap(),
+        YUV420P
+    );
+    assert_eq!(input_pixel(EncoderKind::Amf, &[NV12]).unwrap(), NV12);
+    assert_eq!(input_pixel(EncoderKind::Nvenc, &[]).unwrap(), YUV420P);
+    assert!(input_pixel(EncoderKind::Amf, &[RGB24]).is_err());
+}

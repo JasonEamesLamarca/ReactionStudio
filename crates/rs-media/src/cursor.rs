@@ -27,9 +27,15 @@ pub struct VideoCursor {
     pub width: u32,
     pub height: u32,
     pub fps: Option<(u32, u32)>,
+    /// Nominal frame period (s) for smoothing decoded times, see [`VideoCursor::set_cadence`].
+    cadence: Option<f64>,
+    /// Smoothing anchor: raw time of the first frame of the current run, frames since then.
+    anchor: Option<(f64, u64)>,
 }
 
 const EPS: f64 = 0.0005;
+/// A frame whose time is this close to where the cadence puts it gets the cadence's time.
+const JITTER_S: f64 = 0.002;
 /// Forward jumps longer than this seek instead of decoding through.
 const SKIP_S: f64 = 2.0;
 
@@ -68,7 +74,35 @@ impl VideoCursor {
             width,
             height,
             fps,
+            cadence: None,
+            anchor: None,
         })
+    }
+
+    /// Smooth decoded times onto the nominal frame rate `fps`. The camera file keeps whole
+    /// milliseconds cut down from the capture times, 0-1 ms early by a different amount on each
+    /// frame; picking frames by those times against a 30 fps output grid shows a frame twice and
+    /// skips its neighbour whenever the camera's phase is within ~1 ms of the grid. A frame within
+    /// 2 ms of where the cadence puts it gets the cadence's time; any other frame (a camera off its
+    /// nominal rate, a gap) keeps its own time and starts a new run. `None` turns smoothing off.
+    pub fn set_cadence(&mut self, fps: Option<(u32, u32)>) {
+        self.cadence = fps
+            .filter(|f| f.0 > 0 && f.1 > 0)
+            .map(|(n, d)| d as f64 / n as f64);
+        self.anchor = None;
+    }
+
+    fn smooth(&mut self, raw: f64) -> f64 {
+        let Some(period) = self.cadence else { return raw };
+        if let Some((a, n)) = self.anchor {
+            let at = a + (n + 1) as f64 * period;
+            if (raw - at).abs() <= JITTER_S {
+                self.anchor = Some((a, n + 1));
+                return at;
+            }
+        }
+        self.anchor = Some((raw, 0));
+        raw
     }
 
     /// Media time of the frame last returned by `frame_at`.
@@ -80,7 +114,8 @@ impl VideoCursor {
         loop {
             let mut f = frame::Video::empty();
             if self.dec.receive_frame(&mut f).is_ok() {
-                let t = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb - self.start;
+                let raw = f.timestamp().or(f.pts()).unwrap_or(0) as f64 * self.tb - self.start;
+                let t = self.smooth(raw);
                 if let Some(d) = self.display.as_mut() {
                     f = d.run(&f, self.width, self.height)?;
                 }
@@ -112,6 +147,7 @@ impl VideoCursor {
         let us = ((t.max(0.0) + self.start) * 1e6) as i64;
         self.ictx.seek(us, ..us + 1).map_err(me)?;
         self.dec.flush();
+        self.anchor = None;
         self.cur = None;
         self.next = None;
         self.eof = false;

@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { calls, emit, mockTauri, openDemo } from "./mock";
+import { calls, emit, mockTauri, openDemo, openPanel } from "./mock";
 
 test("the progress bar follows job://progress and cancel calls job_cancel", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("tab", { name: "Export" }).click();
+  await openPanel(page, "Export");
   await page.getByRole("button", { name: "Start export" }).click();
   await expect.poll(async () => (await calls(page, "export_start")).length).toBe(1);
   const [start] = await calls(page, "export_start");
@@ -24,7 +24,7 @@ test("the progress bar follows job://progress and cancel calls job_cancel", asyn
 test("the encoder choice lists usable hardware encoders and is saved in the project", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("tab", { name: "Export" }).click();
+  await openPanel(page, "Export");
   const sel = page.getByLabel("Video encoder");
   const options = await sel.locator("option").allTextContents();
   expect(options).toEqual(["Automatic (hardware when it works)", "Software (x264)", "h264_nvenc"]);
@@ -38,7 +38,7 @@ test("the encoder choice lists usable hardware encoders and is saved in the proj
 test("Start export is disabled while an export runs, so a second click starts nothing", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("tab", { name: "Export" }).click();
+  await openPanel(page, "Export");
   const start = page.getByRole("button", { name: "Start export" });
   await start.click();
   await expect.poll(async () => (await calls(page, "export_start")).length).toBe(1);

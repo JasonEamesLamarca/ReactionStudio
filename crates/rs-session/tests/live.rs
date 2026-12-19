@@ -641,3 +641,44 @@ fn camera_backlog_at_start_is_not_dropped() {
     s.stop().unwrap();
     assert_eq!(s.status().dropped_frames, 0);
 }
+
+/// Review C1 race (Windows lab, 1 in 5 runs): the app journaled the player state after the session
+/// was live, so a camera frame could arrive first and the export opened on the source's first
+/// frame before jumping to where the video was playing. `journal_at_start` stamps the player
+/// state with the session's start time, even when called later: the first segment plays from there.
+#[test]
+fn initial_player_state_is_journaled_before_the_first_frame() {
+    use rs_session::timeline::SegKind;
+    let r = Rig::new();
+    let s = r.start(None, LiveOptions::default());
+    // as the app does: the player is read once the session is live, later than its start
+    std::thread::sleep(Duration::from_millis(300));
+    s.journal_at_start(&[
+        Event::Rate { rate: 2.0 },
+        Event::Seek {
+            from: Ns::ZERO,
+            to: secs(2.0),
+        },
+        Event::Play { src: secs(2.0) },
+    ])
+    .unwrap();
+    assert!(s.journal_at_start(&[Event::Stop]).is_err());
+    std::thread::sleep(Duration::from_millis(500));
+    s.stop().unwrap();
+    let sd = SessionDir { root: r.dir() };
+    let j = read_journal(&sd.journal()).unwrap();
+    let evs: Vec<&Event> = j.iter().map(|e| &e.ev).collect();
+    assert_eq!(evs[0], &Event::SessionStart, "{evs:?}");
+    assert!(
+        j[1..4].iter().all(|e| e.t == j[0].t),
+        "initial state not at the start: {j:?}"
+    );
+    let dur = secs(30.0);
+    let tl = reconstruct(&j, dur).unwrap();
+    let first = &tl.segments[0];
+    assert!(
+        matches!(first.kind, SegKind::Play { rate, src_start } if rate == 2.0 && src_start >= secs(2.0)),
+        "{:?}",
+        tl.segments
+    );
+}

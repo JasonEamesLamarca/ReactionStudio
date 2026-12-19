@@ -36,6 +36,8 @@
       { "id": "view.export", "label": "panel.export", "check": true },
       { "id": "view.jobs", "label": "panel.jobs", "check": true },
       { "separator": true },
+      { "id": "view.panels", "label": "menu.view.panels", "check": true },
+      { "id": "view.videoOnly", "label": "menu.view.videoOnly", "check": true },
       { "id": "view.fullscreen", "label": "menu.view.fullscreen", "accel": "F11" }
     ]
   },

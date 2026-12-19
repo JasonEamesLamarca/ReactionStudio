@@ -3,6 +3,7 @@
   import { api, type Corner, type Crop, type Layout, type Pip, type PipShape } from "../api";
   import { project, settings } from "../stores";
   import { attempt } from "../controller";
+  import { saveLayout } from "../layoutEdit";
 
   const DEFAULT_CROP: Crop = { zoom: 1, cx: 0.5, cy: 0.5 };
   const DEFAULT_PIP: Pip = {
@@ -29,20 +30,8 @@
   const presets = $derived($settings.layout_presets ?? []);
   let presetName = $state("");
   let chosenPreset = $state("");
-  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  function save(l: Layout) {
-    const p = $project;
-    if (!p) return;
-    project.set({ ...p, export: { ...p.export, layout: l } });
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const cur = $project;
-      if (!cur) return;
-      const r = await attempt(api.projectSettingsSet(cur.export));
-      if (r) project.set(r);
-    }, 250);
-  }
+  const save = saveLayout;
   const setPip = (over: Partial<Pip>) => save({ Pip: { ...pip, ...over } });
   const setCrop = (over: Partial<Crop>) => setPip({ crop: { ...crop, ...over } });
   function setShape(name: string) {

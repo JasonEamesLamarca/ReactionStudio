@@ -482,6 +482,38 @@ impl LiveSession {
         Ok(LiveSession { sh })
     }
 
+    /// When the session started (session clock): the timeline begins paused at 0, 1×, here.
+    pub fn started_at(&self) -> Ns {
+        self.sh.started
+    }
+
+    /// Journal where the player already was when the session started (rate, seek, play), stamped
+    /// with the start time so that no captured frame precedes them. Call it right after `start`,
+    /// before any other event.
+    pub fn journal_at_start(&self, evs: &[Event]) -> Result<()> {
+        if let Some(ev) = evs.iter().find(|e| {
+            matches!(
+                e,
+                Event::SessionStart | Event::Stop | Event::SessionPause | Event::SessionResume
+            )
+        }) {
+            return Err(Error::InvalidInput(format!(
+                "{ev:?} is recorded by the session itself"
+            )));
+        }
+        let mut j = lock(&self.sh.journal);
+        let jw = j
+            .as_mut()
+            .ok_or_else(|| Error::InvalidInput("the session has stopped".into()))?;
+        for &ev in evs {
+            jw.append(&Entry {
+                t: self.sh.started,
+                ev,
+            })?;
+        }
+        Ok(())
+    }
+
     /// Journal a player event now (session clock). Session markers have their own methods.
     pub fn event(&self, ev: Event) -> Result<()> {
         if matches!(

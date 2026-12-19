@@ -5,7 +5,7 @@
   import { locale, t } from "./i18n";
   import { commandFor } from "./shortcuts";
   import { menuLabels, menuState } from "./menu";
-  import { dialog, jobs, panel, playerInfo, playerState, project, recordStatus, session, settings, updateJob } from "./stores";
+  import { dialog, drawer, jobs, panel, playerInfo, playerState, project, recordStatus, session, settings, updateJob, videoOnly } from "./stores";
   import { attempt, CAPTURING, fmtTime, onStatus, previewStop, previewing, recording, runCommand, runMenu, fullscreen } from "./controller";
   import ErrorBanner from "./components/ErrorBanner.svelte";
   import Dialog from "./components/Dialog.svelte";
@@ -65,10 +65,40 @@
       previewing: $previewing,
       jobsRunning: $jobs.some((j) => j.state === "running"),
       panel: $panel,
+      drawerOpen: $drawer.open,
+      videoOnly: $videoOnly,
       settings: $settings,
     });
     api.menuUpdate(st).catch(() => {});
   });
+
+  // Layout A: Rust gives the stage what this page does not need. The page reports its height
+  // whenever it changes (bar, drawer, banners); without a stage it fills the window anyway.
+  let root: HTMLDivElement | undefined = $state();
+  let reported = -1;
+  function report() {
+    if (!root || !stageShown) return;
+    const h = Math.ceil(root.getBoundingClientRect().height);
+    if (h === reported) return;
+    reported = h;
+    api.stagePanel(h).catch(() => {});
+  }
+  $effect(() => {
+    if (!root) return;
+    const ro = new ResizeObserver(report);
+    ro.observe(root);
+    return () => ro.disconnect();
+  });
+  $effect(() => {
+    // shown again (dialog closed, project opened): Rust needs the height again
+    if (stageShown) {
+      reported = -1;
+      report();
+    }
+  });
+  // the header (brand, REC) shows on the start page and under dialogs; in the workspace the
+  // control bar has the REC indicator and the window title has the name
+  const showHeader = $derived(!$project || $dialog !== null || $fullscreen);
 
   // the REC indicator is visible whatever is on screen whenever capture runs (spec §6)
   const capture = $derived($recording && $recordStatus && CAPTURING.includes($recordStatus.state) ? $recordStatus : null);
@@ -93,6 +123,7 @@
     ["R", "shortcuts.record"],
     ["P", "shortcuts.pause"],
     ["F / F11", "shortcuts.fullscreen"],
+    ["V", "shortcuts.videoOnly"],
     ["Esc", "shortcuts.exitFullscreen"],
     ["Ctrl+N", "menu.file.new"],
     ["Ctrl+O", "menu.file.open"],
@@ -105,27 +136,44 @@
 
 <svelte:window onkeydown={key} />
 
-<header>
-  <span class="brand">{$t("app.title")}</span>
-  {#if $fullscreen}
-    <p class="fs-hint" role="status">{$t("app.fullscreenHint")}</p>
+<div class="root" class:fill={!stageShown} bind:this={root}>
+  {#if showHeader}
+    <header>
+      <span class="brand">{$t("app.title")}</span>
+      {#if $fullscreen}
+        <p class="fs-hint" role="status">{$t("app.fullscreenHint")}</p>
+      {/if}
+      {#if capture}
+        <p class="rec-global" data-testid="rec-global" role="status">
+          <span class="dot" aria-hidden="true">●</span>
+          {capture.state === "paused" ? $t("record.paused") : capture.state === "starting" ? $t("record.starting") : $t("record.rec")}
+          <span aria-label={$t("record.elapsed")}>{fmtTime(capture.elapsed_ms)}</span>
+        </p>
+      {/if}
+    </header>
   {/if}
-  {#if capture}
-    <p class="rec-global" data-testid="rec-global" role="status">
-      <span class="dot" aria-hidden="true">●</span>
-      {capture.state === "paused" ? $t("record.paused") : capture.state === "starting" ? $t("record.starting") : $t("record.rec")}
-      <span aria-label={$t("record.elapsed")}>{fmtTime(capture.elapsed_ms)}</span>
-    </p>
-  {/if}
-</header>
-<ErrorBanner />
-<main>
-  {#if $project}
-    <Workspace />
+  <ErrorBanner />
+  {#if $project && $videoOnly && !$dialog}
+    <div class="video-only">
+      {#if capture}
+        <span class="rec-global" data-testid="rec-global" role="status">
+          <span class="dot" aria-hidden="true">●</span>
+          {capture.state === "paused" ? $t("record.paused") : capture.state === "starting" ? $t("record.starting") : $t("record.rec")}
+          {fmtTime(capture.elapsed_ms)}
+        </span>
+      {/if}
+      <button type="button" onclick={() => videoOnly.set(false)}>{$t("bar.showControls")}</button>
+    </div>
   {:else}
-    <Welcome />
+    <main class:workspace={$project !== null}>
+      {#if $project}
+        <Workspace />
+      {:else}
+        <Welcome />
+      {/if}
+    </main>
   {/if}
-</main>
+</div>
 
 {#if $dialog === "projects"}
   <Dialog title={$t("projects.heading")}><Projects /></Dialog>
@@ -240,6 +288,28 @@
     padding: 0.5rem 1rem 1rem;
     display: grid;
     gap: 1rem;
+  }
+  main.workspace {
+    padding: 0;
+    gap: 0;
+  }
+  .video-only {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1rem;
+    height: 22px;
+    overflow: hidden;
+    padding: 0 0.6rem;
+    font-size: 0.8rem;
+  }
+  .video-only button {
+    padding: 0 0.5rem;
+    line-height: 1.2;
+    font-size: 0.8rem;
+  }
+  .root.fill {
+    min-height: 100vh;
   }
   main :global(h1) {
     font-size: 1.3rem;

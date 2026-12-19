@@ -1,6 +1,6 @@
 // One window with a menu bar instead of four screens (owner, 2026-12-17).
 import { expect, test } from "@playwright/test";
-import { calls, menu, mockTauri, openDemo, project } from "./mock";
+import { calls, menu, mockTauri, openDemo, project, openPanel } from "./mock";
 
 test("without a project the window shows the three steps and the projects", async ({ page }) => {
   await mockTauri(page);
@@ -12,10 +12,12 @@ test("without a project the window shows the three steps and the projects", asyn
   await expect.poll(async () => (await calls(page, "stage_show")).at(-1)?.args).toEqual({ visible: false });
 });
 
-test("opening a project shows the workspace with the Record panel and the stage", async ({ page }) => {
+test("opening a project shows the workspace with the control bar and the stage (Layout A)", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Demo");
+  await expect(page.getByRole("region", { name: "Controls" })).toBeVisible();
+  await openPanel(page, "Recording");
   await expect(page.getByRole("tab", { name: "Recording" })).toHaveAttribute("aria-selected", "true");
   await expect.poll(async () => (await calls(page, "stage_show")).at(-1)?.args).toEqual({ visible: true });
 });
@@ -23,11 +25,11 @@ test("opening a project shows the workspace with the Record panel and the stage"
 test("tabs switch the panel", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("tab", { name: "Export" }).click();
+  await openPanel(page, "Export");
   await expect(page.getByRole("button", { name: "Start export" })).toBeVisible();
-  await page.getByRole("tab", { name: "Subtitles" }).click();
+  await openPanel(page, "Subtitles");
   await expect(page.getByRole("region", { name: "Subtitles" })).toBeVisible();
-  await page.getByRole("tab", { name: "Jobs" }).click();
+  await openPanel(page, "Jobs");
   await expect(page.getByRole("heading", { name: "Jobs" })).toBeVisible();
 });
 
@@ -69,7 +71,7 @@ test("File › New project asks for a video and opens the new project", async ({
   await page.goto("/");
   await menu(page, "file.new");
   await expect.poll(async () => (await calls(page, "project_create")).at(-1)?.args).toEqual({ sourcePath: "/home/u/clip.mp4", name: "clip" });
-  await expect(page.getByRole("tab", { name: "Recording" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Controls" })).toBeVisible();
 });
 
 test("File › Close project goes back to the start page", async ({ page }) => {

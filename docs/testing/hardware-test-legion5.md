@@ -158,6 +158,37 @@ above the video. Check each and note PASS/FAIL:
 - **Quit:** **File → Quit** (Ctrl+Q) while recording: on the next start the session is listed and
   exports normally.
 
+### 4f. Plan 4d: Layout A (the video gets the window) and smooth exported camera
+The panels no longer fill the bottom half. Under the menu bar the video takes most of the window,
+with one slim control bar under it; the panels open in a drawer only when asked. Check each and note
+PASS/FAIL:
+- **Slim bar:** with a project open, the bar under the video holds Record (and Preview), Play/Pause,
+  the position slider and time, a small microphone level meter, the picture-in-picture picker,
+  full screen (⛶) and **Panels**. Nothing else sits under the video while the drawer is closed.
+- **Video size:** maximise the window: the video fills everything between the menu bar and the
+  slim bar. Make the window short (about 600 px tall): the video keeps at least a usable strip and
+  the bar is never cut off.
+- **Drawer:** **Panels** (or **View → Panels**) opens the drawer with the tabs; the video shrinks to
+  make room and grows back when it closes. Drag the grip at the top of the drawer (or focus it and
+  press the up/down arrows) to change its height. Choosing a panel from **View** or **Edit** opens
+  the drawer on that panel. Close the app with the drawer open at a new height: it reopens the same
+  way, on the same tab.
+- **While recording:** with the drawer closed, Record starts the recording; the bar shows the red REC
+  line with the time (and dropped frames if any) and Stop / Pause recording / Discard / Restart.
+- **Quick PiP picker:** change the picker in the bar (corners, Side by side, Split, Reaction only,
+  Original only): the preview changes straight away and the Layout panel shows the same choice.
+- **Quiet mic:** speak very softly or mute the mic for a few seconds while previewing: the warning
+  appears in the bar, not hidden in the drawer.
+- **Video only:** press **V** (or **View → Video only**): the bar and the drawer go away and only a
+  thin strip with **Show controls** stays (it shows REC while recording). V again, or Show controls,
+  brings them back. Full screen (F) still works as before.
+- **Dialogs:** opening Settings or Open project still hides the video and brings it back at the same
+  size when the dialog closes.
+- **Exported camera smoothness:** export a session you recorded above and step through a few
+  seconds of the reaction video frame by frame. The camera never shows the same frame twice in a row
+  or jumps over one (before this fix a camera timed to the millisecond could show a repeated frame
+  about once a second).
+
 ## 5. Optional: transcription
 On **Export**, press **Transcribe** with the `base` model. The model is downloaded only if
 "Allow downloading speech models when needed" is on in Settings. Then export the combined video again with subtitles on,

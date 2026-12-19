@@ -74,6 +74,19 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
             let _ = w.set_size(tauri::LogicalSize::new(900.0, 640.0));
         }
         std::thread::sleep(Duration::from_millis(1500));
+        let resized_area_height = stage.area_height.load(Ordering::Relaxed);
+        let resized_webview_y = *stage.webview_y.lock().unwrap();
+        // Layout A: the page asks for a 120 CSS px bar (stage_panel); the stage takes the rest
+        *stage.webview_y.lock().unwrap() = None;
+        let scale = app
+            .get_webview_window("main")
+            .and_then(|w| w.scale_factor().ok())
+            .unwrap_or(1.0);
+        stage
+            .scale_milli
+            .store((scale * 1000.0).round() as i32, Ordering::Relaxed);
+        stage.panel_css.store(120, Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(1500));
         let report = serde_json::json!({
             "pushed": i,
             "painted": stage.painted.load(Ordering::Relaxed) - painted0,
@@ -82,8 +95,10 @@ pub fn start(app: AppHandle, stage: Stage, ui_ready: Arc<AtomicBool>, out: std::
             "area_height": area_height,
             "center_rgb": *stage.center_rgb.lock().unwrap(),
             "webview_y": webview_y,
-            "resized_area_height": stage.area_height.load(Ordering::Relaxed),
-            "resized_webview_y": *stage.webview_y.lock().unwrap(),
+            "resized_area_height": resized_area_height,
+            "resized_webview_y": resized_webview_y,
+            "panel_area_height": stage.area_height.load(Ordering::Relaxed),
+            "panel_webview_y": *stage.webview_y.lock().unwrap(),
         });
         std::fs::write(&out, report.to_string()).expect("write selftest report");
         app.exit(0);

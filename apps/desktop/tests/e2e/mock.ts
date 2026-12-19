@@ -79,6 +79,7 @@ export const baseResponses: Record<string, unknown> = {
   preview_start: null,
   preview_stop: null,
   stage_show: null,
+  stage_panel: null,
   ui_ready: null,
   record_start: "33333333-3333-4333-8333-333333333333",
   record_stop: "33333333-3333-4333-8333-333333333333",
@@ -168,9 +169,15 @@ export async function calls(page: Page, cmd: string): Promise<Call[]> {
   return all.filter((c) => c.cmd === cmd);
 }
 
+/** Show a panel: open the drawer if it is closed (Layout A), then choose the tab. */
+export async function openPanel(page: Page, name: string) {
+  if ((await page.getByRole("tablist").count()) === 0) await page.getByRole("button", { name: "Panels", exact: true }).click();
+  await page.getByRole("tab", { name }).click();
+}
+
 /** Start the app and open the Demo project into the Studio. */
 export async function openDemo(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open Demo" }).click();
-  await page.getByRole("region", { name: "Recording" }).waitFor();
+  await page.getByRole("region", { name: "Controls" }).waitFor();
 }

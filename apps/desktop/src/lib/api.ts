@@ -151,6 +151,8 @@ export type JobFailed = { id: string; error: ApiError };
 export const api = {
   uiReady: () => invoke<void>("ui_ready"),
   stageShow: (visible: boolean) => invoke<void>("stage_show", { visible }),
+  /** How tall (CSS px) the page under the stage is; the stage takes the rest (Layout A). */
+  stagePanel: (height: number) => invoke<void>("stage_panel", { height }),
   menuUpdate: (update: MenuUpdate) => invoke<void>("menu_update", { update }),
   projectList: () => invoke<ProjectEntry[]>("project_list"),
   projectCreate: (sourcePath: string, name: string) => invoke<Project>("project_create", { sourcePath, name }),
