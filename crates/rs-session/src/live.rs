@@ -35,9 +35,6 @@ pub struct LiveOptions {
     pub min_free_bytes: u64,
     /// Free bytes on the volume holding the session (default: statvfs).
     pub free_space: FreeSpace,
-    /// Player events that describe where the player already is (rate, seek, play): journaled at
-    /// the session's start, before any device is read, so no frame precedes them.
-    pub initial: Vec<Event>,
 }
 
 impl Default for LiveOptions {
@@ -45,7 +42,6 @@ impl Default for LiveOptions {
         LiveOptions {
             min_free_bytes: 500 * MIB,
             free_space: Box::new(free_bytes),
-            initial: Vec::new(),
         }
     }
 }
@@ -283,16 +279,6 @@ impl LiveSession {
         clock: Arc<dyn Clock>,
         opts: LiveOptions,
     ) -> Result<LiveSession> {
-        if let Some(ev) = opts.initial.iter().find(|e| {
-            matches!(
-                e,
-                Event::SessionStart | Event::Stop | Event::SessionPause | Event::SessionResume
-            )
-        }) {
-            return Err(Error::InvalidInput(format!(
-                "{ev:?} is recorded by the session itself"
-            )));
-        }
         let info = probe(source)?;
         let source_duration = info
             .duration
@@ -345,10 +331,6 @@ impl LiveSession {
             t: started,
             ev: Event::SessionStart,
         })?;
-        // where the player already is, before any device is read (no frame may precede it)
-        for &ev in &opts.initial {
-            jw.append(&Entry { t: started, ev })?;
-        }
 
         let sh = Arc::new(Shared {
             sd: sd.clone(),
@@ -498,6 +480,38 @@ impl LiveSession {
             })
             .map_err(Error::Io)?;
         Ok(LiveSession { sh })
+    }
+
+    /// When the session started (session clock): the timeline begins paused at 0, 1×, here.
+    pub fn started(&self) -> Ns {
+        self.sh.started
+    }
+
+    /// Journal where the player already was when the session started (rate, seek, play), stamped
+    /// with the start time so that no captured frame precedes them. Call it right after `start`,
+    /// before any other event.
+    pub fn journal_at_start(&self, evs: &[Event]) -> Result<()> {
+        if let Some(ev) = evs.iter().find(|e| {
+            matches!(
+                e,
+                Event::SessionStart | Event::Stop | Event::SessionPause | Event::SessionResume
+            )
+        }) {
+            return Err(Error::InvalidInput(format!(
+                "{ev:?} is recorded by the session itself"
+            )));
+        }
+        let mut j = lock(&self.sh.journal);
+        let jw = j
+            .as_mut()
+            .ok_or_else(|| Error::InvalidInput("the session has stopped".into()))?;
+        for &ev in evs {
+            jw.append(&Entry {
+                t: self.sh.started,
+                ev,
+            })?;
+        }
+        Ok(())
     }
 
     /// Journal a player event now (session clock). Session markers have their own methods.

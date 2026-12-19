@@ -260,28 +260,29 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
         Some(d) => d,
         None => open_devices(inner, &k)?,
     };
-    // The timeline starts paused at 0 at 1×: the session journals where the player is now at its
-    // start, before any device is read. The player lock is held until the session is live, so no
-    // command slips in between.
-    let pg = lock(&inner.player);
-    let initial = match pg.as_ref() {
-        Some(p) => {
-            p.sync();
-            initial_events(&p.state(), Ns::ZERO)
-        }
-        None => Vec::new(),
-    };
     let session = Arc::new(LiveSession::start(
         &path,
         &src,
         cam,
         Box::new(mic) as Box<dyn AudioCapture>,
         inner.clock.clone(),
-        LiveOptions {
-            initial,
-            ..LiveOptions::default()
-        },
+        LiveOptions::default(),
     )?);
+    // The timeline starts paused at 0 at 1× at the session's start: journal where the player was
+    // then, stamped with that time, so no captured frame precedes it (a playing position is wound
+    // back by the time since). The player lock is held until the session is live, so no command
+    // slips in between.
+    let pg = lock(&inner.player);
+    if let Some(p) = pg.as_ref() {
+        p.sync();
+        let s = p.state();
+        let behind = inner.clock.now() - session.started();
+        if let Err(e) = session.journal_at_start(&initial_events(&s, behind)) {
+            drop(pg);
+            let _ = session.cancel();
+            return Err(e.into());
+        }
+    }
     inner.mirror.store(a.mirror, Ordering::Relaxed);
     *lock(&inner.cam_slot) = slot;
     *lock(&inner.rec) = Some(Recording { id, dir });
@@ -368,19 +369,23 @@ pub fn record_cancel(st: &AppState) -> ApiResult<()> {
 /// The journal events that put a fresh timeline (paused at 0, 1×) where the player is, as of
 /// `behind` before the moment `s` was read (a playing position is wound back by `behind × rate`).
 fn initial_events(s: &rs_player::PlayerState, behind: Ns) -> Vec<Event> {
-    let _ = behind;
+    let pos = if s.playing {
+        Ns::from_secs_f64((s.position.as_secs_f64() - behind.as_secs_f64() * s.rate).max(0.0))
+    } else {
+        s.position
+    };
     let mut v = Vec::new();
     if s.rate != 1.0 {
         v.push(Event::Rate { rate: s.rate });
     }
-    if s.position > Ns::ZERO {
+    if pos > Ns::ZERO {
         v.push(Event::Seek {
             from: Ns::ZERO,
-            to: s.position,
+            to: pos,
         });
     }
     if s.playing {
-        v.push(Event::Play { src: s.position });
+        v.push(Event::Play { src: pos });
     }
     v
 }
