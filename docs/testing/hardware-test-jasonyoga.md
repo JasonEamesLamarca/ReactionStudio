@@ -167,20 +167,25 @@ Fixes from the first hardware feedback (Plan 4b, 2026-12-17); check each and not
 ### 5d. Plan 4c: one window with menus, and the audio mixer
 The four pages are gone: one window, with a menu bar (File, Edit, View, Record, Jobs, Options, Help)
 above the video. Check each and note PASS/FAIL:
-- **Start page:** with no project open, the window shows "Make a reaction video in three steps",
-  a **Choose a video…** button and the projects list. **File → New project…** (Ctrl+N) asks for a
-  video and opens the new project straight away.
+- **No start page (Plan 4e):** the app reopens the project that was open when it last closed.
+  With none (first run, or after **File → Close project**), the window shows a dark video area with
+  one line, "No project open — Start with New project… or Open project…", and greyed-out controls;
+  the camera light stays off. **File → New project…** (Ctrl+N) opens a three-step wizard: video
+  and name; camera and microphone (the camera light comes on, "Camera: working" / "Microphone:
+  working" and the level moves when you speak); Create and open. Cancel turns the camera off.
+  **File → Open project…** (Ctrl+O) asks for a project folder. **File → Open recent** lists the
+  last projects, newest first. **File → Manage projects…** has duplicate, archive and restore.
 - **Menu bar:** it sits above the video, not under it, and every menu opens with the mouse and with
   the keyboard (Alt or F10 opens the menu bar, arrows move, Enter chooses). Items that cannot be used are greyed out: without a project, Export and the
   panels; while recording, New / Open / Close project.
 - **Tabs:** with a project open, the tabs Recording, Layout, Audio mix, Subtitles, Export and Jobs
   switch the panel under the video; **View** and **Edit** do the same, and View shows a tick on the
   open panel. The camera preview stays on when you change tabs.
-- **Dialogs:** **Options → Settings…** (Ctrl+,), **File → Open project…** (Ctrl+O) and **Help →
+- **Dialogs:** **Options → Settings…** (Ctrl+,), **File → Manage projects…** and **Help →
   Keyboard shortcuts** open over the window; the video hides while a dialog is open and comes back
   when you close it (Esc or Close). Opening a dialog while recording does not stop the recording.
-- **Close project** (File) goes back to the start page; while recording it says "Stop the recording
-  first" instead.
+- **Close project** (File) goes back to the empty video area, and the next launch starts without a
+  project; while recording it says "Stop the recording first" instead.
 - **File → Archive project…** opens a save dialog and writes the zip (this needed a permission the
   app did not have before).
 - **Language:** switch the language in Settings: the menu bar changes language too.

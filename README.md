@@ -10,9 +10,11 @@ play, pause, seek and speed change is journaled, and the result is exported as
   alone), with optional subtitles from local Whisper transcription.
 
 Also:
-- one window with a menu bar (File, Edit, View, Record, Jobs, Options, Help): a start page that walks
-  through the three steps, then the video with tabs for Recording, Layout, Audio mix, Subtitles, Export
-  and Jobs (`docs/adr/0010-one-window-native-menu.md`);
+- one window with a menu bar (File, Edit, View, Record, Jobs, Options, Help) that opens on the last
+  project, or on an empty video area; File › New… is a short wizard (video, camera and microphone
+  check, create), File › Open recent lists the last projects; the panels Recording, Layout, Audio
+  mix, Subtitles, Export and Jobs sit in a drawer under the video
+  (`docs/adr/0010-one-window-native-menu.md`);
 - an audio mixer: the original's level, your voice's level and how far the original drops while you
   speak, plus fades and loudness in advanced mode;
 - transcription starts by itself when a recording stops (can be turned off);

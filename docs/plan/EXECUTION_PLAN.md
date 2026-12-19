@@ -104,9 +104,11 @@ The phases above were cut into implementation plans under `docs/superpowers/plan
 | 1 | `2026-12-15-engine-and-cli.md` | Rust engine and `reactionstudio` CLI (P0, T1.1–T1.7) | merged to `main` (PR #1) |
 | 2 | `2026-12-16-linux-desktop-app.md` | Linux desktop app: native stage, live capture, UI, `.deb`/AppImage, legion5 kit (T1.8) | merged to `main` (PR #2); legion5 CLI hardware test PASS 2026-12-16, app session pending |
 | 3 | `2026-12-16-windows-desktop-app.md` | Windows desktop app, x64 and ARM64: FFmpeg cross-build, dshow camera, Win32 stage, NSIS installer and portable ZIP, jasonyoga kit | merged to `main` (PR #3, mic fix PR #4); jasonyoga CLI hardware test run 2026-12-16 (camera ~17.5 fps), app session pending |
-| 4 | `2026-12-16-editors-hwenc-soak.md` | PiP styling and side-by-side/split, subtitle editor + styling + ASS, project duplicate/archive/restore, probed hardware encoders with fallback, 2-hour soak (P2) | branch `plan4-editors-hwenc-soak` |
-| 4d | not written | §9 audio processing (AEC, noise suppression, HPF/EQ/compressor/AGC, live mix preview), burned-in subtitles (libass), H.265/AV1, live transcription | — |
-| 5 | not written | macOS, Android, iOS, CI, release and publication (P3, P4) | — |
+| 4, 4b, 4c | `2026-12-16-editors-hwenc-soak.md`, `2026-12-17-hardware-feedback-fixes.md`, `2026-12-18-single-window-menus.md` | PiP styling and side-by-side/split, subtitle editor + styling + ASS, project duplicate/archive/restore, probed hardware encoders with fallback, 2-hour soak (P2); owner's first hardware-test fixes; one window with a native menu, audio mixer | merged to `main` (PR #5) |
+| 4d | `2026-12-19-layout-a-export-frame.md` | Layout A (video with a slim bar, panels in a drawer), exported camera frame fix, `h264_mf` on ARM64 | merged to `main` (PR #6) |
+| 4e | `2026-12-20-no-start-page.md` | No start page: reopen the last project, empty video area, File › New wizard, Open folder, Open recent, Manage projects | branch `plan4e-no-start-page` |
+| 5 | not written | §9 audio processing (AEC with the playback reference, noise suppression, HPF/EQ/compressor, clipping detection, live mix preview); then burned-in subtitles (libass), H.265/AV1, live transcription | — |
+| 6 | not written | macOS, Android, iOS, CI, release and publication (P3, P4) | — |
 
 Plan 1's own roadmap called its later plans "Plan 3 — project features and reliability" and
 "Plan 4 — platforms"; Plan 2 moved Windows into Plan 3, so those became Plans 4 and 5.
