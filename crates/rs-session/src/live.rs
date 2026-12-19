@@ -483,7 +483,7 @@ impl LiveSession {
     }
 
     /// When the session started (session clock): the timeline begins paused at 0, 1×, here.
-    pub fn started(&self) -> Ns {
+    pub fn started_at(&self) -> Ns {
         self.sh.started
     }
 

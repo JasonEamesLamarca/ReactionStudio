@@ -276,7 +276,7 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
     if let Some(p) = pg.as_ref() {
         p.sync();
         let s = p.state();
-        let behind = inner.clock.now() - session.started();
+        let behind = inner.clock.now() - session.started_at();
         if let Err(e) = session.journal_at_start(&initial_events(&s, behind)) {
             drop(pg);
             let _ = session.cancel();
