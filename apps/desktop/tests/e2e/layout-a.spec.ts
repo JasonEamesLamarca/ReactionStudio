@@ -27,11 +27,11 @@ test("Panels opens the drawer under the video, and the webview asks for more hei
   await openDemo(page);
   await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(30);
   const closed = await lastPanelHeight(page);
-  await page.getByRole("button", { name: "Panels" }).click();
-  await expect(page.getByRole("button", { name: "Panels" })).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "Panels", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Panels", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("tab", { name: "Recording" })).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(closed + 100);
-  await page.getByRole("button", { name: "Panels" }).click();
+  await page.getByRole("button", { name: "Panels", exact: true }).click();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect.poll(() => lastPanelHeight(page)).toBe(closed);
 });

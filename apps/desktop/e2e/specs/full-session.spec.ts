@@ -36,6 +36,10 @@ describe("ReactionStudio", () => {
     await $("#psource").setValue(path.join(tmp(), "source.mp4"));
     await browser.keys("Tab");
     await click("Create");
+    // Layout A: the panels are in a drawer under the slim bar, closed unless remembered open
+    const panels = await $("button=Panels");
+    await panels.waitForClickable({ timeout: 30_000 });
+    if ((await panels.getAttribute("aria-expanded")) !== "true") await panels.click();
     await $("#camera-picker").waitForExist({ timeout: 30_000 });
 
     // Studio: the barcode test camera and the test mic (Linux: the virtual ALSA mic `rs_test`)
