@@ -47,8 +47,11 @@ pub fn split(client: i32, panel: i32) -> i32 {
 /// Rounded up so the bar is never cut.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn panel_physical(css: i32, dpi: u32, scale_milli: i32) -> i32 {
-    let _ = dpi;
-    let scale = scale_milli.max(1000) as f64 / 1000.0;
+    let scale = if dpi > 0 {
+        dpi as f64 / 96.0
+    } else {
+        scale_milli.max(1000) as f64 / 1000.0
+    };
     (css as f64 * scale).ceil() as i32
 }
 

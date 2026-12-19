@@ -128,10 +128,14 @@ unsafe fn create(parent: HWND, controller: ICoreWebView2Controller, stage: Stage
 }
 
 /// The webview height the UI asked for, in physical pixels (0 = not reported yet).
+/// Read at the window's current DPI on every tick, so moving to a monitor with another scale
+/// lays the window out again.
 fn panel_px(st: &State) -> i32 {
+    // SAFETY: `parent` is the app's live top-level window (owned by tao for the app's lifetime).
+    let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(st.parent) };
     super::geometry::panel_physical(
         st.stage.panel_css.load(Ordering::Relaxed),
-        0,
+        dpi,
         st.stage.scale_milli.load(Ordering::Relaxed),
     )
 }
