@@ -375,6 +375,8 @@ fn reaction_with(
     render_commentary(tl, session, &s.mix, &commentary, cancel)?;
 
     let mut cam = VideoCursor::open(&MediaSource::File(session.camera()))?;
+    // camera times are whole ms cut down: smooth them so no frame shows twice (cursor.rs)
+    cam.set_cadence(Some((meta.camera.2, meta.camera.3)));
     let (w, h, down) = fit(cam.width, cam.height, s.max_height);
     let fps = sane_fps(Some((meta.camera.2, meta.camera.3)));
     let total = at(tl.duration);
@@ -489,6 +491,8 @@ fn combined_with(
 
     let mut src = VideoCursor::open(source)?;
     let mut cam = VideoCursor::open(&MediaSource::File(session.camera()))?;
+    // camera times are whole ms cut down: smooth them so no frame shows twice (cursor.rs)
+    cam.set_cadence(Some((meta.camera.2, meta.camera.3)));
     let reaction_only = matches!(s.layout, Layout::ReactionOnly);
     let (base_w, base_h) = if reaction_only {
         (cam.width, cam.height)

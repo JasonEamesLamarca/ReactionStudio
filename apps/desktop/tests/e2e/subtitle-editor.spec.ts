@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { calls, mockTauri, openDemo } from "./mock";
+import { calls, mockTauri, openDemo, openPanel } from "./mock";
 
 type Op = Record<string, unknown>;
 const ops = async (page: Page) => (await calls(page, "subtitles_edit")).map((c) => c.args.op as Op);
@@ -8,7 +8,7 @@ const lastOp = async (page: Page) => (await ops(page)).at(-1);
 async function openEditor(page: Page) {
   await mockTauri(page);
   await openDemo(page);
-  await page.getByRole("tab", { name: "Subtitles" }).click();
+  await openPanel(page, "Subtitles");
   await expect(page.getByRole("region", { name: "Subtitles" })).toBeVisible();
   await expect.poll(async () => (await calls(page, "subtitles_get")).length).toBeGreaterThan(0);
 }

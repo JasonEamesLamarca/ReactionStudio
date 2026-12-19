@@ -266,5 +266,14 @@
   "mix.reset": "Restablecer valores por defecto",
   "mix.advancedHint": "Las transiciones y la sonoridad están en el modo avanzado (menú Opciones).",
   "mix.previewNote": "La mezcla se oye en el vídeo exportado; el reproductor solo reproduce el original.",
-  "projects.list": "Tus proyectos"
+  "projects.list": "Tus proyectos",
+  "bar.label": "Controles",
+  "bar.panels": "Paneles",
+  "bar.pip": "Imagen en imagen",
+  "bar.pipCustom": "Posición personalizada",
+  "bar.showControls": "Mostrar controles",
+  "drawer.resize": "Cambiar el tamaño de los paneles",
+  "menu.view.panels": "Paneles",
+  "menu.view.videoOnly": "Solo vídeo",
+  "shortcuts.videoOnly": "Solo vídeo: ocultar o mostrar los controles"
 }

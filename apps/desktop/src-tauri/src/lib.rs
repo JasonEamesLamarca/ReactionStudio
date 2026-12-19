@@ -35,6 +35,19 @@ fn stage_show(stage: tauri::State<'_, stage::Stage>, visible: bool) {
     stage.visible.store(visible, Ordering::Relaxed);
 }
 
+/// The height (CSS pixels) the webview needs under the stage: the control bar and the open
+/// drawer (Layout A). The stage takes the rest of the window, at least `geometry::MIN_STAGE`.
+#[tauri::command]
+fn stage_panel(window: tauri::WebviewWindow, stage: tauri::State<'_, stage::Stage>, height: f64) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    stage
+        .scale_milli
+        .store((scale * 1000.0).round() as i32, Ordering::Relaxed);
+    stage
+        .panel_css
+        .store(height.max(0.0).ceil() as i32, Ordering::Relaxed);
+}
+
 /// New menu labels (the UI's language) and enabled / checked states.
 #[tauri::command]
 fn menu_update(menu: tauri::State<'_, menu::AppMenu<tauri::Wry>>, update: menu::MenuUpdate) -> ApiResult<()> {
@@ -114,6 +127,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ui_ready,
             stage_show,
+            stage_panel,
             menu_update,
             project_list,
             project_create,

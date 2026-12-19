@@ -34,3 +34,49 @@ export const MIC_PICKER_ID = "mic-picker";
 export function updateJob(p: JobProgress) {
   jobs.update((js) => js.map((j) => (j.id === p.id ? { ...j, fraction: p.fraction, stage: p.stage } : j)));
 }
+
+/** The drawer of panels under the control bar (Layout A): open or closed and its height (CSS px),
+ * remembered between runs. Closed by default so the video gets the window. */
+export type Drawer = { open: boolean; height: number };
+export const DRAWER_KEY = "rs.drawer";
+export const DRAWER_MIN = 160;
+export const DRAWER_DEFAULT: Drawer = { open: false, height: 300 };
+
+function loadDrawer(): Drawer {
+  try {
+    const raw = globalThis.localStorage?.getItem(DRAWER_KEY);
+    const d = raw ? (JSON.parse(raw) as Partial<Drawer>) : {};
+    const height = typeof d.height === "number" && Number.isFinite(d.height) ? Math.max(DRAWER_MIN, d.height) : DRAWER_DEFAULT.height;
+    return { open: d.open === true, height };
+  } catch {
+    return { ...DRAWER_DEFAULT };
+  }
+}
+export const drawer = writable<Drawer>(loadDrawer());
+drawer.subscribe((d) => {
+  try {
+    globalThis.localStorage?.setItem(DRAWER_KEY, JSON.stringify(d));
+  } catch {
+    /* storage unavailable: the state lasts for this run only */
+  }
+});
+
+/** The panel last shown in the drawer, remembered like the drawer. */
+const PANEL_KEY = "rs.panel";
+const PANELS: Panel[] = ["record", "layout", "audio", "subtitles", "export", "jobs"];
+try {
+  const p = globalThis.localStorage?.getItem(PANEL_KEY) as Panel | null;
+  if (p && PANELS.includes(p)) panel.set(p);
+} catch {
+  /* ignore */
+}
+panel.subscribe((p) => {
+  try {
+    globalThis.localStorage?.setItem(PANEL_KEY, p);
+  } catch {
+    /* ignore */
+  }
+});
+
+/** View → Video only: the control bar and the drawer are hidden (V or the menu brings them back). */
+export const videoOnly = writable(false);

@@ -72,10 +72,27 @@ pub(super) fn attach<R: tauri::Runtime>(
 
     #[cfg(feature = "selftest")]
     let (center, mut ticks) = (stage.center_rgb.clone(), 0u32);
+    // Layout A: once GTK has laid the window box out, the webview gets the height the page asked
+    // for and the stage the rest. Not through size requests: WebKitGTK reports the page's
+    // content height as its natural height, and GTK hands natural heights out before it
+    // stretches anything, so the webview would keep most of the window.
+    let panel = stage.panel_css.clone();
+    {
+        let (area, panel) = (area.clone(), panel.clone());
+        vbox.connect_size_allocate(move |vbox, alloc| {
+            split_allocation(vbox, &area, alloc, panel.load(Ordering::Relaxed))
+        });
+    }
+    let mut applied = (false, 0);
     glib::timeout_add_local(TICK, move || {
         let show = visible.load(Ordering::Relaxed);
         if area.is_visible() != show {
             area.set_visible(show);
+        }
+        let want = (show, panel.load(Ordering::Relaxed));
+        if applied != want {
+            applied = want;
+            vbox.queue_resize();
         }
         area.queue_draw();
         #[cfg(feature = "selftest")]
@@ -88,6 +105,27 @@ pub(super) fn attach<R: tauri::Runtime>(
         glib::ControlFlow::Continue
     });
     Ok(())
+}
+
+/// Give the stage and the webview below it their Layout A heights inside the box's allocation
+/// (runs after GtkBox laid its children out). Nothing to do while the stage is hidden or the page
+/// has not reported a height: GtkBox's own layout stands.
+fn split_allocation(vbox: &gtk::Box, area: &gtk::DrawingArea, alloc: &gtk::Allocation, panel_css: i32) {
+    if panel_css <= 0 || !area.is_visible() {
+        return;
+    }
+    let top = area.allocation();
+    let bottom = alloc.y() + alloc.height();
+    let client = bottom - top.y();
+    let stage_h = super::geometry::split(client, panel_css);
+    area.size_allocate(&gtk::Allocation::new(top.x(), top.y(), top.width(), stage_h));
+    for c in vbox.children() {
+        if c.is::<gtk::MenuBar>() || c == *area.upcast_ref::<gtk::Widget>() || !c.is_visible() {
+            continue;
+        }
+        let y = top.y() + stage_h;
+        c.size_allocate(&gtk::Allocation::new(top.x(), y, top.width(), bottom - y));
+    }
 }
 
 /// Read back the on-screen centre pixel of the area.

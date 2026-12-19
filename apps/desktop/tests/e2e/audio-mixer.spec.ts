@@ -1,14 +1,14 @@
 // The audio mixer (spec §9: "separate original, commentary and mixed audio level controls"; owner,
 // 2026-12-17: easy by default, full control when wanted).
 import { expect, test, type Page } from "@playwright/test";
-import { baseResponses, calls, mockTauri, openDemo, project } from "./mock";
+import { baseResponses, calls, mockTauri, openDemo, project, openPanel } from "./mock";
 
 type Mix = typeof project.export.mix;
 const lastMix = async (page: Page) => ((await calls(page, "project_settings_set")).at(-1)?.args.export as { mix: Mix } | undefined)?.mix;
 
 async function openMixer(page: Page) {
   await openDemo(page);
-  await page.getByRole("tab", { name: "Audio mix" }).click();
+  await openPanel(page, "Audio mix");
   await expect(page.getByRole("region", { name: "Audio mix" })).toBeVisible();
 }
 

@@ -268,28 +268,16 @@ pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
         inner.clock.clone(),
         LiveOptions::default(),
     )?);
-    // The timeline starts paused at 0 at 1×: journal where the player is now. The player lock is
-    // held until the session is live, so no command slips in between.
+    // The timeline starts paused at 0 at 1× at the session's start: journal where the player was
+    // then, stamped with that time, so no captured frame precedes it (a playing position is wound
+    // back by the time since). The player lock is held until the session is live, so no command
+    // slips in between.
     let pg = lock(&inner.player);
     if let Some(p) = pg.as_ref() {
         p.sync();
         let s = p.state();
-        let journaled = (|| {
-            if s.rate != 1.0 {
-                session.event(Event::Rate { rate: s.rate })?;
-            }
-            if s.position > Ns::ZERO {
-                session.event(Event::Seek {
-                    from: Ns::ZERO,
-                    to: s.position,
-                })?;
-            }
-            if s.playing {
-                session.event(Event::Play { src: s.position })?;
-            }
-            Ok::<_, rs_core::Error>(())
-        })();
-        if let Err(e) = journaled {
+        let behind = inner.clock.now() - session.started_at();
+        if let Err(e) = session.journal_at_start(&initial_events(&s, behind)) {
             drop(pg);
             let _ = session.cancel();
             return Err(e.into());
@@ -376,4 +364,79 @@ pub fn record_cancel(st: &AppState) -> ApiResult<()> {
     lock(&inner.rec).take();
     *lock(&inner.cam_slot) = None;
     Ok(l.cancel()?)
+}
+
+/// The journal events that put a fresh timeline (paused at 0, 1×) where the player is, as of
+/// `behind` before the moment `s` was read (a playing position is wound back by `behind × rate`).
+fn initial_events(s: &rs_player::PlayerState, behind: Ns) -> Vec<Event> {
+    let pos = if s.playing {
+        Ns::from_secs_f64((s.position.as_secs_f64() - behind.as_secs_f64() * s.rate).max(0.0))
+    } else {
+        s.position
+    };
+    let mut v = Vec::new();
+    if s.rate != 1.0 {
+        v.push(Event::Rate { rate: s.rate });
+    }
+    if pos > Ns::ZERO {
+        v.push(Event::Seek {
+            from: Ns::ZERO,
+            to: pos,
+        });
+    }
+    if s.playing {
+        v.push(Event::Play { src: pos });
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(playing: bool, rate: f64, pos_s: f64) -> rs_player::PlayerState {
+        rs_player::PlayerState {
+            playing,
+            rate,
+            position: Ns::from_secs_f64(pos_s),
+            duration: Ns::from_secs_f64(30.0),
+            ended: false,
+            volume: 1.0,
+            audio_track: None,
+            subtitle_track: None,
+        }
+    }
+
+    /// Review I1: the state is read after the session started; a playing position is wound back
+    /// to where it was at the session's start, so the export does not run the source ahead.
+    #[test]
+    fn playing_state_is_wound_back_to_the_session_start() {
+        let behind = Ns::from_secs_f64(0.25);
+        assert_eq!(
+            initial_events(&state(true, 2.0, 3.0), behind),
+            vec![
+                Event::Rate { rate: 2.0 },
+                Event::Seek {
+                    from: Ns::ZERO,
+                    to: Ns::from_secs_f64(2.5)
+                },
+                Event::Play {
+                    src: Ns::from_secs_f64(2.5)
+                },
+            ]
+        );
+        // paused: the position stands
+        assert_eq!(
+            initial_events(&state(false, 1.0, 3.0), behind),
+            vec![Event::Seek {
+                from: Ns::ZERO,
+                to: Ns::from_secs_f64(3.0)
+            }]
+        );
+        // never before the start of the video
+        assert_eq!(
+            initial_events(&state(true, 1.0, 0.1), behind),
+            vec![Event::Play { src: Ns::ZERO }]
+        );
+    }
 }

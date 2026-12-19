@@ -26,9 +26,64 @@ pub fn area_px(logical: (f64, f64), scale: f64) -> (i32, i32) {
     )
 }
 
+/// Smallest stage height (px) while the webview asks for more than its share of the window.
+pub const MIN_STAGE: i32 = 180;
+
+/// Height of the stage in a client area `client` pixels high when the webview below it asks for
+/// `panel` pixels (Layout A, ADR-0010). `panel <= 0` (not reported yet) splits the area in half.
+/// The stage never gets less than [`MIN_STAGE`], or half the area when the window is shorter
+/// than twice that; the webview scrolls what does not fit.
+pub fn split(client: i32, panel: i32) -> i32 {
+    let client = client.max(0);
+    if panel <= 0 {
+        return client / 2;
+    }
+    let floor = MIN_STAGE.min(client / 2);
+    (client - panel).max(floor)
+}
+
+/// The webview height the page reported (`css` px) in physical pixels for a window at `dpi`
+/// (96 = 100 %; 0 = unknown, then the page's last reported scale `scale_milli`/1000 is used).
+/// Rounded up so the bar is never cut.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn panel_physical(css: i32, dpi: u32, scale_milli: i32) -> i32 {
+    let scale = if dpi > 0 {
+        dpi as f64 / 96.0
+    } else {
+        scale_milli.max(1000) as f64 / 1000.0
+    };
+    (css as f64 * scale).ceil() as i32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Final review I2: the webview height the page reports (CSS px) becomes physical pixels at
+    /// the window's current DPI (96 = 100 %), so moving to a 150 % monitor gives it 1.5× the pixels.
+    #[test]
+    fn panel_css_becomes_physical_pixels_at_the_window_dpi() {
+        assert_eq!(panel_physical(120, 96, 1000), 120);
+        assert_eq!(panel_physical(120, 144, 1000), 180);
+        assert_eq!(panel_physical(121, 120, 1000), 152); // 151.25 rounds up: never cut the bar
+        assert_eq!(panel_physical(0, 144, 1000), 0); // not reported yet
+        // no DPI from the window: the scale the page last reported (x1000)
+        assert_eq!(panel_physical(120, 0, 1500), 180);
+    }
+
+    #[test]
+    fn split_gives_the_stage_what_the_panel_does_not_need() {
+        assert_eq!(split(800, 120), 680);
+        assert_eq!(split(800, 0), 400); // not reported yet: half and half
+        assert_eq!(split(800, -5), 400);
+    }
+
+    #[test]
+    fn split_keeps_a_minimum_stage() {
+        assert_eq!(split(400, 300), 180);
+        assert_eq!(split(100, 80), 50); // window shorter than 2 x MIN_STAGE: half
+        assert_eq!(split(0, 50), 0);
+    }
 
     #[test]
     fn fit_letterboxes_wide_into_tall() {

@@ -14,12 +14,32 @@ pub use source::MediaSource;
 
 use ffmpeg_next as ff;
 
-/// Initialise FFmpeg once with quiet logging.
+/// The FFmpeg log level named by `v` (the value of `RS_FFMPEG_LOG`): error, warning, info,
+/// verbose or debug, any case. None for anything else.
+pub fn log_level_from(v: Option<&str>) -> Option<ff::log::Level> {
+    use ff::log::Level;
+    match v?.trim().to_ascii_lowercase().as_str() {
+        "error" => Some(Level::Error),
+        "warning" => Some(Level::Warning),
+        "info" => Some(Level::Info),
+        "verbose" => Some(Level::Verbose),
+        "debug" => Some(Level::Debug),
+        _ => None,
+    }
+}
+
+/// `RS_FFMPEG_LOG`, for diagnosis: FFmpeg's own messages at that level on stderr, also while the
+/// hardware encoders are probed. Unset: errors only, and a silent probe.
+pub fn diagnostic_log_level() -> Option<ff::log::Level> {
+    log_level_from(std::env::var("RS_FFMPEG_LOG").ok().as_deref())
+}
+
+/// Initialise FFmpeg once with quiet logging (or the `RS_FFMPEG_LOG` level).
 pub fn init() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         ff::init().expect("ffmpeg init");
-        ff::log::set_level(ff::log::Level::Error);
+        ff::log::set_level(diagnostic_log_level().unwrap_or(ff::log::Level::Error));
     });
 }
 

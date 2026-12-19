@@ -266,5 +266,14 @@
   "mix.reset": "Reset to defaults",
   "mix.advancedHint": "Fades and loudness are in advanced mode (Options menu).",
   "mix.previewNote": "You hear the mix in the exported video; the player plays the original only.",
-  "projects.list": "Your projects"
+  "projects.list": "Your projects",
+  "bar.label": "Controls",
+  "bar.panels": "Panels",
+  "bar.pip": "Picture-in-picture",
+  "bar.pipCustom": "Custom position",
+  "bar.showControls": "Show controls",
+  "drawer.resize": "Resize panels",
+  "menu.view.panels": "Panels",
+  "menu.view.videoOnly": "Video only",
+  "shortcuts.videoOnly": "Video only: hide or show the controls"
 }

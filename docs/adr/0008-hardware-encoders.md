@@ -31,7 +31,10 @@ Until Plan 4 our FFmpeg builds (ADR-0001, ADR-0007) had no hardware encoders. Th
 - **Probe rule:** an encoder is "usable" only if, on this machine, it opened and encoded 10 frames of
   320×240 at 30 fps into at least one packet (`rs_media::hwenc::probe`, cached per process).
   `h264_mf` runs with `hw_encoding=1` (FFmpeg's option "Force hardware encoding"), so Windows'
-  software H.264 MFT never counts as hardware.
+  software H.264 MFT never counts as hardware. Media Foundation is fed NV12 whenever FFmpeg offers
+  it (Plan 4d): FFmpeg's `h264_mf` lists yuv420p as well, but winarm-laptop's Qualcomm hardware MFT
+  accepts NV12 and P010 only, and with yuv420p the probe failed with "format negotiation failed
+  (1/0)" (seen with `RS_FFMPEG_LOG=verbose`). Other hardware encoders keep yuv420p when offered.
 - **Quality rule:** hardware encoders get a bit rate, not a CRF: target `w*h*fps*0.1` bit/s
   (1080p30 ≈ 6.2 Mb/s), `maxrate` 1.5× the target, GOP 2 s. libx264 keeps `crf`/`preset`.
 - **Fallback:** export setting `encoder` = `Auto` (default: first usable hardware encoder, else
