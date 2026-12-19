@@ -86,7 +86,9 @@ impl VideoCursor {
     /// 2 ms of where the cadence puts it gets the cadence's time; any other frame (a camera off its
     /// nominal rate, a gap) keeps its own time and starts a new run. `None` turns smoothing off.
     pub fn set_cadence(&mut self, fps: Option<(u32, u32)>) {
-        self.cadence = fps.filter(|f| f.0 > 0 && f.1 > 0).map(|(n, d)| d as f64 / n as f64);
+        self.cadence = fps
+            .filter(|f| f.0 > 0 && f.1 > 0)
+            .map(|(n, d)| d as f64 / n as f64);
         self.anchor = None;
     }
 

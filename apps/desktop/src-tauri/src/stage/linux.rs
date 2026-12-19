@@ -79,7 +79,9 @@ pub(super) fn attach<R: tauri::Runtime>(
     let panel = stage.panel_css.clone();
     {
         let (area, panel) = (area.clone(), panel.clone());
-        vbox.connect_size_allocate(move |vbox, alloc| split_allocation(vbox, &area, alloc, panel.load(Ordering::Relaxed)));
+        vbox.connect_size_allocate(move |vbox, alloc| {
+            split_allocation(vbox, &area, alloc, panel.load(Ordering::Relaxed))
+        });
     }
     let mut applied = (false, 0);
     glib::timeout_add_local(TICK, move || {

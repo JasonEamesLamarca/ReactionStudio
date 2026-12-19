@@ -40,8 +40,12 @@ fn stage_show(stage: tauri::State<'_, stage::Stage>, visible: bool) {
 #[tauri::command]
 fn stage_panel(window: tauri::WebviewWindow, stage: tauri::State<'_, stage::Stage>, height: f64) {
     let scale = window.scale_factor().unwrap_or(1.0);
-    stage.scale_milli.store((scale * 1000.0).round() as i32, Ordering::Relaxed);
-    stage.panel_css.store(height.max(0.0).ceil() as i32, Ordering::Relaxed);
+    stage
+        .scale_milli
+        .store((scale * 1000.0).round() as i32, Ordering::Relaxed);
+    stage
+        .panel_css
+        .store(height.max(0.0).ceil() as i32, Ordering::Relaxed);
 }
 
 /// New menu labels (the UI's language) and enabled / checked states.

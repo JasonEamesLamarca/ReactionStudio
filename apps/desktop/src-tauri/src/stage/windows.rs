@@ -142,7 +142,11 @@ unsafe fn layout(st: &mut State) {
         GetClientRect(st.parent, &mut rc);
         let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
         st.panel_px = panel_px(&st.stage);
-        let top = if st.shown { super::geometry::split(h, st.panel_px) } else { 0 };
+        let top = if st.shown {
+            super::geometry::split(h, st.panel_px)
+        } else {
+            0
+        };
         SetWindowPos(st.child, null_mut(), 0, 0, w, top, SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(st.child, if st.shown { SW_SHOWNA } else { SW_HIDE });
         let bounds = if st.host == st.parent {

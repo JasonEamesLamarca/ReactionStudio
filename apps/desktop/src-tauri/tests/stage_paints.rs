@@ -59,7 +59,10 @@ fn stage_paints() {
     // of the window: more than the half it gets before the page reports a height
     let ph = v["panel_area_height"].as_i64().expect("panel_area_height");
     let half = v["resized_area_height"].as_i64().unwrap();
-    assert!(ph > half, "the stage did not grow when the page asked for 120 px: {v}");
+    assert!(
+        ph > half,
+        "the stage did not grow when the page asked for 120 px: {v}"
+    );
     if let Some(py) = v["panel_webview_y"].as_i64() {
         assert!(py >= ph, "webview overlaps the stage in Layout A: {v}");
     }

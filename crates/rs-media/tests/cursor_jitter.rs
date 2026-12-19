@@ -72,7 +72,10 @@ fn ms_truncated_camera_times_pick_each_frame_once() {
             bad.push(format!("{:+.1} ms", o * 1e3));
         }
     }
-    assert!(bad.is_empty(), "a frame shown twice or skipped at phase offsets {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "a frame shown twice or skipped at phase offsets {bad:?}"
+    );
 }
 
 /// A camera slower than its nominal rate (jasonyoga: ~21 fps at 30 nominal) keeps its own times.
@@ -82,7 +85,10 @@ fn camera_off_its_nominal_rate_keeps_raw_times() {
     let cam = camera_mkv(tmp.path(), "slow.mkv", 21, 40);
     let mut cur = VideoCursor::open(&MediaSource::File(cam)).unwrap();
     cur.set_cadence(Some((30, 1)));
-    let got = times(&mut cur, (0..40).map(|j| (j * 1000 / 21) as f64 / 1000.0 + 0.0002));
+    let got = times(
+        &mut cur,
+        (0..40).map(|j| (j * 1000 / 21) as f64 / 1000.0 + 0.0002),
+    );
     for (j, t) in got.iter().enumerate() {
         let raw = (j as u64 * 1000 / 21) as f64 / 1000.0;
         assert!((t - raw).abs() < 1e-6, "frame {j}: {t} != raw {raw}");
