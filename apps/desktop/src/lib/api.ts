@@ -97,6 +97,8 @@ export type RecordStatus = {
   camera_frames: number;
   dropped_frames: number;
   mic_peak_db: number;
+  /** Microphone samples at full scale so far (spec §9 clipping detection). */
+  mic_clipped?: number;
   free_bytes: number;
   camera_ok: boolean;
   mic_ok: boolean;

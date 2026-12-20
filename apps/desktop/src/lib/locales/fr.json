@@ -194,6 +194,7 @@
   "settings.projectsDefault": "Vidéos/ReactionStudio (par défaut)",
   "app.fullscreenHint": "Appuyez sur Échap pour quitter le plein écran",
   "record.quietMic": "Le microphone est très faible : la voix peut être perdue et la transcription peut ne rien trouver. Augmentez le niveau d'entrée du microphone dans les paramètres son du système, ou rapprochez-vous-en.",
+  "record.clipping": "Le microphone sature (trop fort, le son est déformé). Baissez son niveau d'entrée dans les paramètres son du système, ou éloignez-vous un peu.",
   "settings.logFile": "Fichier journal (joignez-le à un rapport de problème)",
   "menu.file": "Fichier",
   "menu.file.new": "Nouveau projet…",

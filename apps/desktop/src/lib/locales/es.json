@@ -194,6 +194,7 @@
   "settings.projectsDefault": "Vídeos/ReactionStudio (predeterminada)",
   "app.fullscreenHint": "Pulsa Esc para salir de la pantalla completa",
   "record.quietMic": "El micrófono está muy bajo: la voz puede perderse y la transcripción puede no encontrar nada. Sube el nivel de entrada del micrófono en la configuración de sonido del sistema o acércate a él.",
+  "record.clipping": "El micrófono satura (demasiado alto, el sonido se distorsiona). Baja su nivel de entrada en la configuración de sonido del sistema o aléjate un poco.",
   "settings.logFile": "Archivo de registro (envíalo con un informe de problema)",
   "menu.file": "Archivo",
   "menu.file.new": "Proyecto nuevo…",

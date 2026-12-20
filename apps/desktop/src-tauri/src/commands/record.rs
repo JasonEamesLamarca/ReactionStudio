@@ -107,6 +107,9 @@ impl Preview {
     pub(crate) fn peak_db(&self) -> f32 {
         self.meter.peak_db()
     }
+    pub(crate) fn clipped(&self) -> u64 {
+        self.meter.clipped()
+    }
     pub(crate) fn error(&self) -> Option<String> {
         lock(&self.cam.failed)
             .clone()

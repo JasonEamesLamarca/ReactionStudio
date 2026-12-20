@@ -194,6 +194,7 @@
   "settings.projectsDefault": "Videos/ReactionStudio (default)",
   "app.fullscreenHint": "Press Esc to leave full screen",
   "record.quietMic": "The microphone is very quiet: speech may be lost and transcription may find nothing. Raise the microphone's input level in the system sound settings, or move closer to it.",
+  "record.clipping": "The microphone is clipping (too loud, the sound distorts). Lower its input level in the system sound settings, or move a little away from it.",
   "settings.logFile": "Log file (send it with a problem report)",
   "menu.file": "File",
   "menu.file.new": "New project…",
