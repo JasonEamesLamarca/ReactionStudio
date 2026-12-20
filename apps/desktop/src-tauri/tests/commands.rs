@@ -2,7 +2,7 @@
 //! an in-memory sink. Recording uses the test-pattern camera and the software test microphone
 //! (`rs_capture::TEST_MIC`), which needs no sound device; the Linux PulseAudio mic `rs_test`
 //! (`rs_testkit::mic`) is only checked for being listed.
-use rs_app::commands::{devices, export, player, project, record, settings};
+use rs_app::commands::{devices, export, mixpreview, player, project, record, settings};
 use rs_app::state::{AppConfig, AppState, EventSink};
 use rs_capture::TEST_MIC;
 use rs_media::slot::FrameSlot;
@@ -15,6 +15,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -75,6 +76,58 @@ fn app_in(tmp: tempfile::TempDir) -> App {
 
 fn app() -> App {
     app_in(tempfile::tempdir().unwrap())
+}
+
+/// Audio outputs that are open right now (the null output, counted).
+struct Counted(Box<dyn rs_player::output::AudioOutput>, Arc<AtomicUsize>);
+
+impl rs_player::output::AudioOutput for Counted {
+    fn rate(&self) -> u32 {
+        self.0.rate()
+    }
+    fn channels(&self) -> u16 {
+        self.0.channels()
+    }
+    fn write(&mut self, x: &[f32]) -> rs_core::Result<()> {
+        self.0.write(x)
+    }
+    fn played(&self) -> u64 {
+        self.0.played()
+    }
+    fn clear(&mut self) {
+        self.0.clear()
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.1.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// An app whose audio outputs are counted.
+fn app_counting() -> (App, Arc<AtomicUsize>) {
+    let tmp = tempfile::tempdir().unwrap();
+    let open = Arc::new(AtomicUsize::new(0));
+    let n = open.clone();
+    let null = rs_app::state::null_audio();
+    let ev = Arc::new(Events::default());
+    let stage = Arc::new(FrameSlot::new());
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: ev.clone(),
+        audio: Arc::new(move |clock| {
+            let o = null(clock)?;
+            n.fetch_add(1, Ordering::SeqCst);
+            Ok(Box::new(Counted(o, n.clone())) as Box<dyn rs_player::output::AudioOutput>)
+        }),
+        stage: stage.clone(),
+        test_devices: true,
+    })
+    .unwrap();
+    (App { st, ev, stage, tmp }, open)
 }
 
 /// A 6 s 640x360 30 fps source with stereo audio.
@@ -437,6 +490,15 @@ fn mix_out_of_range_is_refused() {
         |m| m.loudness.lufs = -4.0,
         |m| m.loudness.true_peak_dbtp = 0.5,
         |m| m.loudness.true_peak_dbtp = f64::INFINITY,
+        |m| m.voice.agc_params.target_db = 0.0,
+        |m| m.voice.agc_params.target_db = -41.0,
+        |m| m.voice.noise_reduction_db = 31.0,
+        |m| m.voice.eq.low_db = 13.0,
+        |m| m.voice.eq.presence_db = f32::NAN,
+        |m| m.voice.eq.high_db = -13.0,
+        |m| m.voice.compressor_params.threshold_db = 1.0,
+        |m| m.voice.compressor_params.ratio = 0.5,
+        |m| m.voice.compressor_params.ratio = 21.0,
     ];
     for (i, f) in bad.into_iter().enumerate() {
         let mut s = ok.clone();
@@ -1282,4 +1344,113 @@ mod stage_pip_style {
         );
         assert_eq!(px(&out, 4, 4), GREY, "far from the PiP the source is untouched");
     }
+}
+
+// ---------------------------------------------------------------- Plan 5: Listen to the mix
+
+#[test]
+fn mix_preview_plays_and_stops() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap();
+    let d = mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed).unwrap();
+    assert!(d.len_ms > 500.0, "{d:?}");
+    assert!(d.levels.iter().all(|l| l.is_finite()), "{d:?}");
+    // the player was paused for it
+    assert!(!player::player_state(&a.st).unwrap().playing);
+    mixpreview::mix_preview_stop(&a.st).unwrap();
+    // past the end is refused
+    assert_eq!(
+        mixpreview::mix_preview(&a.st, id, 1e9, mixpreview::PreviewPart::Original)
+            .unwrap_err()
+            .code,
+        "invalid"
+    );
+}
+
+#[test]
+fn mix_preview_refused_while_recording() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    record::record_start(
+        &a.st,
+        record::RecordArgs {
+            camera: Some("test".into()),
+            mic: Some(TEST_MIC.into()),
+            gain_db: 0.0,
+            mirror: false,
+        },
+    )
+    .unwrap();
+    let e = mixpreview::mix_preview(&a.st, id, 0.0, mixpreview::PreviewPart::Mixed).unwrap_err();
+    assert_eq!(e.code, "busy");
+    record::record_cancel(&a.st).unwrap();
+}
+
+#[test]
+fn mix_preview_without_session() {
+    let a = app();
+    let p = new_project(&a);
+    project::project_open(&a.st, p.path.clone()).unwrap();
+    let e = mixpreview::mix_preview(
+        &a.st,
+        uuid::Uuid::new_v4().to_string(),
+        0.0,
+        mixpreview::PreviewPart::Mixed,
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "invalid");
+}
+
+/// The player's own output (opened with the project) stays; count only what Listen adds.
+fn outputs_after_stop(a: &App, open: &AtomicUsize, base: usize) -> usize {
+    mixpreview::mix_preview_stop(&a.st).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    open.load(Ordering::SeqCst) - base
+}
+
+#[test]
+fn overlapping_listens_leave_nothing_playing_after_stop() {
+    // two quick changes while listening start two renders at once (review I1)
+    let _m = mic();
+    let (a, open) = app_counting();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    let base = open.load(Ordering::SeqCst);
+    std::thread::scope(|s| {
+        let t: Vec<_> = (0..2)
+            .map(|_| {
+                s.spawn(|| mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed))
+            })
+            .collect();
+        for h in t {
+            let _ = h.join().unwrap();
+        }
+    });
+    assert_eq!(
+        outputs_after_stop(&a, &open, base),
+        0,
+        "a Listen kept playing after Stop"
+    );
+}
+
+#[test]
+fn stop_during_render_plays_nothing() {
+    let _m = mic();
+    let (a, open) = app_counting();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    let base = open.load(Ordering::SeqCst);
+    std::thread::scope(|s| {
+        let h = s.spawn(|| mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed));
+        std::thread::sleep(Duration::from_millis(50));
+        mixpreview::mix_preview_stop(&a.st).unwrap();
+        let _ = h.join().unwrap();
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(open.load(Ordering::SeqCst) - base, 0, "Listen played after Stop");
 }

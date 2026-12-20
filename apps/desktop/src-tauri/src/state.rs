@@ -116,6 +116,8 @@ pub(crate) struct Inner {
     /// Held while a recording starts or stops.
     pub rec_op: Mutex<()>,
     pub preview: Mutex<Option<Preview>>,
+    /// The mixer's Listen playback (spec §9 live preview).
+    pub mix_preview: Mutex<crate::commands::mixpreview::Listen>,
     /// Camera preview frames (while previewing or recording).
     pub cam_slot: Mutex<Option<Arc<FrameSlot>>>,
     pub mirror: AtomicBool,
@@ -167,6 +169,7 @@ impl AppState {
             rec: Mutex::new(None),
             rec_op: Mutex::new(()),
             preview: Mutex::new(None),
+            mix_preview: Mutex::new(Default::default()),
             cam_slot: Mutex::new(None),
             mirror: AtomicBool::new(false),
             jobs,
@@ -216,7 +219,7 @@ pub(crate) fn record_status(inner: &Inner) -> Option<Value> {
         return Some(serde_json::json!({
             "state": state, "error": error, "elapsed_ms": s.elapsed.as_secs_f64() * 1000.0,
             "camera_frames": s.camera_frames, "dropped_frames": s.dropped_frames,
-            "mic_peak_db": s.mic_peak_db, "free_bytes": s.free_bytes,
+            "mic_peak_db": s.mic_peak_db, "mic_clipped": s.mic_clipped, "free_bytes": s.free_bytes,
             "camera_ok": s.camera_ok, "mic_ok": s.mic_ok,
         }));
     }
@@ -225,7 +228,7 @@ pub(crate) fn record_status(inner: &Inner) -> Option<Value> {
         let (camera_ok, mic_ok) = p.health();
         serde_json::json!({
             "state": "previewing", "error": p.error(), "elapsed_ms": 0.0, "camera_frames": 0,
-            "dropped_frames": 0, "mic_peak_db": p.peak_db(), "free_bytes": 0,
+            "dropped_frames": 0, "mic_peak_db": p.peak_db(), "mic_clipped": p.clipped(), "free_bytes": 0,
             "camera_ok": camera_ok, "mic_ok": mic_ok,
         })
     })

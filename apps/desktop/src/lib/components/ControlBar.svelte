@@ -11,6 +11,7 @@
   } from "../controller";
   import { currentPip, saveLayout } from "../layoutEdit";
   import { quietTracker } from "../quietMic";
+  import { clipTracker } from "../clipping";
   import Meter from "./Meter.svelte";
 
   // transport
@@ -26,14 +27,19 @@
   const busy = $derived($recording);
   const quiet = quietTracker();
   let micQuiet = $state(false);
+  const clips = clipTracker();
+  let micClipping = $state(false);
   $effect(() => {
     const r = $recordStatus;
     if (!((live || $previewing) && r !== null)) {
       quiet.reset();
+      clips.reset();
       micQuiet = false;
+      micClipping = false;
       return;
     }
     micQuiet = quiet(r.mic_peak_db, Date.now());
+    micClipping = clips(r.mic_clipped, Date.now());
   });
   // Discard and Restart delete the take: the first click asks, a second one within 5 s acts
   let confirming = $state<"cancel" | "restart" | null>(null);
@@ -157,6 +163,9 @@
   </div>
   {#if micQuiet}
     <p class="quiet-mic" data-testid="quiet-mic" role="status">{$t("record.quietMic")}</p>
+  {/if}
+  {#if micClipping}
+    <p class="quiet-mic" data-testid="mic-clipping" role="status">{$t("record.clipping")}</p>
   {/if}
   {#if s?.subtitle_text}
     <p class="subtitle" aria-live="polite">{s.subtitle_text}</p>

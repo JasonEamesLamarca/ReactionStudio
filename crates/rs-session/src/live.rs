@@ -66,6 +66,8 @@ pub struct LiveStatus {
     /// Camera frames lost because the encoder fell behind.
     pub dropped_frames: u64,
     pub mic_peak_db: f32,
+    /// Microphone samples at full scale so far (spec §9 clipping detection).
+    pub mic_clipped: u64,
     pub free_bytes: u64,
     pub camera_ok: bool,
     pub mic_ok: bool,
@@ -147,6 +149,7 @@ struct Shared {
     camera_frames: AtomicU64,
     dropped: AtomicU64,
     mic_peak: AtomicU32,
+    mic_clipped: AtomicU64,
     free: AtomicU64,
     camera_ok: AtomicBool,
     mic_ok: AtomicBool,
@@ -251,6 +254,19 @@ pub struct LiveSession {
     sh: Arc<Shared>,
 }
 
+/// Samples of an s16 chunk at full scale (|x| ≥ 0.999, rs_audio's clipping level).
+fn clipped(c: &CapturedAudio) -> u64 {
+    let n = c.frame.samples() * c.frame.channels() as usize;
+    let d = c.frame.data(0);
+    let limit = (0.999 * 32768.0) as u32;
+    d[..(n * 2).min(d.len())]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter(|b| (i16::from_ne_bytes(**b) as i32).unsigned_abs() >= limit)
+        .count() as u64
+}
+
 fn peak_db(c: &CapturedAudio) -> f32 {
     let n = c.frame.samples() * c.frame.channels() as usize;
     let d = c.frame.data(0);
@@ -344,6 +360,7 @@ impl LiveSession {
             camera_frames: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
             mic_peak: AtomicU32::new((-120f32).to_bits()),
+            mic_clipped: AtomicU64::new(0),
             free: AtomicU64::new(free),
             camera_ok: AtomicBool::new(true),
             mic_ok: AtomicBool::new(true),
@@ -400,6 +417,7 @@ impl LiveSession {
                                 break;
                             }
                             s.mic_peak.store(peak_db(&c).to_bits(), Ordering::Relaxed);
+                            s.mic_clipped.fetch_add(clipped(&c), Ordering::Relaxed);
                             if s.is_paused(c.t) {
                                 continue;
                             }
@@ -622,6 +640,7 @@ impl LiveSession {
             camera_frames: sh.camera_frames.load(Ordering::Relaxed),
             dropped_frames: sh.dropped.load(Ordering::Relaxed),
             mic_peak_db: f32::from_bits(sh.mic_peak.load(Ordering::Relaxed)),
+            mic_clipped: sh.mic_clipped.load(Ordering::Relaxed),
             free_bytes: sh.free.load(Ordering::Relaxed),
             camera_ok: sh.camera_ok.load(Ordering::SeqCst),
             mic_ok: sh.mic_ok.load(Ordering::SeqCst),

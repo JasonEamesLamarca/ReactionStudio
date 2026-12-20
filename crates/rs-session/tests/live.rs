@@ -277,6 +277,43 @@ fn live_records_and_exports() {
     assert_eq!(audio_stream_count(&out), 3);
 }
 
+/// Spec §9 clipping detection: full-scale microphone samples are counted while recording.
+#[test]
+fn live_counts_clipping() {
+    let r = Rig::new();
+    let end = secs(120.0);
+    let cam = Paced {
+        inner: SimCamera::new(320, 180, (30, 1), Ns::ZERO, end),
+        clock: r.clock.clone(),
+        fail_at: None,
+    };
+    let t0 = r.clock.now();
+    // 480 full-scale samples 0.5 s into the session (the default beeps peak at 0.25)
+    let mic = Paced {
+        inner: SimMic::new(48_000, 1, 1000.0, Ns::ZERO, end).with_clip(vec![1.0; 480], t0 + secs(0.5)),
+        clock: r.clock.clone(),
+        fail_at: None,
+    };
+    let s = LiveSession::start(
+        &r.dir(),
+        &MediaSource::File(r.src.clone()),
+        Box::new(cam),
+        Box::new(mic),
+        r.clock.clone(),
+        LiveOptions::default(),
+    )
+    .unwrap();
+    r.at(t0, 0.3);
+    assert_eq!(s.status().mic_clipped, 0);
+    r.at(t0, 1.2);
+    assert!(
+        s.status().mic_clipped >= 400,
+        "clipped {}",
+        s.status().mic_clipped
+    );
+    s.stop().unwrap();
+}
+
 #[test]
 fn pause_resume_gap() {
     let r = Rig::new();

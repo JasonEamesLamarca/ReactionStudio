@@ -12,7 +12,7 @@ use commands::export::ExportKind;
 use commands::player::PlayerCmd;
 use commands::record::{DeviceArgs, RecordArgs};
 use commands::settings::Settings;
-use commands::{devices, export, player, project, record, settings, subtitles};
+use commands::{devices, export, mixpreview, player, project, record, settings, subtitles};
 use rs_export::ExportSettings;
 use state::{ApiResult, AppConfig, AppState, AudioFactory, EventSink};
 use std::path::PathBuf;
@@ -97,6 +97,8 @@ commands! {
     project_archive(path: PathBuf, out: PathBuf, include_source: bool) -> project::ArchiveDto = project::project_archive;
     project_restore(zip: PathBuf) -> Vec<project::ProjectEntry> = project::project_restore;
     project_settings_set(export: ExportSettings) -> project::ProjectDto = project::project_settings_set;
+    mix_preview(session: String, at_ms: f64, part: mixpreview::PreviewPart) -> mixpreview::MixPreviewDto = mixpreview::mix_preview;
+    mix_preview_stop() -> () = mixpreview::mix_preview_stop;
     media_inspect(path: PathBuf) -> project::MediaInfoDto = project::media_inspect;
     player_open(project: PathBuf) -> player::PlayerInfo = player::player_open;
     player_cmd(cmd: PlayerCmd) -> player::PlayerStateDto = player::player_cmd;
@@ -140,6 +142,8 @@ pub fn run() {
             project_archive,
             project_restore,
             project_settings_set,
+            mix_preview,
+            mix_preview_stop,
             media_inspect,
             player_open,
             player_cmd,

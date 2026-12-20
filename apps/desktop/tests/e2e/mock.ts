@@ -24,9 +24,23 @@ export const project = {
       loudness: { lufs: -16, true_peak_dbtp: -1 },
       commentary_gain_db: 0,
       original_gain_db: -6,
+      voice: {
+        enabled: true,
+        highpass: true,
+        echo_cancel: true,
+        noise_reduction: true,
+        noise_reduction_db: 12,
+        eq: { low_db: 0, presence_db: 0, high_db: 0 },
+        agc: true,
+        agc_params: { target_db: -20, min_gain_db: -12, max_gain_db: 24, max_slew_db_per_s: 3 },
+        compressor: true,
+        compressor_params: { threshold_db: -12, ratio: 3, attack_ms: 10, release_ms: 150, knee_db: 6 },
+      },
     },
   },
 };
+
+export const mixPreview = { from_ms: 0, len_ms: 8000, levels: [-14, -9, -6], needs_headphones: false };
 
 export const status = (over: Record<string, unknown> = {}) => ({
   state: "recording",
@@ -63,6 +77,8 @@ export const baseResponses: Record<string, unknown> = {
   project_last: null,
   project_close: null,
   project_settings_set: project,
+  mix_preview: mixPreview,
+  mix_preview_stop: null,
   player_open: { duration_ms: 60000, audio_tracks: [1], subtitle_tracks: [] },
   player_state: {
     playing: false, rate: 1, position_ms: 0, duration_ms: 60000, ended: false, volume: 1,

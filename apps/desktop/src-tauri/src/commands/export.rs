@@ -46,17 +46,17 @@ pub enum ExportKind {
 }
 
 /// What a job needs from the open project, copied so the job runs without holding locks.
-struct Ctx {
+pub(crate) struct Ctx {
     id: Uuid,
-    sd: SessionDir,
-    source: MediaSource,
-    settings: ExportSettings,
+    pub(crate) sd: SessionDir,
+    pub(crate) source: MediaSource,
+    pub(crate) settings: ExportSettings,
     transcript: PathBuf,
     cues_json: PathBuf,
     subtitles_dir: PathBuf,
 }
 
-fn context(st: &AppState, session: &str) -> ApiResult<Ctx> {
+pub(crate) fn context(st: &AppState, session: &str) -> ApiResult<Ctx> {
     let id = Uuid::parse_str(session)
         .map_err(|_| ApiError::invalid(format!("'{session}' is not a session id")))?;
     let g = lock(&st.inner.project);
@@ -82,7 +82,7 @@ fn guard(st: &AppState, out: &Path) -> ApiResult<()> {
     Ok(guard_output(&o.p, &o.dir, out)?)
 }
 
-fn timeline(sd: &SessionDir) -> rs_core::Result<CompositeTimeline> {
+pub(crate) fn timeline(sd: &SessionDir) -> rs_core::Result<CompositeTimeline> {
     reconstruct(&read_journal(&sd.journal())?, sd.meta()?.source_duration)
 }
 

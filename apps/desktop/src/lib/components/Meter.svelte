@@ -1,11 +1,11 @@
 <script lang="ts">
   import { t } from "../i18n";
-  let { db, compact = false }: { db: number; compact?: boolean } = $props();
+  let { db, compact = false, label }: { db: number; compact?: boolean; label?: string } = $props();
   const shown = $derived(Math.max(-60, Math.min(0, Number.isFinite(db) ? db : -60)));
 </script>
 
 <div class="meter" class:compact>
-  <meter min="-60" max="0" low="-18" high="-6" optimum="-30" value={shown} aria-label={$t("record.level")}></meter>
+  <meter min="-60" max="0" low="-18" high="-6" optimum="-30" value={shown} aria-label={label ?? $t("record.level")}></meter>
   <span aria-hidden="true">{shown.toFixed(0)} dB</span>
 </div>
 

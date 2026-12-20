@@ -1,6 +1,6 @@
 use rs_core::time::Ns;
 use rs_session::journal::{Entry, Event, JournalWriter, read_journal};
-use rs_session::timeline::{SegKind, reconstruct, session_to_output};
+use rs_session::timeline::{CompositeTimeline, SegKind, Segment, reconstruct, session_to_output};
 
 fn ms(v: i64) -> Ns {
     Ns::from_millis(v)
@@ -256,4 +256,90 @@ fn nonmonotonic_journal_rejected() {
     )
     .unwrap();
     assert!(read_journal(&p).is_err());
+}
+
+/// Play 0–10 s, freeze 10–15 s, play at 1.5× 15–25 s (session time = output time + 3 s).
+fn three_segments() -> CompositeTimeline {
+    let seg = |a: i64, b: i64, kind| Segment {
+        out_start: ms(a),
+        out_end: ms(b),
+        session_start: ms(a + 3000),
+        kind,
+    };
+    CompositeTimeline {
+        segments: vec![
+            seg(
+                0,
+                10_000,
+                SegKind::Play {
+                    src_start: ms(0),
+                    rate: 1.0,
+                },
+            ),
+            seg(10_000, 15_000, SegKind::Freeze { src_pos: ms(10_000) }),
+            seg(
+                15_000,
+                25_000,
+                SegKind::Play {
+                    src_start: ms(10_000),
+                    rate: 1.5,
+                },
+            ),
+        ],
+        duration: ms(25_000),
+    }
+}
+
+#[test]
+fn slice_keeps_segments() {
+    let tl = three_segments();
+    let s = tl.slice(ms(5_000), ms(20_000));
+    assert_eq!(s.duration, ms(15_000));
+    let got: Vec<_> = s
+        .segments
+        .iter()
+        .map(|g| (g.out_start, g.out_end, g.session_start, g.kind))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (
+                ms(0),
+                ms(5_000),
+                ms(8_000),
+                SegKind::Play {
+                    src_start: ms(5_000),
+                    rate: 1.0
+                }
+            ),
+            (
+                ms(5_000),
+                ms(10_000),
+                ms(13_000),
+                SegKind::Freeze { src_pos: ms(10_000) }
+            ),
+            (
+                ms(10_000),
+                ms(15_000),
+                ms(18_000),
+                SegKind::Play {
+                    src_start: ms(10_000),
+                    rate: 1.5
+                }
+            ),
+        ]
+    );
+    // a cut inside a 1.5x segment advances the source by 1.5x the cut; the end is clamped
+    let s = tl.slice(ms(18_000), ms(40_000));
+    assert_eq!(s.duration, ms(7_000));
+    assert_eq!(s.segments.len(), 1);
+    assert_eq!(
+        s.segments[0].kind,
+        SegKind::Play {
+            src_start: ms(14_500),
+            rate: 1.5
+        }
+    );
+    assert_eq!(s.segments[0].session_start, ms(21_000));
+    assert!(tl.slice(ms(30_000), ms(40_000)).segments.is_empty());
 }

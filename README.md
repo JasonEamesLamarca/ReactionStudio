@@ -15,8 +15,14 @@ Also:
   check, create), File › Open recent lists the last projects; the panels Recording, Layout, Audio
   mix, Subtitles, Export and Jobs sit in a drawer under the video
   (`docs/adr/0010-one-window-native-menu.md`);
-- an audio mixer: the original's level, your voice's level and how far the original drops while you
-  speak, plus fades and loudness in advanced mode;
+- an audio mixer: the original's level, your voice's level, how far the original drops while you
+  speak and the mix's loudness, plus fades and the peak ceiling in advanced mode; **Listen** plays a
+  few seconds of your latest recording with the current settings (mix, voice only or original only);
+- your voice cleaned up when exporting (on by default, each step can be turned off): echo of the
+  video removed using the sound the player actually played, background noise reduced, rumble
+  filtered, the level evened out (automatic gain and a compressor), an optional EQ; the microphone
+  recording itself is never changed. Clipping is shown while recording and reported in the export;
+  if echo stays in the voice the app recommends headphones (`docs/adr/0011-audio-processing-offline.md`);
 - transcription starts by itself when a recording stops (can be turned off);
 - layouts: picture-in-picture (rectangle, rounded or circle, with border, shadow, and camera zoom and
   pan; saved as presets), side by side and split screen;
