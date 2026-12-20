@@ -109,6 +109,9 @@ const DOUBLE_TALK: f32 = 2.0;
 const CONVERGED_DB: f32 = 6.0;
 /// ERLE is measured after this much reference playback (s), once the filter has had time to adapt.
 const SETTLE_S: f32 = 2.0;
+const HIST_FROM: f32 = -20.0;
+const HIST_STEP: f32 = 0.5;
+const HIST_BINS: usize = 200;
 
 pub struct EchoCanceller {
     sr: u32,
@@ -128,8 +131,8 @@ pub struct EchoCanceller {
     erle_s: Option<f32>,
     double_talk_blocks: usize,
     active_blocks: usize,
-    sum_mic: f64,
-    sum_err: f64,
+    /// Histogram of per-block ERLE (0.5 dB bins from −20 dB) over the echo-only blocks.
+    erle_hist: Vec<u32>,
     taken: usize,
     emitted: usize,
 }
@@ -160,8 +163,7 @@ impl EchoCanceller {
             erle_s: None,
             double_talk_blocks: 0,
             active_blocks: 0,
-            sum_mic: 0.0,
-            sum_err: 0.0,
+            erle_hist: vec![0; HIST_BINS],
             taken: 0,
             emitted: 0,
         }
@@ -198,11 +200,17 @@ impl EchoCanceller {
     }
 
     pub fn report(&self) -> EchoReport {
-        let erle = if self.sum_err > 0.0 && self.sum_mic > 0.0 {
-            10.0 * (self.sum_mic / self.sum_err).log10() as f32
-        } else {
-            0.0
-        };
+        // the median block: robust to convergence time and to voice the double-talk check missed
+        let total: u32 = self.erle_hist.iter().sum();
+        let mut acc = 0u32;
+        let erle = self
+            .erle_hist
+            .iter()
+            .position(|c| {
+                acc += c;
+                total > 0 && 2 * acc >= total
+            })
+            .map_or(0.0, |i| HIST_FROM + (i as f32 + 0.5) * HIST_STEP);
         let settled = self.active_blocks as f32 * B as f32 / self.sr as f32 >= SETTLE_S;
         EchoReport {
             detected: settled && erle >= CONVERGED_DB,
@@ -266,9 +274,10 @@ impl EchoCanceller {
         if active {
             self.active_blocks += 1;
             let t = self.active_blocks as f32 * B as f32 / self.sr as f32;
-            if t >= SETTLE_S && !double_talk {
-                self.sum_mic += em;
-                self.sum_err += ee;
+            if t >= SETTLE_S && !double_talk && em > 0.0 {
+                let v = 10.0 * (em / ee.max(1e-30)).log10() as f32;
+                let i = ((v - HIST_FROM) / HIST_STEP).floor().clamp(0.0, (HIST_BINS - 1) as f32);
+                self.erle_hist[i as usize] += 1;
             }
         }
 
