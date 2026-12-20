@@ -241,6 +241,24 @@ PASS/FAIL:
   or jumps over one (before this fix a camera timed to the millisecond could show a repeated frame
   about once a second).
 
+### 5f. Plan 5: your voice cleaned up, and Listen
+
+Needs the speakers for the first part and headphones for the second.
+
+- **With speakers:** record 1 minute with the video playing through the laptop speakers at a normal
+  level, talking now and then. Open the **Audio mix** panel, set **Listen from** to a moment where
+  the video plays and you are quiet, press **Voice only**: the video's sound should be gone or faint.
+  Press **Mix**: your voice in front, the video behind. If a note says some echo stays in your voice,
+  write it down (that is the headphones advice).
+- **Switch off:** untick **Clean up my voice** and press **Voice only** again: now you hear the
+  video's sound in your microphone, as recorded. Tick it again.
+- **With headphones:** record 1 minute with headphones; **Voice only** should be your voice alone,
+  without the headphone advice.
+- **Clipping:** while recording, shout close to the microphone: a note "The microphone is clipping"
+  appears under the control bar and goes a few seconds after.
+- **Export** the speakers session (Reaction video): play it; note anything odd in the voice (cut
+  syllables, a "watery" sound, pumping level).
+
 ## 6. A/V sync (clap test)
 1. Record a short session (about 20 s): play the video, then clap three times in front of the
    camera, about two seconds apart.
