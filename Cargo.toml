@@ -40,6 +40,7 @@ ureq = { version = "3.6", default-features = false, features = ["native-tls-no-d
 tempfile = "3"
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ebur128 = "0.1"
+realfft = "3"
 cpal = "0.18"
 # lock-free single-producer/single-consumer ring (microphone callback -> capture reader)
 rtrb = "0.3"

@@ -2,6 +2,7 @@
 //! loudness measurement/normalisation and true-peak limiting, and the voice chain (spec §9):
 //! filters, clipping detection.
 pub mod clip;
+pub mod denoise;
 pub mod duck;
 pub mod dynamics;
 pub mod filters;
