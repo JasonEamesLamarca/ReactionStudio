@@ -31,13 +31,17 @@ impl Default for CompressorParams {
     }
 }
 
-/// Feed-forward compressor: a peak follower (linear, one-pole attack/release), a soft-knee gain
-/// computer, no make-up gain (the AGC and the loudness stage set the level).
+/// Feed-forward compressor: a 12 ms peak hold (so one waveform period reads as its peak), smoothed
+/// by one-pole attack/release, a soft-knee gain computer, no make-up gain (the AGC and the loudness
+/// stage set the level).
 #[derive(Clone, Debug)]
 pub struct Compressor {
     p: CompressorParams,
     a_att: f32,
     a_rel: f32,
+    hold_len: usize,
+    hold: f32,
+    left: usize,
     env: f32,
 }
 
@@ -47,6 +51,9 @@ impl Compressor {
             p: *p,
             a_att: coef(p.attack_ms, sr),
             a_rel: coef(p.release_ms, sr),
+            hold_len: (sr as usize * 12) / 1000,
+            hold: 0.0,
+            left: 0,
             env: 0.0,
         }
     }
@@ -67,7 +74,13 @@ impl Compressor {
 
     pub fn process(&mut self, x: &mut [f32]) {
         for v in x.iter_mut() {
-            let a = v.abs();
+            let x = v.abs();
+            if x >= self.hold || self.left == 0 {
+                (self.hold, self.left) = (x, self.hold_len);
+            } else {
+                self.left -= 1;
+            }
+            let a = self.hold;
             let k = if a > self.env { self.a_att } else { self.a_rel };
             self.env = a + (self.env - a) * k;
             if self.env > 1e-6 {
