@@ -254,7 +254,7 @@ fn commentary_track(
         .ok_or_else(|| Error::Media("aligned microphone has no audio".into()))?;
     let mut w = PcmWriter::create(path, RATE, ff::ChannelLayout::STEREO)?;
     let n = at(tl.duration).max(0) as usize;
-    let mut put = |y: &[f32], w: &mut PcmWriter, vad: &mut VadFrames| -> Result<()> {
+    let put = |y: &[f32], w: &mut PcmWriter, vad: &mut VadFrames| -> Result<()> {
         vad.push(y);
         let st: Vec<f32> = y.iter().flat_map(|v| [*v, *v]).collect();
         w.write(&st)
