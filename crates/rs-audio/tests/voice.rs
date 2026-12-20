@@ -480,8 +480,17 @@ fn echo_that_stays_brings_headphones_advice() {
     // a speaker driven into distortion: the linear canceller removes little of it, and the
     // export must say so (spec §9: headphones when echo cannot be removed; review I2)
     let r = speech_like(10.0, 0.0, 10.0, -20.0, 41);
-    let mic: Vec<f32> = room_echo(&r, 30.0, -6.0).iter().map(|v| v.clamp(-0.02, 0.02)).collect();
-    let (_, rep) = process_voice(&mic, Some(&r), SR, &VoiceSettings::default(), &VadParams::default());
+    let mic: Vec<f32> = room_echo(&r, 30.0, -6.0)
+        .iter()
+        .map(|v| v.clamp(-0.02, 0.02))
+        .collect();
+    let (_, rep) = process_voice(
+        &mic,
+        Some(&r),
+        SR,
+        &VoiceSettings::default(),
+        &VadParams::default(),
+    );
     let e = rep.echo.expect("echo cancellation ran");
     assert!(e.needs_headphones(), "{e:?}");
 }

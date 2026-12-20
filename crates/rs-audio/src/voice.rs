@@ -71,8 +71,7 @@ pub fn echo_delay(mic: &[f32], reference: &[f32], sr: u32, s: &VoiceSettings) ->
         return None;
     }
     let n = mic.len().min(reference.len()).min((DELAY_WINDOW_S * sr) as usize);
-    estimate_delay(&mic[..n], &reference[..n], sr, ECHO_SEARCH_MS)
-        .filter(|(_, c)| *c >= AEC_RUN_MIN)
+    estimate_delay(&mic[..n], &reference[..n], sr, ECHO_SEARCH_MS).filter(|(_, c)| *c >= AEC_RUN_MIN)
 }
 
 /// Streaming chain, mono. `process` + `finish` return exactly as many samples as went in, aligned.

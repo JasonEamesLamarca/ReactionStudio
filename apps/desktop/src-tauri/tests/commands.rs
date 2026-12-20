@@ -1423,13 +1423,19 @@ fn overlapping_listens_leave_nothing_playing_after_stop() {
     let base = open.load(Ordering::SeqCst);
     std::thread::scope(|s| {
         let t: Vec<_> = (0..2)
-            .map(|_| s.spawn(|| mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed)))
+            .map(|_| {
+                s.spawn(|| mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed))
+            })
             .collect();
         for h in t {
             let _ = h.join().unwrap();
         }
     });
-    assert_eq!(outputs_after_stop(&a, &open, base), 0, "a Listen kept playing after Stop");
+    assert_eq!(
+        outputs_after_stop(&a, &open, base),
+        0,
+        "a Listen kept playing after Stop"
+    );
 }
 
 #[test]
