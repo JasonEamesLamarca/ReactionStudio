@@ -15,6 +15,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -75,6 +76,58 @@ fn app_in(tmp: tempfile::TempDir) -> App {
 
 fn app() -> App {
     app_in(tempfile::tempdir().unwrap())
+}
+
+/// Audio outputs that are open right now (the null output, counted).
+struct Counted(Box<dyn rs_player::output::AudioOutput>, Arc<AtomicUsize>);
+
+impl rs_player::output::AudioOutput for Counted {
+    fn rate(&self) -> u32 {
+        self.0.rate()
+    }
+    fn channels(&self) -> u16 {
+        self.0.channels()
+    }
+    fn write(&mut self, x: &[f32]) -> rs_core::Result<()> {
+        self.0.write(x)
+    }
+    fn played(&self) -> u64 {
+        self.0.played()
+    }
+    fn clear(&mut self) {
+        self.0.clear()
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.1.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// An app whose audio outputs are counted.
+fn app_counting() -> (App, Arc<AtomicUsize>) {
+    let tmp = tempfile::tempdir().unwrap();
+    let open = Arc::new(AtomicUsize::new(0));
+    let n = open.clone();
+    let null = rs_app::state::null_audio();
+    let ev = Arc::new(Events::default());
+    let stage = Arc::new(FrameSlot::new());
+    let st = AppState::new(AppConfig {
+        config_dir: tmp.path().join("config"),
+        data_dir: tmp.path().join("data"),
+        projects_dir: tmp.path().join("projects"),
+        events: ev.clone(),
+        audio: Arc::new(move |clock| {
+            let o = null(clock)?;
+            n.fetch_add(1, Ordering::SeqCst);
+            Ok(Box::new(Counted(o, n.clone())) as Box<dyn rs_player::output::AudioOutput>)
+        }),
+        stage: stage.clone(),
+        test_devices: true,
+    })
+    .unwrap();
+    (App { st, ev, stage, tmp }, open)
 }
 
 /// A 6 s 640x360 30 fps source with stereo audio.
@@ -1351,4 +1404,47 @@ fn mix_preview_without_session() {
     )
     .unwrap_err();
     assert_eq!(e.code, "invalid");
+}
+
+/// The player's own output (opened with the project) stays; count only what Listen adds.
+fn outputs_after_stop(a: &App, open: &AtomicUsize, base: usize) -> usize {
+    mixpreview::mix_preview_stop(&a.st).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    open.load(Ordering::SeqCst) - base
+}
+
+#[test]
+fn overlapping_listens_leave_nothing_playing_after_stop() {
+    // two quick changes while listening start two renders at once (review I1)
+    let _m = mic();
+    let (a, open) = app_counting();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    let base = open.load(Ordering::SeqCst);
+    std::thread::scope(|s| {
+        let t: Vec<_> = (0..2)
+            .map(|_| s.spawn(|| mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed)))
+            .collect();
+        for h in t {
+            let _ = h.join().unwrap();
+        }
+    });
+    assert_eq!(outputs_after_stop(&a, &open, base), 0, "a Listen kept playing after Stop");
+}
+
+#[test]
+fn stop_during_render_plays_nothing() {
+    let _m = mic();
+    let (a, open) = app_counting();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    let base = open.load(Ordering::SeqCst);
+    std::thread::scope(|s| {
+        let h = s.spawn(|| mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed));
+        std::thread::sleep(Duration::from_millis(50));
+        mixpreview::mix_preview_stop(&a.st).unwrap();
+        let _ = h.join().unwrap();
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(open.load(Ordering::SeqCst) - base, 0, "Listen played after Stop");
 }

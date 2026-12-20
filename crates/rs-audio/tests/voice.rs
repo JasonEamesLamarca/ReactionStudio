@@ -463,3 +463,25 @@ fn warm_up_removes_echo_from_the_start() {
     assert!(a - b >= 15.0, "first 2 s: {a} -> {b}");
     assert!(rep.echo.is_some_and(|e| e.erle_db >= 20.0), "{rep:?}");
 }
+
+#[test]
+fn inverted_echo_delay_found() {
+    // a speaker or microphone that inverts the polarity (review I3)
+    let r = speech_like(8.0, 0.0, 8.0, -20.0, 31);
+    let mic: Vec<f32> = room_echo(&r, 30.0, -6.0).iter().map(|v| -v).collect();
+    let (d, corr) = estimate_delay(&mic, &r, SR, 500).expect("a delay");
+    let ms = d as f32 * 1000.0 / SR as f32;
+    assert!((ms - 30.0).abs() <= 1.0, "delay {ms} ms");
+    assert!(corr >= 0.3, "correlation {corr}");
+}
+
+#[test]
+fn echo_that_stays_brings_headphones_advice() {
+    // a speaker driven into distortion: the linear canceller removes little of it, and the
+    // export must say so (spec §9: headphones when echo cannot be removed; review I2)
+    let r = speech_like(10.0, 0.0, 10.0, -20.0, 41);
+    let mic: Vec<f32> = room_echo(&r, 30.0, -6.0).iter().map(|v| v.clamp(-0.02, 0.02)).collect();
+    let (_, rep) = process_voice(&mic, Some(&r), SR, &VoiceSettings::default(), &VadParams::default());
+    let e = rep.echo.expect("echo cancellation ran");
+    assert!(e.needs_headphones(), "{e:?}");
+}

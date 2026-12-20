@@ -1,7 +1,7 @@
 // The audio mixer (spec §9: "separate original, commentary and mixed audio level controls"; owner,
 // 2026-12-17: easy by default, full control when wanted).
 import { expect, test, type Page } from "@playwright/test";
-import { baseResponses, calls, mixPreview, mockTauri, openDemo, project, openPanel } from "./mock";
+import { baseResponses, calls, hold, mixPreview, mockTauri, openDemo, project, openPanel, release } from "./mock";
 
 type Mix = typeof project.export.mix;
 const lastMix = async (page: Page) => ((await calls(page, "project_settings_set")).at(-1)?.args.export as { mix: Mix } | undefined)?.mix;
@@ -167,4 +167,22 @@ test("without a session there is nothing to listen to", async ({ page }) => {
   await mockTauri(page, { project_open: { ...project, sessions: [] } });
   await openMixer(page);
   await expect(region(page).getByRole("group", { name: "Listen" }).getByRole("button", { name: "Mix", exact: true })).toBeDisabled();
+});
+
+test("Stop while a Listen is being prepared: nothing starts and changes do not start it", async ({ page }) => {
+  await mockTauri(page);
+  await hold(page, "mix_preview");
+  await openMixer(page);
+  const listen = region(page).getByRole("group", { name: "Listen" });
+  await listen.getByRole("button", { name: "Mix", exact: true }).click();
+  await listen.getByRole("button", { name: "Stop" }).click();
+  await expect.poll(async () => (await calls(page, "mix_preview_stop")).length).toBe(1);
+  await release(page, "mix_preview");
+  await expect(listen.getByRole("button", { name: "Mix", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(listen.getByRole("meter", { name: "Mix" })).toHaveCount(0);
+  const before = (await calls(page, "mix_preview")).length;
+  await region(page).getByLabel("Your voice level").press("ArrowRight");
+  await expect.poll(async () => (await calls(page, "project_settings_set")).length).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect((await calls(page, "mix_preview")).length).toBe(before);
 });
