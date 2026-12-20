@@ -107,7 +107,8 @@ The phases above were cut into implementation plans under `docs/superpowers/plan
 | 4, 4b, 4c | `2026-12-16-editors-hwenc-soak.md`, `2026-12-17-hardware-feedback-fixes.md`, `2026-12-18-single-window-menus.md` | PiP styling and side-by-side/split, subtitle editor + styling + ASS, project duplicate/archive/restore, probed hardware encoders with fallback, 2-hour soak (P2); owner's first hardware-test fixes; one window with a native menu, audio mixer | merged to `main` (PR #5) |
 | 4d | `2026-12-19-layout-a-export-frame.md` | Layout A (video with a slim bar, panels in a drawer), exported camera frame fix, `h264_mf` on ARM64 | merged to `main` (PR #6) |
 | 4e | `2026-12-20-no-start-page.md` | No start page: reopen the last project, empty video area, File › New wizard, Open folder, Open recent, Manage projects | branch `plan4e-no-start-page` |
-| 5 | not written | §9 audio processing (AEC with the playback reference, noise suppression, HPF/EQ/compressor, clipping detection, live mix preview); then burned-in subtitles (libass), H.265/AV1, live transcription | — |
+| 5 | `2026-12-20-audio-processing.md` | §9 audio processing: echo cancellation with the played original as reference, noise reduction, high-pass, EQ, AGC, compressor, clipping detection, headphone advice, Listen preview in the mixer | branch `plan5-audio-processing` |
+| later | not written | burned-in subtitles (libass), H.265/AV1, live transcription, floating toolbox | — |
 | 6 | not written | macOS, Android, iOS, CI, release and publication (P3, P4) | — |
 
 Plan 1's own roadmap called its later plans "Plan 3 — project features and reliability" and
