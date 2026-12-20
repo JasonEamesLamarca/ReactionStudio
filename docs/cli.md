@@ -52,6 +52,11 @@ Without `--session`, commands use the most recent session.
   `subtitles export` and `export --asset srt|vtt|ass`, and a new `transcribe` keeps them (its JSON
   says `"cues_kept": true`).
 - `audio mix` writes `original.m4a`, `commentary.m4a` and `commentary_original.m4a` (the ducked mix).
+- The commentary in `render` and `audio mix` goes through the voice chain set in the project's
+  `export.mix.voice` (on by default: high-pass, echo cancellation with the played original as the
+  reference, noise reduction, optional EQ, automatic gain, compressor; `"enabled": false` gives the
+  microphone as recorded). The export report warns when the microphone clipped or when echo of the
+  original stayed in the voice (use headphones). `sessions/<id>/mic.mkv` is never changed.
 - `transcribe` never downloads a model unless `--download-model` is given. Models are checked against
   pinned SHA-256 hashes and cached in `$XDG_CACHE_HOME/reactionstudio/models`.
 - `project duplicate` copies `sessions/`, `transcripts/` and `subtitles/` into `<dst>` (absent or

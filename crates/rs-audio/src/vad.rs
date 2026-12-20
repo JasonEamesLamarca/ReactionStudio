@@ -1,4 +1,5 @@
 //! Energy + speech-band voice activity detection (20 ms frames).
+use crate::filters::Biquad;
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
@@ -19,45 +20,6 @@ impl Default for VadParams {
             min_speech_ms: 200,
             hangover_ms: 300,
         }
-    }
-}
-
-/// RBJ biquad.
-#[derive(Clone, Copy)]
-pub(crate) struct Biquad {
-    b: [f32; 3],
-    a: [f32; 2],
-    z: [f32; 2],
-}
-
-impl Biquad {
-    pub(crate) fn highpass(sr: u32, hz: f32) -> Self {
-        Self::rbj(sr, hz, true)
-    }
-    pub(crate) fn lowpass(sr: u32, hz: f32) -> Self {
-        Self::rbj(sr, hz, false)
-    }
-    fn rbj(sr: u32, hz: f32, high: bool) -> Self {
-        let w = 2.0 * std::f32::consts::PI * hz / sr as f32;
-        let (c, s) = (w.cos(), w.sin());
-        let alpha = s * std::f32::consts::FRAC_1_SQRT_2; // sin(w) / (2Q), Q = 1/sqrt(2)
-        let a0 = 1.0 + alpha;
-        let b = if high {
-            [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0]
-        } else {
-            [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0]
-        };
-        Biquad {
-            b: b.map(|v| v / a0),
-            a: [-2.0 * c / a0, (1.0 - alpha) / a0],
-            z: [0.0; 2],
-        }
-    }
-    pub(crate) fn run(&mut self, x: f32) -> f32 {
-        let y = self.b[0] * x + self.z[0];
-        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
-        self.z[1] = self.b[2] * x - self.a[1] * y;
-        y
     }
 }
 

@@ -10,4 +10,5 @@ publish = false
 [dependencies]
 rs-core.workspace = true
 ebur128.workspace = true
+realfft.workspace = true
 serde.workspace = true

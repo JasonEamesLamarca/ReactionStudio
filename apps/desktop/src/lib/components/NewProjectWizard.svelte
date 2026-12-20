@@ -9,6 +9,7 @@
   import { t } from "../i18n";
   import { api, errorKey, toApiError, type Devices } from "../api";
   import { dialog, project, recordStatus } from "../stores";
+  import { clipTracker } from "../clipping";
   import { attempt, chooseVideo, createProject, deviceSel, nameFromPath, previewStop, previewing, showError } from "../controller";
   import DevicePicker from "./DevicePicker.svelte";
   import Meter from "./Meter.svelte";
@@ -117,6 +118,9 @@
   }
 
   const pv = $derived($recordStatus?.state === "previewing" ? $recordStatus : null);
+  // spec §9 clipping detection: the meter's microphone overloads
+  const clips = clipTracker();
+  const clipping = $derived(clips(pv?.mic_clipped, Date.now()));
   const cameraKey = $derived(
     (devices && devices.cameras.length === 0) || deviceError ? "wizard.cameraFail"
       : pv?.camera_ok ? "wizard.cameraOk" : pv?.error ? "wizard.cameraFail" : "wizard.cameraWait",
@@ -159,6 +163,7 @@
     </ul>
     {#if deviceError}<p class="error" role="alert">{deviceError}</p>{/if}
     <Meter db={pv?.mic_peak_db ?? -60} />
+    {#if clipping}<p class="error" data-testid="mic-clipping" role="status">{$t("record.clipping")}</p>{/if}
   {:else}
     <h3 tabindex="-1" bind:this={heading}>{$t("wizard.readyHeading")}</h3>
     <dl>
