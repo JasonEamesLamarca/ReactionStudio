@@ -8,7 +8,9 @@ use crate::state::{ApiError, ApiResult};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder, MenuItemKind, SubmenuBuilder};
+use tauri::menu::{
+    CheckMenuItemBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder, MenuItemKind, SubmenuBuilder,
+};
 use tauri::{Emitter, Manager, Runtime};
 
 const TABLE: &str = include_str!("../../src/lib/menu-table.json");
@@ -152,7 +154,11 @@ pub fn build<R: Runtime, M: Manager<R>>(app: &M) -> tauri::Result<(Menu<R>, AppM
             }
             let kind = if i.submenu {
                 // empty (and disabled) until the UI sends the list
-                MenuItemKind::Submenu(SubmenuBuilder::with_id(app, &i.id, text(&i.label)).enabled(false).build()?)
+                MenuItemKind::Submenu(
+                    SubmenuBuilder::with_id(app, &i.id, text(&i.label))
+                        .enabled(false)
+                        .build()?,
+                )
             } else if i.check {
                 let mut b = CheckMenuItemBuilder::with_id(&i.id, text(&i.label)).checked(false);
                 if let Some(a) = &i.accel {

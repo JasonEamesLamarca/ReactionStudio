@@ -1,6 +1,8 @@
 //! The window menu (owner, 2026-12-17: "a drop down menu from the top using the traditional
 //! File/edit/view/jobs/options menu structure").
-use rs_app::menu::{MAX_RECENT, MenuUpdate, en_labels, item_ids, menu_text, recent_id, table, validate_update};
+use rs_app::menu::{
+    MAX_RECENT, MenuUpdate, en_labels, item_ids, menu_text, recent_id, table, validate_update,
+};
 use std::collections::{HashMap, HashSet};
 
 #[test]
@@ -91,8 +93,16 @@ fn update_rejects_empty_labels() {
 #[test]
 fn file_menu_has_open_recent_and_manage() {
     let t = table();
-    let file: Vec<String> = t[0].items.iter().filter(|i| !i.separator).map(|i| i.id.clone()).collect();
-    assert_eq!(&file[..4], ["file.new", "file.open", "file.recent", "file.manage"]);
+    let file: Vec<String> = t[0]
+        .items
+        .iter()
+        .filter(|i| !i.separator)
+        .map(|i| i.id.clone())
+        .collect();
+    assert_eq!(
+        &file[..4],
+        ["file.new", "file.open", "file.recent", "file.manage"]
+    );
     let recent = t[0].items.iter().find(|i| i.id == "file.recent").unwrap();
     assert!(recent.submenu && !recent.check && recent.accel.is_none());
 }

@@ -90,7 +90,9 @@ struct LastProject {
 fn remember(st: &AppState, dir: &Path) {
     let cfg = &st.inner.cfg.config_dir;
     let _ = std::fs::create_dir_all(cfg);
-    if let Ok(b) = serde_json::to_vec(&LastProject { path: dir.to_path_buf() }) {
+    if let Ok(b) = serde_json::to_vec(&LastProject {
+        path: dir.to_path_buf(),
+    }) {
         let _ = atomic_write(&cfg.join(LAST), &b);
     }
 }
