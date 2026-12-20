@@ -99,11 +99,12 @@ test("the voice switches save the voice settings", async ({ page }) => {
   for (const label of ["Clean up my voice", "Remove echo of the video", "Reduce background noise", "Even out my level"]) {
     await expect(page.getByLabel(label)).toBeChecked();
   }
-  await page.getByLabel("Reduce background noise").uncheck();
+  // the mock answers with the stored project, so the box shows the stored value again: check what was saved
+  await page.getByLabel("Reduce background noise").click();
   await expect.poll(async () => (await lastMix(page))?.voice.noise_reduction).toBe(false);
   const m = (await lastMix(page)) as Mix;
   expect({ ...m.voice, noise_reduction: true }).toEqual(project.export.mix.voice);
-  await page.getByLabel("Even out my level").uncheck();
+  await page.getByLabel("Even out my level").click();
   await expect.poll(async () => {
     const v = (await lastMix(page))?.voice;
     return v && [v.agc, v.compressor];
