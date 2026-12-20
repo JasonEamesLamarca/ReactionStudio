@@ -2,7 +2,7 @@
 // shows the empty video area. File › New… is a wizard, File › Open… a folder picker, File › Open
 // Recent a submenu, File › Manage projects… the list with duplicate / archive / restore.
 import { expect, test } from "@playwright/test";
-import { calls, emit, menu, mockTauri, project, status } from "./mock";
+import { calls, emit, hold, menu, mockTauri, project, release, status } from "./mock";
 
 test("without a last project the window shows the empty video area, not a start page", async ({ page }) => {
   await mockTauri(page);
@@ -142,4 +142,89 @@ test("the wizard's Back keeps the choices and Cancel turns the devices off", asy
   await expect.poll(async () => (await calls(page, "preview_stop")).length).toBeGreaterThan(0);
   expect(await calls(page, "project_create")).toHaveLength(0);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("No project open");
+});
+
+// fresh review of Plan 4e (2026-12-20), I-1: the reopen at launch and a command given meanwhile
+test("while the last project opens the window says nothing, and a command waits for it", async ({ page }) => {
+  await mockTauri(page, { project_last: project.path });
+  await hold(page, "project_open");
+  await page.goto("/");
+  await expect.poll(async () => (await calls(page, "project_open")).length).toBe(1);
+  // no "No project open" flash while it opens
+  await expect(page.getByText("No project open")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New project…" })).toHaveCount(0);
+  await menu(page, "file.new");
+  await release(page, "project_open");
+  await expect.poll(async () => (await calls(page, "player_open")).length).toBe(1);
+  // the wizard asked for meanwhile is there, over the reopened project
+  await expect(page.getByRole("dialog", { name: "New project" })).toBeVisible();
+});
+
+// I-2: a device that does not start is explained in the wizard, not in a banner under it
+test("the wizard shows why the devices did not start", async ({ page }) => {
+  await mockTauri(page, {
+    "plugin:dialog|open": "/home/u/clip.mp4",
+    preview_start: { __error: { code: "busy", message: "camera is used by another app" } },
+  });
+  await page.goto("/");
+  await menu(page, "file.new");
+  const dlg = page.getByRole("dialog", { name: "New project" });
+  await dlg.getByRole("button", { name: "Choose video…" }).click();
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await expect(dlg.getByRole("alert")).toContainText("camera is used by another app");
+  await expect(dlg.getByText("Camera: no picture")).toBeVisible();
+  await expect(dlg.getByText("Microphone: no sound")).toBeVisible();
+  await dlg.getByRole("button", { name: "Cancel" }).click();
+  await expect(dlg).toHaveCount(0);
+  // nothing left over in the window's banner
+  await expect(page.getByText("camera is used by another app")).toHaveCount(0);
+});
+
+// I-3: a video that cannot be used keeps the wizard and the choices
+test("a create that fails keeps the wizard open on the video step with the reason", async ({ page }) => {
+  await mockTauri(page, {
+    "plugin:dialog|open": "/home/u/clip.mp4",
+    project_create: { __error: { code: "invalid", message: "no video stream in /home/u/clip.mp4" } },
+  });
+  await page.goto("/");
+  await menu(page, "file.new");
+  const dlg = page.getByRole("dialog", { name: "New project" });
+  await dlg.getByRole("button", { name: "Choose video…" }).click();
+  await dlg.getByLabel("Project name").fill("My reaction");
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await dlg.getByRole("button", { name: "Create and open" }).click();
+  await expect(dlg.getByText("Step 1 of 3")).toBeVisible();
+  await expect(dlg.getByRole("alert")).toContainText("no video stream");
+  await expect(dlg.getByLabel("Project name")).toHaveValue("My reaction");
+  await expect(dlg.getByLabel("Video file")).toHaveValue("/home/u/clip.mp4");
+});
+
+// M-1: each step's heading takes the focus, so the keyboard and a screen reader follow
+test("the wizard moves the focus to each step's heading", async ({ page }) => {
+  await mockTauri(page, { "plugin:dialog|open": "/home/u/clip.mp4" });
+  await page.goto("/");
+  await menu(page, "file.new");
+  const dlg = page.getByRole("dialog", { name: "New project" });
+  await dlg.getByRole("button", { name: "Choose video…" }).click();
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await expect(dlg.getByRole("heading", { name: "Check your camera and microphone" })).toBeFocused();
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await expect(dlg.getByRole("heading", { name: "Ready" })).toBeFocused();
+  await dlg.getByRole("button", { name: "Back" }).click();
+  await expect(dlg.getByRole("heading", { name: "Check your camera and microphone" })).toBeFocused();
+});
+
+// M-6: the wizard leaves the camera as it found it
+test("cancelling the wizard keeps a preview that was on before", async ({ page }) => {
+  await mockTauri(page, { project_last: project.path });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Demo");
+  await menu(page, "record.preview");
+  await expect.poll(async () => (await calls(page, "preview_start")).length).toBe(1);
+  await menu(page, "file.new");
+  const dlg = page.getByRole("dialog", { name: "New project" });
+  await dlg.getByRole("button", { name: "Cancel" }).click();
+  await expect(dlg).toHaveCount(0);
+  expect(await calls(page, "preview_stop")).toHaveLength(0);
 });

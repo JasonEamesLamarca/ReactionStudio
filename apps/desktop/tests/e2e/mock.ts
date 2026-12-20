@@ -139,6 +139,9 @@ export async function mockTauri(page: Page, overrides: Record<string, unknown> =
           return null;
         }
         calls.push({ cmd, args });
+        // a held command answers only when the test releases it (see `hold`)
+        const held = w.__held as Map<string, () => void> | undefined;
+        if (held?.has(cmd)) await new Promise<void>((go) => held.set(cmd, go));
         const r = (w.__responses as Record<string, unknown>)[cmd];
         if (r && typeof r === "object" && "__error" in (r as object)) throw (r as { __error: unknown }).__error;
         return r === undefined ? null : structuredClone(r);
@@ -164,6 +167,25 @@ export async function emit(page: Page, event: string, payload: unknown) {
 export async function menu(page: Page, id: string) {
   await page.waitForFunction(() => (window as unknown as { __listening: (e: string) => boolean }).__listening("menu://command"));
   await emit(page, "menu://command", id);
+}
+
+/** Make `cmd` wait until `release(page, cmd)` (call before page.goto). */
+export async function hold(page: Page, cmd: string) {
+  await page.addInitScript((c) => {
+    const w = window as unknown as { __held?: Map<string, () => void> };
+    w.__held ??= new Map();
+    w.__held.set(c, () => {});
+  }, cmd);
+}
+
+/** Let a held command answer. */
+export async function release(page: Page, cmd: string) {
+  await page.evaluate((c) => {
+    const held = (window as unknown as { __held: Map<string, () => void> }).__held;
+    const go = held.get(c);
+    held.delete(c);
+    go?.();
+  }, cmd);
 }
 
 export async function calls(page: Page, cmd: string): Promise<Call[]> {
