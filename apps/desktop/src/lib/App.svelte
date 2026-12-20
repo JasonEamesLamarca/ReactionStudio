@@ -21,6 +21,16 @@
   let version = $state("");
 
   onMount(async () => {
+    try {
+      await start();
+    } finally {
+      // no start page (Plan 4e): the project open when the app last ran (always decided, so the
+      // window and the menu never stay waiting)
+      await reopenLast();
+    }
+    version = await getVersion().catch(() => "");
+  });
+  async function start() {
     const s = await attempt(api.settingsGet());
     if (s) {
       settings.set(s);
@@ -35,11 +45,9 @@
       await on("menu://command", runMenu),
     );
     api.uiReady().catch(() => {});
-    // no start page (Plan 4e): File › Open Recent, then the project open when the app last ran
+    // File › Open Recent
     await refreshRecent();
-    await reopenLast();
-    version = await getVersion().catch(() => "");
-  });
+  }
   onDestroy(() => unlisten.forEach((u) => u()));
 
   // keep the document language and the theme in step with the state

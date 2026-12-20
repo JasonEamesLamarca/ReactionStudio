@@ -3,19 +3,22 @@
   // the video goes, with one quiet line; the bar under it is the control bar, not usable yet. The
   // camera stays off. New and Open are also in the File menu.
   import { t } from "../i18n";
-  import { newProject, openFolder } from "../controller";
+  import { newProject, openFolder, starting } from "../controller";
 </script>
 
-<section class="empty" aria-labelledby="empty-h">
+<!-- while the last project reopens at launch the area stays dark and quiet (no flash) -->
+<section class="empty" aria-labelledby={$starting ? undefined : "empty-h"} aria-busy={$starting}>
   <div class="screen">
-    <h1 id="empty-h">{$t("empty.heading")}</h1>
-    <p>
-      {$t("empty.start")}
-      <button type="button" class="link" onclick={newProject}>{$t("menu.file.new")}</button>
-      {$t("empty.or")}
-      <button type="button" class="link" onclick={openFolder}>{$t("menu.file.open")}</button>
-      {$t("empty.menu")}
-    </p>
+    {#if !$starting}
+      <h1 id="empty-h">{$t("empty.heading")}</h1>
+      <p>
+        {$t("empty.start")}
+        <button type="button" class="link" onclick={newProject}>{$t("menu.file.new")}</button>
+        {$t("empty.or")}
+        <button type="button" class="link" onclick={openFolder}>{$t("menu.file.open")}</button>
+        {$t("empty.menu")}
+      </p>
+    {/if}
   </div>
   <div class="bar">
     <button type="button" class="rec-btn" disabled>{$t("record.start")}</button>

@@ -3,13 +3,13 @@
   // 1) the video and the name, 2) camera and microphone checked (the devices preview; the picture
   // itself is on the stage, hidden under a dialog, so this step shows whether frames and sound
   // arrive), 3) create and open. Cancel turns the devices off again.
-  import { onDestroy, onMount, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { get } from "svelte/store";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { t } from "../i18n";
-  import { api, type Devices } from "../api";
+  import { api, errorKey, toApiError, type Devices } from "../api";
   import { dialog, project, recordStatus } from "../stores";
-  import { attempt, chooseVideo, createProject, deviceSel, nameFromPath, previewStart, previewStop, previewing } from "../controller";
+  import { attempt, chooseVideo, createProject, deviceSel, nameFromPath, previewStop, previewing, showError } from "../controller";
   import DevicePicker from "./DevicePicker.svelte";
   import Meter from "./Meter.svelte";
 
@@ -20,6 +20,12 @@
   let busy = $state(false);
   /** The project was created: its window keeps the devices on. */
   let created = false;
+  /** The devices were previewed before the wizard opened: Cancel leaves them on. */
+  const wasPreviewing = get(previewing);
+  /** Why the devices did not start (step 2), or why the project was not created (step 1). */
+  let deviceError = $state("");
+  let createError = $state("");
+  let heading = $state<HTMLHeadingElement | null>(null);
   let unlisten: (() => void) | undefined;
 
   onMount(async () => {
@@ -33,11 +39,12 @@
   });
   onDestroy(() => {
     unlisten?.();
-    if (!created && get(previewing)) void previewStop();
+    if (!created && !wasPreviewing && get(previewing)) void previewStop();
   });
 
   function pick(path: string) {
     source = path;
+    createError = "";
     if (!name.trim()) name = nameFromPath(path);
   }
 
@@ -59,32 +66,62 @@
     }
   }
 
-  // on the devices step the chosen devices are previewed (again when the choice changes)
+  // on the devices step the chosen devices are previewed (again when the choice changes); an
+  // error is shown here, not in the window's banner under this dialog (review I-2)
+  async function preview() {
+    const s = get(deviceSel);
+    deviceError = "";
+    try {
+      await api.previewStart({ camera: s.camera, mic: s.mic, gain_db: s.gain_db });
+      previewing.set(true);
+    } catch (e) {
+      deviceError = toApiError(e).message || $t(errorKey(e));
+    }
+  }
   $effect(() => {
     if (step !== 2) return;
     void $deviceSel.camera;
     void $deviceSel.mic;
-    untrack(() => void previewStart());
+    untrack(() => void preview());
+  });
+
+  // each step's heading takes the focus, so the keyboard and a screen reader follow (review M-1)
+  let firstStep = true;
+  $effect(() => {
+    void step;
+    if (firstStep) {
+      firstStep = false;
+      return;
+    }
+    void tick().then(() => heading?.focus());
   });
 
   async function create() {
     if (!source || busy) return;
     busy = true;
     created = true;
-    await createProject(source, name);
+    let failed: unknown = undefined;
+    await createProject(source, name, (e) => (failed = e ?? new Error("create failed")));
     busy = false;
-    if (!get(project)) {
-      // the error banner is under this dialog: close it so the explanation can be read
-      created = false;
+    if (get(project) && failed === undefined) return;
+    created = false;
+    if (toApiError(failed).code === "folder_blocked") {
+      // the fix is in the window (another projects folder): close and show the banner's button
+      showError(failed);
       dialog.set(null);
+      return;
     }
+    // most often the video cannot be used: back to the video step with the reason (review I-3)
+    createError = toApiError(failed).message || $t(errorKey(failed));
+    step = 1;
   }
 
   const pv = $derived($recordStatus?.state === "previewing" ? $recordStatus : null);
   const cameraKey = $derived(
-    devices && devices.cameras.length === 0 ? "wizard.cameraFail" : pv?.camera_ok ? "wizard.cameraOk" : pv?.error ? "wizard.cameraFail" : "wizard.cameraWait",
+    (devices && devices.cameras.length === 0) || deviceError ? "wizard.cameraFail"
+      : pv?.camera_ok ? "wizard.cameraOk" : pv?.error ? "wizard.cameraFail" : "wizard.cameraWait",
   );
-  const micKey = $derived(pv?.mic_ok ? "wizard.micOk" : pv?.error ? "wizard.micFail" : "wizard.micWait");
+  const micKey = $derived(deviceError ? "wizard.micFail" : pv?.mic_ok ? "wizard.micOk" : pv?.error ? "wizard.micFail" : "wizard.micWait");
   const deviceName = (list: { id: string; name: string }[] | undefined, id: string | null) =>
     (id && list?.find((d) => d.id === id)?.name) || $t("record.defaultDevice");
   const canNext = $derived(step !== 1 || (!!source && name.trim() !== ""));
@@ -93,8 +130,9 @@
 <div class="wizard">
   <p class="step" aria-live="polite">{$t("wizard.step", { n: step })}</p>
   {#if step === 1}
-    <h3>{$t("wizard.videoHeading")}</h3>
+    <h3 tabindex="-1" bind:this={heading}>{$t("wizard.videoHeading")}</h3>
     <p class="detail">{$t("wizard.videoDetail")}</p>
+    {#if createError}<p class="error" role="alert">{createError}</p>{/if}
     <div class="row">
       <button type="button" onclick={choose}>{$t("projects.chooseVideo")}</button>
       <span class="hint">{$t("projects.dropHint")}</span>
@@ -109,7 +147,7 @@
       <input id="pname" bind:value={name} />
     </div>
   {:else if step === 2}
-    <h3>{$t("wizard.devicesHeading")}</h3>
+    <h3 tabindex="-1" bind:this={heading}>{$t("wizard.devicesHeading")}</h3>
     <p class="detail">{$t("wizard.devicesDetail")}</p>
     <div class="row">
       <DevicePicker id="wizard-camera" labelKey="record.camera" options={devices?.cameras ?? []} bind:value={$deviceSel.camera} />
@@ -119,9 +157,10 @@
       <li class:ok={cameraKey === "wizard.cameraOk"}>{$t(cameraKey)}</li>
       <li class:ok={micKey === "wizard.micOk"}>{$t(micKey)}</li>
     </ul>
+    {#if deviceError}<p class="error" role="alert">{deviceError}</p>{/if}
     <Meter db={pv?.mic_peak_db ?? -60} />
   {:else}
-    <h3>{$t("wizard.readyHeading")}</h3>
+    <h3 tabindex="-1" bind:this={heading}>{$t("wizard.readyHeading")}</h3>
     <dl>
       <dt>{$t("projects.name")}</dt><dd>{name.trim()}</dd>
       <dt>{$t("projects.videoFile")}</dt><dd class="path">{source}</dd>
@@ -159,6 +198,14 @@
   }
   .detail {
     margin: 0;
+  }
+  .error {
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    border-left: 3px solid var(--rec);
+    word-break: break-word;
   }
   .row {
     display: flex;

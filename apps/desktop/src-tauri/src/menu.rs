@@ -218,8 +218,18 @@ impl<R: Runtime> AppMenu<R> {
         }
         if let (Some(names), Some(MenuItemKind::Submenu(sub))) = (&u.recent, self.entries.get(RECENT)) {
             let mut items = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+            // an item that could not be removed stays tracked, so a later update tries it again
+            let mut kept = Vec::new();
+            let mut first_err = None;
             for old in items.drain(..) {
-                sub.remove(&old).map_err(fail)?;
+                if let Err(e) = sub.remove(&old) {
+                    first_err.get_or_insert(e);
+                    kept.push(old);
+                }
+            }
+            if let Some(e) = first_err {
+                *items = kept;
+                return Err(fail(e));
             }
             for (n, name) in names.iter().enumerate() {
                 let item = MenuItemBuilder::with_id(recent_id(n), menu_text(name))

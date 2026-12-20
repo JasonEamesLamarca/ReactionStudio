@@ -139,8 +139,10 @@ let recentLoad: Promise<void> = new Promise((r) => (recentLoaded = r));
 export async function refreshRecent() {
   const load = (async () => {
     const list = ((await attempt(api.projectList())) ?? []).filter((e) => e.exists).slice(0, MAX_RECENT);
+    // a blank name (a hand-edited project.json) would be refused by the menu: use the folder's
+    const names = list.map((e) => e.name.trim() || nameFromPath(e.path) || "Project");
+    await api.menuUpdate({ recent: names }).catch(() => {});
     recent.set(list);
-    await api.menuUpdate({ recent: list.map((e) => e.name) }).catch(() => {});
   })();
   recentLoad = load;
   await load;
@@ -160,14 +162,25 @@ export async function openFolder() {
   if (typeof d === "string") await openProject(d);
 }
 
+/** True until the launch has decided what to show (the last project reopened, or none): the
+ *  empty window says nothing meanwhile, and menu commands wait for it (review I-1). */
+export const starting = writable(true);
+let started!: () => void;
+const startup = new Promise<void>((r) => (started = r));
+
 /** At launch: the project that was open when the app last ran. One that no longer opens is
  *  forgotten (the error is shown) and the window stays empty. */
 export async function reopenLast() {
-  const path = await api.projectLast().catch(() => null);
-  if (!path) return;
-  const p = await attempt(api.projectOpen(path));
-  if (p) await show(p);
-  else await api.projectClose().catch(() => {});
+  try {
+    const path = await api.projectLast().catch(() => null);
+    if (!path) return;
+    const p = await attempt(api.projectOpen(path));
+    if (p) await show(p);
+    else await api.projectClose().catch(() => {});
+  } finally {
+    starting.set(false);
+    started();
+  }
 }
 
 /** Make `p` the open project: the workspace (the drawer keeps its last panel), its video in
@@ -187,9 +200,15 @@ async function show(p: Project) {
 export const VIDEO_EXTENSIONS = ["mp4", "mkv", "mov", "webm", "avi", "m4v"];
 
 /** A project from the video at `source`, opened. */
-export async function createProject(source: string, name: string) {
-  const p = await attempt(api.projectCreate(source, name.trim() || "Project"));
-  if (p) await show(p);
+export async function createProject(source: string, name: string, onError: (e: unknown) => void = showError) {
+  let p: Project | undefined;
+  try {
+    p = await api.projectCreate(source, name.trim() || "Project");
+  } catch (e) {
+    onError(e);
+    return;
+  }
+  await show(p);
 }
 
 /** File › New project: the wizard (video, devices, create). */
@@ -266,8 +285,9 @@ export async function updateSettings(over: Partial<Settings>) {
   locale.set(next.language);
 }
 
-/** A click on a menu item (menu://command). */
-export function runMenu(id: string) {
+/** A click on a menu item (menu://command); one given while the app starts waits for it. */
+export async function runMenu(id: string) {
+  await startup;
   const p = get(project);
   if (id.startsWith("file.recent.")) {
     if (!get(recording)) void openRecent(Number(id.slice("file.recent.".length)));
