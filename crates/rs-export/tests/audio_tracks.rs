@@ -227,7 +227,7 @@ fn echo_of(f: &AudioFixture, len: usize, gain: f32) -> Vec<f32> {
 fn voice_processing_removes_echo_of_original() {
     let tmp = tempfile::tempdir().unwrap();
     let f = beeped_source();
-    let (src, sd) = plain_session(tmp.path(), Some(f), echo_of(&f, 12 * 48_000, 0.3));
+    let (src, sd) = plain_session(tmp.path(), Some(beeped_source()), echo_of(&f, 12 * 48_000, 0.3));
     let (t, _) = render(tmp.path(), &src, &sd);
     let (_, r, raw) = decode_mono(&sd.mic(), 0).unwrap();
     let (_, _, comm) = decode_mono(&t.commentary, 0).unwrap();
@@ -256,7 +256,7 @@ fn voice_off_matches_unprocessed_path() {
     // passes): the second pass must hand the microphone through untouched
     let tmp = tempfile::tempdir().unwrap();
     let f = beeped_source();
-    let (src, sd) = plain_session(tmp.path(), Some(f), echo_of(&f, 12 * 48_000, 0.3));
+    let (src, sd) = plain_session(tmp.path(), Some(beeped_source()), echo_of(&f, 12 * 48_000, 0.3));
     let off = MixSettings { voice: VoiceSettings { enabled: false, ..VoiceSettings::default() }, ..MixSettings::default() };
     let none = VoiceSettings {
         highpass: false,
