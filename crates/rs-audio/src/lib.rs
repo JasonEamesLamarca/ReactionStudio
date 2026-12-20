@@ -9,3 +9,4 @@ pub mod dynamics;
 pub mod filters;
 pub mod loudness;
 pub mod vad;
+pub mod voice;
