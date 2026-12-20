@@ -437,6 +437,15 @@ fn mix_out_of_range_is_refused() {
         |m| m.loudness.lufs = -4.0,
         |m| m.loudness.true_peak_dbtp = 0.5,
         |m| m.loudness.true_peak_dbtp = f64::INFINITY,
+        |m| m.voice.agc_params.target_db = 0.0,
+        |m| m.voice.agc_params.target_db = -41.0,
+        |m| m.voice.noise_reduction_db = 31.0,
+        |m| m.voice.eq.low_db = 13.0,
+        |m| m.voice.eq.presence_db = f32::NAN,
+        |m| m.voice.eq.high_db = -13.0,
+        |m| m.voice.compressor_params.threshold_db = 1.0,
+        |m| m.voice.compressor_params.ratio = 0.5,
+        |m| m.voice.compressor_params.ratio = 21.0,
     ];
     for (i, f) in bad.into_iter().enumerate() {
         let mut s = ok.clone();
