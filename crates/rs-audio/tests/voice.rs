@@ -329,11 +329,15 @@ fn chain_off_is_bit_exact() {
 fn chain_defaults_improve_echoey_noisy_voice() {
     let r = speech_like(10.0, 0.0, 10.0, -20.0, 42);
     let voice = add(&speech_like(10.0, 2.0, 3.5, -35.0, 43), &speech_like(10.0, 5.0, 6.5, -35.0, 44));
-    let mic = add(&add(&room_echo(&r, 30.0, -6.0), &noise(10.0, -50.0, 45)), &voice);
+    let echo = room_echo(&r, 30.0, -6.0);
+    let mic = add(&add(&echo, &noise(10.0, -50.0, 45)), &voice);
     let (y, rep) = process_voice(&mic, Some(&r), SR, &VoiceSettings::default(), &VadParams::default());
     assert_eq!(y.len(), mic.len());
-    let ratio = |x: &[f32]| rms_db(&x[secs(5.0)..secs(6.5)]) - rms_db(&x[secs(8.0)..]);
-    assert!(ratio(&y) - ratio(&mic) >= 20.0, "voice/echo {} -> {}", ratio(&mic), ratio(&y));
+    // voice over echo before (from the separate components) and after (voice window over an
+    // echo-only window of the output, so the chain's gain cancels out)
+    let before = rms_db(&voice[secs(5.0)..secs(6.5)]) - rms_db(&echo[secs(8.0)..]);
+    let after = rms_db(&y[secs(5.0)..secs(6.5)]) - rms_db(&y[secs(8.0)..]);
+    assert!(after - before >= 20.0, "voice/echo {before} -> {after}");
     let v = rms_db(&y[secs(5.0)..secs(6.5)]);
     assert!((v + 20.0).abs() <= 3.0, "voice level {v}");
     assert!(rep.echo.is_some_and(|e| e.detected), "{rep:?}");
