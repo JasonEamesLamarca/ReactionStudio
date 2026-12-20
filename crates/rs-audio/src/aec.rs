@@ -70,7 +70,7 @@ pub fn estimate_delay(mic: &[f32], reference: &[f32], sr: u32, max_ms: u32) -> O
     let mut cc = inv.make_output_vec();
     let _ = inv.process(&mut c, &mut cc);
     let max_lag = ((max_ms as usize * SEARCH_SR as usize) / 1000).min(l.saturating_sub(1));
-    let d = (0..=max_lag).max_by(|&a, &b| cc[a].total_cmp(&cc[b]))?;
+    let d = (0..=max_lag).max_by(|&a, &b| cc[a].abs().total_cmp(&cc[b].abs()))?;
     let (mut sxy, mut sxx, mut syy) = (0.0f64, 0.0f64, 0.0f64);
     for i in d..l {
         let (x, y) = (m[i] as f64, r[i - d] as f64);
@@ -86,15 +86,18 @@ pub fn estimate_delay(mic: &[f32], reference: &[f32], sr: u32, max_ms: u32) -> O
 pub struct EchoReport {
     /// The microphone heard the original and the canceller removed a meaningful part of it.
     pub detected: bool,
+    /// The microphone clearly heard the original (delay-search correlation at least
+    /// [`ECHO_CORR_MIN`]), however much of it could be removed.
+    pub heard: bool,
     pub delay_ms: f32,
     /// Echo return loss enhancement over the blocks where only the echo was heard.
     pub erle_db: f32,
 }
 
 impl EchoReport {
-    /// Echo was there and less than 15 dB of it could be removed.
+    /// Echo was there and less than 15 dB of it could be removed (also when almost none could).
     pub fn needs_headphones(&self) -> bool {
-        self.detected && self.erle_db < 15.0
+        (self.detected || self.heard) && self.erle_db < 15.0
     }
 }
 
@@ -132,9 +135,18 @@ pub struct EchoCanceller {
     erle_hist: Vec<u32>,
     taken: usize,
     emitted: usize,
+    /// Correlation the delay search found (0 when not given).
+    corr: f32,
 }
 
 impl EchoCanceller {
+    /// The correlation [`estimate_delay`] found: with at least [`ECHO_CORR_MIN`] the report says
+    /// the echo was heard, so echo that could not be removed still brings the headphones advice.
+    pub fn with_correlation(mut self, corr: f32) -> Self {
+        self.corr = corr;
+        self
+    }
+
     /// `filter_ms`: echo tail covered; `delay`: from [`estimate_delay`] (samples at `sr`).
     pub fn new(sr: u32, filter_ms: u32, delay: usize) -> Self {
         let mut p = RealFftPlanner::<f32>::new();
@@ -163,6 +175,7 @@ impl EchoCanceller {
             erle_hist: vec![0; HIST_BINS],
             taken: 0,
             emitted: 0,
+            corr: 0.0,
         }
     }
 
@@ -230,6 +243,7 @@ impl EchoCanceller {
         let settled = self.active_blocks as f32 * B as f32 / self.sr as f32 >= SETTLE_S;
         EchoReport {
             detected: settled && erle >= CONVERGED_DB,
+            heard: settled && self.corr >= ECHO_CORR_MIN,
             delay_ms: self.delay as f32 * 1000.0 / self.sr as f32,
             erle_db: erle,
         }

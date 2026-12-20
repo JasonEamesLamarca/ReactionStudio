@@ -430,8 +430,8 @@ fn chain_streaming_equals_whole() {
     let mic = add(&room_echo(&r, 20.0, -6.0), &speech_like(6.0, 3.0, 4.0, -30.0, 49));
     let (s, vad) = (VoiceSettings::default(), VadParams::default());
     let (whole, _) = process_voice(&mic, Some(&r), SR, &s, &vad);
-    let (d, _) = estimate_delay(&mic, &r, SR, 500).expect("delay");
-    let mut c = VoiceChain::new(SR, &s, &vad, Some(d));
+    let e = estimate_delay(&mic, &r, SR, 500).expect("delay");
+    let mut c = VoiceChain::new(SR, &s, &vad, Some(e));
     c.warm_up(&mic, &r);
     let mut y = Vec::new();
     for (m, rr) in mic.chunks(4800).zip(r.chunks(4800)) {

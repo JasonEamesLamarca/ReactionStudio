@@ -4,8 +4,8 @@
   // before exporting. Easy by default (owner, 2026-12-17: the voice in front, the original in the
   // background), every value adjustable; fades, EQ and amounts in advanced mode.
   import { t } from "../i18n";
-  import { api, type MixPreview, type MixSettings, type PreviewPart, type VoiceSettings } from "../api";
-  import { attempt } from "../controller";
+  import { api, toApiError, type MixPreview, type MixSettings, type PreviewPart, type VoiceSettings } from "../api";
+  import { attempt, showError } from "../controller";
   import { project, settings } from "../stores";
   import Meter from "./Meter.svelte";
 
@@ -78,14 +78,26 @@
   let listening = $state<PreviewPart | null>(null);
   let heard = $state<MixPreview | null>(null);
 
+  // renders take seconds and can overlap: only the latest request counts, and Stop cancels it
+  let request = 0;
+
   async function listen(part: PreviewPart) {
     if (!session) return;
-    const r = await attempt(api.mixPreview(session, Math.max(0, fromS) * 1000, part));
-    listening = r ? part : null;
-    if (r) heard = r;
+    const mine = ++request;
+    try {
+      const r = await api.mixPreview(session, Math.max(0, fromS) * 1000, part);
+      if (mine !== request) return;
+      listening = part;
+      heard = r;
+    } catch (e) {
+      if (mine !== request) return;
+      listening = null;
+      if (toApiError(e).code !== "cancelled") showError(e);
+    }
   }
 
   async function stop() {
+    request++;
     listening = null;
     await attempt(api.mixPreviewStop());
   }

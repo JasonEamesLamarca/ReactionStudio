@@ -47,6 +47,20 @@ impl Playback {
     }
 }
 
+impl Drop for Playback {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Listen's state. Every Listen, Stop and recording start takes a new `generation`; a Listen
+/// plays only if no other one came after it while it was rendering (renders run concurrently).
+#[derive(Default)]
+pub struct Listen {
+    generation: u64,
+    playing: Option<Playback>,
+}
+
 /// Stereo 48 kHz to the output's rate and channel count (linear interpolation; it is a preview).
 fn adapt(x: &[f32], rate: u32, ch: u16) -> Vec<f32> {
     let frames = x.len() / 2;
@@ -77,10 +91,21 @@ fn adapt(x: &[f32], rate: u32, ch: u16) -> Vec<f32> {
     y
 }
 
-pub fn mix_preview_stop(st: &AppState) -> ApiResult<()> {
-    if let Some(p) = lock(&st.inner.mix_preview).take() {
+/// Stop what plays and what is being rendered; returns the new generation.
+fn supersede(st: &AppState) -> u64 {
+    let (g, p) = {
+        let mut l = lock(&st.inner.mix_preview);
+        l.generation += 1;
+        (l.generation, l.playing.take())
+    };
+    if let Some(p) = p {
         p.halt();
     }
+    g
+}
+
+pub fn mix_preview_stop(st: &AppState) -> ApiResult<()> {
+    supersede(st);
     Ok(())
 }
 
@@ -114,7 +139,7 @@ pub fn mix_preview(
     if from >= tl.duration {
         return Err(ApiError::invalid("that is past the end of the recording"));
     }
-    mix_preview_stop(st)?;
+    let generation = supersede(st);
     if let Some(p) = lock(&st.inner.player).as_ref() {
         p.pause();
     }
@@ -133,6 +158,14 @@ pub fn mix_preview(
         PreviewPart::Original => x.original,
     };
     let len_ms = samples.len() as f64 / 2.0 / RATE as f64 * 1000.0;
+    // stopped, replaced or a recording started while this was rendering: play nothing
+    let mut listen = lock(&st.inner.mix_preview);
+    if listen.generation != generation {
+        return Err(ApiError::new("cancelled", "listening was stopped"));
+    }
+    if lock(&st.inner.live).is_some() {
+        return Err(ApiError::busy("stop the recording before listening to the mix"));
+    }
     let mut out = (st.inner.cfg.audio)(st.inner.clock.clone())?;
     let y = adapt(&samples, out.rate(), out.channels());
     let (rate, ch) = (out.rate() as usize, out.channels().max(1) as usize);
@@ -164,10 +197,11 @@ pub fn mix_preview(
             out.clear();
         })
         .map_err(|e| ApiError::invalid(format!("cannot start playback: {e}")))?;
-    *lock(&st.inner.mix_preview) = Some(Playback {
+    listen.playing = Some(Playback {
         stop,
         thread: Some(thread),
     });
+    drop(listen);
     Ok(MixPreviewDto {
         from_ms: from.as_secs_f64() * 1000.0,
         len_ms,

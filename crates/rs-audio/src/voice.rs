@@ -63,16 +63,16 @@ pub struct VoiceReport {
     pub echo: Option<EchoReport>,
 }
 
-/// The echo delay to give [`VoiceChain::new`]: `Some` when echo cancellation is on, the reference
-/// plays and the microphone hears it. Uses the first [`DELAY_WINDOW_S`] seconds given.
-pub fn echo_delay(mic: &[f32], reference: &[f32], sr: u32, s: &VoiceSettings) -> Option<usize> {
+/// The echo delay (samples) and its correlation, to give [`VoiceChain::new`]: `Some` when echo
+/// cancellation is on, the reference plays and the microphone hears it. Uses the first
+/// [`DELAY_WINDOW_S`] seconds given.
+pub fn echo_delay(mic: &[f32], reference: &[f32], sr: u32, s: &VoiceSettings) -> Option<(usize, f32)> {
     if !(s.enabled && s.echo_cancel) {
         return None;
     }
     let n = mic.len().min(reference.len()).min((DELAY_WINDOW_S * sr) as usize);
     estimate_delay(&mic[..n], &reference[..n], sr, ECHO_SEARCH_MS)
         .filter(|(_, c)| *c >= AEC_RUN_MIN)
-        .map(|(d, _)| d)
 }
 
 /// Streaming chain, mono. `process` + `finish` return exactly as many samples as went in, aligned.
@@ -92,8 +92,8 @@ pub struct VoiceChain {
 }
 
 impl VoiceChain {
-    /// `delay`: from [`echo_delay`]; `None` = no echo cancellation.
-    pub fn new(sr: u32, s: &VoiceSettings, vad: &VadParams, delay: Option<usize>) -> Self {
+    /// `echo`: delay and correlation from [`echo_delay`]; `None` = no echo cancellation.
+    pub fn new(sr: u32, s: &VoiceSettings, vad: &VadParams, echo: Option<(usize, f32)>) -> Self {
         let on = s.enabled;
         let dn = (on && s.noise_reduction).then(|| Denoiser::new(sr, s.noise_reduction_db));
         VoiceChain {
@@ -101,9 +101,9 @@ impl VoiceChain {
             enabled: on,
             clip: ClipReport::default(),
             hp: (on && s.highpass).then(|| HighPass::new(sr, HIGHPASS_HZ)),
-            aec: delay
+            aec: echo
                 .filter(|_| on && s.echo_cancel)
-                .map(|d| EchoCanceller::new(sr, ECHO_FILTER_MS, d)),
+                .map(|(d, c)| EchoCanceller::new(sr, ECHO_FILTER_MS, d).with_correlation(c)),
             dn_skip: dn.as_ref().map_or(0, |d| d.latency()),
             dn,
             eq: Eq::new(sr, &if on { s.eq } else { EqParams::default() }),
