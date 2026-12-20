@@ -22,7 +22,8 @@ pub struct CompressorParams {
 impl Default for CompressorParams {
     fn default() -> Self {
         CompressorParams {
-            threshold_db: -24.0,
+            // the detector reads peaks: AGC'd speech at −20 dBFS RMS peaks around −9
+            threshold_db: -12.0,
             ratio: 3.0,
             attack_ms: 10.0,
             release_ms: 150.0,

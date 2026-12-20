@@ -18,6 +18,8 @@ pub const DELAY_WINDOW_S: u32 = 60;
 /// The canceller runs only when the microphone correlates at least this much with the reference at
 /// the found delay (an unrelated reference reads ~0.01; reverberant echo can read well under 0.3).
 pub const AEC_RUN_MIN: f32 = 0.15;
+/// Seconds the canceller adapts over before the real pass (see [`VoiceChain::warm_up`]).
+pub const WARM_UP_S: u32 = 20;
 const HIGHPASS_HZ: f32 = 80.0;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -75,6 +77,7 @@ pub fn echo_delay(mic: &[f32], reference: &[f32], sr: u32, s: &VoiceSettings) ->
 
 /// Streaming chain, mono. `process` + `finish` return exactly as many samples as went in, aligned.
 pub struct VoiceChain {
+    sr: u32,
     enabled: bool,
     clip: ClipReport,
     hp: Option<HighPass>,
@@ -94,6 +97,7 @@ impl VoiceChain {
         let on = s.enabled;
         let dn = (on && s.noise_reduction).then(|| Denoiser::new(sr, s.noise_reduction_db));
         VoiceChain {
+            sr,
             enabled: on,
             clip: ClipReport::default(),
             hp: (on && s.highpass).then(|| HighPass::new(sr, HIGHPASS_HZ)),
@@ -108,6 +112,19 @@ impl VoiceChain {
             taken: 0,
             emitted: 0,
         }
+    }
+
+    /// Let the echo canceller converge on the first [`WARM_UP_S`] seconds of `mic` and `reference`
+    /// (the same signals `process` gets next), so echo is removed from the start. No-op without
+    /// echo cancellation.
+    pub fn warm_up(&mut self, mic: &[f32], reference: &[f32]) {
+        let Some(a) = self.aec.as_mut() else { return };
+        let n = mic.len().min(reference.len()).min((WARM_UP_S * self.sr) as usize);
+        let mut x = mic[..n].to_vec();
+        if self.hp.is_some() {
+            HighPass::new(self.sr, HIGHPASS_HZ).process(&mut x);
+        }
+        a.warm_up(&x, &reference[..n]);
     }
 
     fn after_aec(&mut self, x: Vec<f32>, last: bool) -> Vec<f32> {
@@ -180,6 +197,9 @@ pub fn process_voice(
 ) -> (Vec<f32>, VoiceReport) {
     let delay = reference.and_then(|r| echo_delay(mic, r, sr, s));
     let mut c = VoiceChain::new(sr, s, vad, delay);
+    if let Some(r) = reference {
+        c.warm_up(mic, r);
+    }
     let mut y = c.process(mic, reference.unwrap_or(&[]));
     let (tail, rep) = c.finish();
     y.extend(tail);

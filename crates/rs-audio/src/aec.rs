@@ -199,6 +199,25 @@ impl EchoCanceller {
         out
     }
 
+    /// Offline head start: adapt the filter over `mic`/`reference` (e.g. the first seconds of the
+    /// recording), then forget everything but the filter and its convergence, so the real pass
+    /// cancels the echo from its first sample.
+    pub fn warm_up(&mut self, mic: &[f32], reference: &[f32]) {
+        let _ = self.process(mic, reference);
+        let _ = self.flush();
+        let pre = self.line.len();
+        self.line = std::iter::repeat_n(0.0, pre).collect();
+        self.mic_buf.clear();
+        self.ref_buf.clear();
+        self.prev.fill(0.0);
+        self.xs.clear();
+        self.double_talk_blocks = 0;
+        self.active_blocks = 0;
+        self.erle_hist.fill(0);
+        self.taken = 0;
+        self.emitted = 0;
+    }
+
     pub fn report(&self) -> EchoReport {
         // the median block: robust to convergence time and to voice the double-talk check missed
         let total: u32 = self.erle_hist.iter().sum();
