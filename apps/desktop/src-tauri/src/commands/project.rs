@@ -338,7 +338,7 @@ fn recover_sessions(st: &AppState, dir: &Path, p: &mut Project) -> bool {
 /// Save the open project's export settings (layout, mix, quality).
 /// Refuse mix values the renderer should never see (the audio mixer sends these, spec §9).
 fn check_mix(m: &rs_export::audio::MixSettings) -> ApiResult<()> {
-    let checks: [(&str, f64, f64, f64, &str); 7] = [
+    let checks: [(&str, f64, f64, f64, &str); 14] = [
         ("original level", m.original_gain_db as f64, -60.0, 12.0, "dB"),
         ("voice level", m.commentary_gain_db as f64, -60.0, 12.0, "dB"),
         ("ducking", m.duck.attenuation_db as f64, 0.0, 40.0, "dB"),
@@ -346,6 +346,13 @@ fn check_mix(m: &rs_export::audio::MixSettings) -> ApiResult<()> {
         ("fade up", m.duck.release_ms as f64, 10.0, 5000.0, "ms"),
         ("loudness target", m.loudness.lufs, -40.0, -5.0, "LUFS"),
         ("peak ceiling", m.loudness.true_peak_dbtp, -9.0, 0.0, "dBTP"),
+        ("voice level target", m.voice.agc_params.target_db as f64, -40.0, -6.0, "dBFS"),
+        ("noise reduction", m.voice.noise_reduction_db as f64, 0.0, 30.0, "dB"),
+        ("bass", m.voice.eq.low_db as f64, -12.0, 12.0, "dB"),
+        ("presence", m.voice.eq.presence_db as f64, -12.0, 12.0, "dB"),
+        ("treble", m.voice.eq.high_db as f64, -12.0, 12.0, "dB"),
+        ("compressor threshold", m.voice.compressor_params.threshold_db as f64, -60.0, 0.0, "dBFS"),
+        ("compressor ratio", m.voice.compressor_params.ratio as f64, 1.0, 20.0, ":1"),
     ];
     for (what, v, lo, hi, unit) in checks {
         if !(v.is_finite() && (lo..=hi).contains(&v)) {

@@ -1,11 +1,14 @@
 //! The three audio tracks of `combined.mp4`, rendered from the composite timeline:
-//! 1 original (no commentary, no processing), 2 commentary (mic only), 3 commentary + ducked original.
+//! 1 original (no commentary, no processing), 2 commentary (mic only, through the voice chain of
+//! spec §9 unless switched off), 3 commentary + ducked original.
 //! Everything streams in blocks of at most one second, so memory does not grow with duration.
 use crate::pcm::PcmWriter;
 use ffmpeg_next as ff;
 use rs_audio::duck::{DuckParams, Ducker};
 use rs_audio::loudness::{Limiter, LoudnessReport, LoudnessTarget, Meter};
+use rs_audio::clip::detect_clipping;
 use rs_audio::vad::{VadFrames, VadParams};
+use rs_audio::voice::{VoiceChain, VoiceReport, VoiceSettings, WARM_UP_S, echo_delay};
 use rs_core::time::Ns;
 use rs_core::{CancelToken, Error, Result};
 use rs_media::MediaSource;
@@ -27,6 +30,9 @@ pub struct MixSettings {
     pub loudness: LoudnessTarget,
     pub commentary_gain_db: f32,
     pub original_gain_db: f32,
+    /// Voice processing (projects saved before Plan 5 get the defaults).
+    #[serde(default)]
+    pub voice: VoiceSettings,
 }
 
 impl Default for MixSettings {
@@ -38,6 +44,7 @@ impl Default for MixSettings {
             commentary_gain_db: 0.0,
             // the original sits in the background by default (owner, 2026-12-17)
             original_gain_db: -6.0,
+            voice: VoiceSettings::default(),
         }
     }
 }
@@ -50,6 +57,7 @@ pub struct AudioTracks {
     pub commentary: PathBuf,
     pub mixed: PathBuf,
     pub loudness: LoudnessReport,
+    pub voice: VoiceReport,
 }
 
 fn at(t: Ns) -> i64 {
@@ -122,13 +130,15 @@ fn original_track(
     Ok(ch as u16)
 }
 
-fn commentary_track(
+/// Writes the microphone, aligned to the output timeline, as stereo to `path`; calls `each` with
+/// every block (interleaved stereo) as it is written.
+fn aligned_mic(
     tl: &CompositeTimeline,
     session: &SessionDir,
-    s: &MixSettings,
     path: &Path,
     cancel: &CancelToken,
-) -> Result<Vec<Range<usize>>> {
+    mut each: impl FnMut(&[f32]),
+) -> Result<()> {
     let meta = session.meta()?;
     let mut mic = AudioReader::open(
         &MediaSource::File(session.mic()),
@@ -137,18 +147,16 @@ fn commentary_track(
     )?
     .ok_or_else(|| Error::Media("mic.mkv has no audio".into()))?;
     let mut w = PcmWriter::create(path, RATE, ff::ChannelLayout::STEREO)?;
-    let mut vad = VadFrames::new(RATE, &s.vad);
-    let mut total = 0usize;
     for seg in &tl.segments {
         let mut left = seg_len(seg);
         // mic file time at the start of this segment
         let mut file_t = seg.session_start - meta.mic_start;
         if file_t < Ns::ZERO {
             let lead = (at(Ns::ZERO - file_t) as usize).min(left);
-            w.write_silence(lead)?;
-            vad.push(&vec![0.0; lead]);
+            let z = vec![0.0; lead * 2];
+            w.write(&z)?;
+            each(&z);
             left -= lead;
-            total += lead;
             file_t = Ns::ZERO;
         }
         mic.seek(file_t)?;
@@ -156,27 +164,131 @@ fn commentary_track(
             cancel.check()?;
             let b = left.min(BLOCK);
             let x = mic.read(b)?;
-            let mono: Vec<f32> = x.chunks(2).map(|p| 0.5 * (p[0] + p[1])).collect();
-            vad.push(&mono);
+            each(&x);
             w.write(&x)?;
             left -= b;
-            total += b;
         }
     }
-    w.finish()?;
-    // the level-adaptive decision: a quiet microphone still ducks the original
-    Ok(vad.finish_adaptive(total).0)
+    w.finish()
 }
 
-/// Render only the commentary track (stereo, 48 kHz) to `path`, for `reaction.mp4`.
+fn mono(stereo: &[f32]) -> Vec<f32> {
+    stereo.chunks(2).map(|p| 0.5 * (p[0] + p[1])).collect()
+}
+
+/// Per frame the louder channel: what clipping detection looks at.
+fn loudest(stereo: &[f32]) -> Vec<f32> {
+    stereo.chunks(2).map(|p| if p[0].abs() >= p[1].abs() { p[0] } else { p[1] }).collect()
+}
+
+/// Track 2 to `path` and the voice ranges that duck the original. `reference`: track 1 (the
+/// original as played, any layout) for echo cancellation.
+fn commentary_track(
+    tl: &CompositeTimeline,
+    session: &SessionDir,
+    s: &MixSettings,
+    path: &Path,
+    reference: Option<&Path>,
+    cancel: &CancelToken,
+) -> Result<(Vec<Range<usize>>, VoiceReport)> {
+    let mut vad = VadFrames::new(RATE, &s.vad);
+    let mut report = VoiceReport::default();
+    let mut total = 0usize;
+    if !s.voice.enabled {
+        aligned_mic(tl, session, path, cancel, |x| {
+            detect_clipping(&loudest(x), total, &mut report.clipping);
+            vad.push(&mono(x));
+            total += x.len() / 2;
+        })?;
+        // the level-adaptive decision: a quiet microphone still ducks the original
+        return Ok((vad.finish_adaptive(total).0, report));
+    }
+
+    // pass 1: the aligned microphone, and its first seconds for the echo delay and warm-up
+    let raw = path.with_extension("raw.wav");
+    let head_len = (RATE * rs_audio::voice::DELAY_WINDOW_S) as usize;
+    let mut head = Vec::new();
+    aligned_mic(tl, session, &raw, cancel, |x| {
+        if head.len() < head_len {
+            head.extend(mono(x).into_iter().take(head_len - head.len()));
+        }
+    })?;
+    let open_mono = |p: &Path| -> Result<Option<AudioReader>> {
+        AudioReader::open(&MediaSource::File(p.to_path_buf()), RATE, Some(ff::ChannelLayout::MONO))
+    };
+    let mut reference = match reference.filter(|_| s.voice.echo_cancel) {
+        Some(p) => open_mono(p)?,
+        None => None,
+    };
+    let ref_head = match reference.as_mut() {
+        Some(r) => {
+            let h = r.read(head.len())?;
+            r.seek(Ns::ZERO)?;
+            h
+        }
+        None => Vec::new(),
+    };
+    let delay = (!ref_head.is_empty())
+        .then(|| echo_delay(&head, &ref_head, RATE, &s.voice))
+        .flatten();
+    let mut chain = VoiceChain::new(RATE, &s.voice, &s.vad, delay);
+    if delay.is_some() {
+        let n = head.len().min((WARM_UP_S * RATE) as usize);
+        chain.warm_up(&head[..n], &ref_head[..n.min(ref_head.len())]);
+    }
+    drop((head, ref_head));
+
+    // pass 2: the chain, block by block, written as stereo (L = R)
+    let mut mic = AudioReader::open(&MediaSource::File(raw.clone()), RATE, Some(ff::ChannelLayout::STEREO))?
+        .ok_or_else(|| Error::Media("aligned microphone has no audio".into()))?;
+    let mut w = PcmWriter::create(path, RATE, ff::ChannelLayout::STEREO)?;
+    let n = at(tl.duration).max(0) as usize;
+    let mut put = |y: &[f32], w: &mut PcmWriter, vad: &mut VadFrames| -> Result<()> {
+        vad.push(y);
+        let st: Vec<f32> = y.iter().flat_map(|v| [*v, *v]).collect();
+        w.write(&st)
+    };
+    let mut done = 0usize;
+    while done < n {
+        cancel.check()?;
+        let b = (n - done).min(BLOCK);
+        let x = mono(&mic.read(b)?);
+        let r = match reference.as_mut() {
+            Some(r) => r.read(b)?,
+            None => Vec::new(),
+        };
+        let y = chain.process(&x, &r);
+        put(&y, &mut w, &mut vad)?;
+        done += b;
+        total += b;
+    }
+    let (tail, rep) = chain.finish();
+    put(&tail, &mut w, &mut vad)?;
+    w.finish()?;
+    let _ = std::fs::remove_file(&raw);
+    report = rep;
+    Ok((vad.finish_adaptive(total).0, report))
+}
+
+/// Render only the commentary track (stereo, 48 kHz) to `path`, for `reaction.mp4`. The source
+/// recorded in the session is rendered next to `path` as the echo reference when it can be read.
 pub fn render_commentary(
     tl: &CompositeTimeline,
     session: &SessionDir,
     s: &MixSettings,
     path: &Path,
     cancel: &CancelToken,
-) -> Result<()> {
-    commentary_track(tl, session, s, path, cancel).map(|_| ())
+) -> Result<VoiceReport> {
+    let reference = path.with_extension("reference.wav");
+    let have_ref = s.voice.enabled
+        && s.voice.echo_cancel
+        && session.meta().is_ok_and(|m| {
+            let src = MediaSource::File(PathBuf::from(&m.source));
+            original_track(tl, &src, &reference, cancel).is_ok()
+        });
+    let r = commentary_track(tl, session, s, path, have_ref.then_some(reference.as_path()), cancel);
+    let _ = std::fs::remove_file(&reference);
+    r.map(|(_, v)| v)
 }
 
 /// Render the three tracks into `tmp`.
@@ -194,7 +306,7 @@ pub fn render_tracks(
     let mixed = tmp.join("track3-mixed.wav");
 
     let original_channels = original_track(tl, source, &original, cancel)?;
-    let voice = commentary_track(tl, session, s, &commentary, cancel)?;
+    let (voice, voice_report) = commentary_track(tl, session, s, &commentary, Some(&original), cancel)?;
 
     // ducked mix before loudness normalisation, metered on the way
     let stereo = Some(ff::ChannelLayout::STEREO);
@@ -260,5 +372,6 @@ pub fn render_tracks(
         commentary,
         mixed,
         loudness: LoudnessReport { input, gain_db },
+        voice: voice_report,
     })
 }

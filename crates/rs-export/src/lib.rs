@@ -372,7 +372,7 @@ fn reaction_with(
     let meta = session.meta()?;
     let stage = Staging::new(out)?;
     let commentary = stage.dir.join("commentary.wav");
-    render_commentary(tl, session, &s.mix, &commentary, cancel)?;
+    let voice = render_commentary(tl, session, &s.mix, &commentary, cancel)?;
 
     let mut cam = VideoCursor::open(&MediaSource::File(session.camera()))?;
     // camera times are whole ms cut down: smooth them so no frame shows twice (cursor.rs)
@@ -417,11 +417,30 @@ fn reaction_with(
     }
     wr.finish()?;
     stage.commit()?;
-    Ok(report(s, encoder, down.then_some((cam.width, cam.height))))
+    let mut r = report(s, encoder, down.then_some((cam.width, cam.height)));
+    r.warnings.extend(voice_warnings(&voice));
+    Ok(r)
 }
 
 fn fps_tb(fps: (u32, u32)) -> (u32, u32) {
     (fps.1, fps.0)
+}
+
+/// What the user should know about the microphone (spec §9): clipping, and echo of the original the
+/// canceller could not remove.
+pub fn voice_warnings(v: &rs_audio::voice::VoiceReport) -> Vec<String> {
+    let mut w = Vec::new();
+    if v.clipping.samples > 0 {
+        w.push(format!(
+            "microphone clipped: {} samples in {} places (lower the input level)",
+            v.clipping.samples,
+            v.clipping.runs.len()
+        ));
+    }
+    if v.echo.is_some_and(|e| e.needs_headphones()) {
+        w.push("echo of the original remained in the microphone (use headphones next time)".into());
+    }
+    w
 }
 
 fn report(s: &ExportSettings, encoder: &str, downscaled_from: Option<(u32, u32)>) -> ExportReport {
@@ -584,7 +603,9 @@ fn combined_with(
     wr.finish()?;
     stage.commit()?;
     progress(1.0);
-    Ok(report(s, encoder, down.then_some((base_w, base_h))))
+    let mut r = report(s, encoder, down.then_some((base_w, base_h)));
+    r.warnings.extend(voice_warnings(&tracks.voice));
+    Ok(r)
 }
 
 /// The three audio tracks as separate AAC `.m4a` files in `out_dir`: `original.m4a`,
