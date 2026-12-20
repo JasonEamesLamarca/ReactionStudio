@@ -383,6 +383,7 @@ fn chain_streaming_equals_whole() {
     let (whole, _) = process_voice(&mic, Some(&r), SR, &s, &vad);
     let (d, _) = estimate_delay(&mic, &r, SR, 500).expect("delay");
     let mut c = VoiceChain::new(SR, &s, &vad, Some(d));
+    c.warm_up(&mic, &r);
     let mut y = Vec::new();
     for (m, rr) in mic.chunks(4800).zip(r.chunks(4800)) {
         y.extend(c.process(m, rr));
@@ -392,4 +393,15 @@ fn chain_streaming_equals_whole() {
     assert_eq!(y.len(), whole.len());
     let worst = y.iter().zip(&whole).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
     assert!(worst <= 1e-6, "max difference {worst}");
+}
+
+#[test]
+fn warm_up_removes_echo_from_the_start() {
+    let r = speech_like(8.0, 0.0, 8.0, -20.0, 50);
+    let mic = room_echo(&r, 30.0, -6.0);
+    let s = VoiceSettings { noise_reduction: false, agc: false, compressor: false, ..VoiceSettings::default() };
+    let (y, rep) = process_voice(&mic, Some(&r), SR, &s, &VadParams::default());
+    let (a, b) = (rms_db(&mic[..secs(2.0)]), rms_db(&y[..secs(2.0)]));
+    assert!(a - b >= 15.0, "first 2 s: {a} -> {b}");
+    assert!(rep.echo.is_some_and(|e| e.erle_db >= 20.0), "{rep:?}");
 }
