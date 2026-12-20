@@ -115,8 +115,9 @@ impl HighPass {
     }
 
     pub fn process(&mut self, x: &mut [f32]) {
+        let [a, b] = &mut self.0;
         for v in x.iter_mut() {
-            *v = self.0[1].run(self.0[0].run(*v));
+            *v = b.run(a.run(*v));
         }
     }
 }
