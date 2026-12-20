@@ -6,7 +6,7 @@ use crate::pcm::PcmWriter;
 use ffmpeg_next as ff;
 use rs_audio::duck::{DuckParams, Ducker};
 use rs_audio::loudness::{Limiter, LoudnessReport, LoudnessTarget, Meter};
-use rs_audio::clip::detect_clipping;
+use rs_audio::clip::{ClipReport, detect_clipping};
 use rs_audio::vad::{VadFrames, VadParams};
 use rs_audio::voice::{VoiceChain, VoiceReport, VoiceSettings, WARM_UP_S, echo_delay};
 use rs_core::time::Ns;
@@ -131,14 +131,16 @@ fn original_track(
 }
 
 /// Writes the microphone, aligned to the output timeline, as stereo to `path`; calls `each` with
-/// every block (interleaved stereo) as it is written.
+/// every block (interleaved stereo) as it is written. Returns the clipping found in the microphone
+/// as recorded (read in its own layout: the stereo upmix of a mono microphone is 3 dB down, so it
+/// never reaches full scale), at output-timeline sample positions.
 fn aligned_mic(
     tl: &CompositeTimeline,
     session: &SessionDir,
     path: &Path,
     cancel: &CancelToken,
     mut each: impl FnMut(&[f32]),
-) -> Result<()> {
+) -> Result<ClipReport> {
     let meta = session.meta()?;
     let mut mic = AudioReader::open(
         &MediaSource::File(session.mic()),
@@ -146,6 +148,11 @@ fn aligned_mic(
         Some(ff::ChannelLayout::STEREO),
     )?
     .ok_or_else(|| Error::Media("mic.mkv has no audio".into()))?;
+    let mut native = AudioReader::open(&MediaSource::File(session.mic()), RATE, None)?
+        .ok_or_else(|| Error::Media("mic.mkv has no audio".into()))?;
+    let ch = native.channels().max(1);
+    let mut clip = ClipReport::default();
+    let mut pos = 0usize;
     let mut w = PcmWriter::create(path, RATE, ff::ChannelLayout::STEREO)?;
     for seg in &tl.segments {
         let mut left = seg_len(seg);
@@ -157,28 +164,33 @@ fn aligned_mic(
             w.write(&z)?;
             each(&z);
             left -= lead;
+            pos += lead;
             file_t = Ns::ZERO;
         }
         mic.seek(file_t)?;
+        native.seek(file_t)?;
         while left > 0 {
             cancel.check()?;
             let b = left.min(BLOCK);
             let x = mic.read(b)?;
+            let peaks: Vec<f32> = native
+                .read(b)?
+                .chunks(ch)
+                .map(|f| f.iter().fold(0.0f32, |m, v| m.max(v.abs())))
+                .collect();
+            detect_clipping(&peaks, pos, &mut clip);
             each(&x);
             w.write(&x)?;
             left -= b;
+            pos += b;
         }
     }
-    w.finish()
+    w.finish()?;
+    Ok(clip)
 }
 
 fn mono(stereo: &[f32]) -> Vec<f32> {
     stereo.chunks(2).map(|p| 0.5 * (p[0] + p[1])).collect()
-}
-
-/// Per frame the louder channel: what clipping detection looks at.
-fn loudest(stereo: &[f32]) -> Vec<f32> {
-    stereo.chunks(2).map(|p| if p[0].abs() >= p[1].abs() { p[0] } else { p[1] }).collect()
 }
 
 /// Track 2 to `path` and the voice ranges that duck the original. `reference`: track 1 (the
@@ -195,8 +207,7 @@ fn commentary_track(
     let mut report = VoiceReport::default();
     let mut total = 0usize;
     if !s.voice.enabled {
-        aligned_mic(tl, session, path, cancel, |x| {
-            detect_clipping(&loudest(x), total, &mut report.clipping);
+        report.clipping = aligned_mic(tl, session, path, cancel, |x| {
             vad.push(&mono(x));
             total += x.len() / 2;
         })?;
@@ -208,7 +219,7 @@ fn commentary_track(
     let raw = path.with_extension("raw.wav");
     let head_len = (RATE * rs_audio::voice::DELAY_WINDOW_S) as usize;
     let mut head = Vec::new();
-    aligned_mic(tl, session, &raw, cancel, |x| {
+    let clipping = aligned_mic(tl, session, &raw, cancel, |x| {
         if head.len() < head_len {
             head.extend(mono(x).into_iter().take(head_len - head.len()));
         }
@@ -266,7 +277,8 @@ fn commentary_track(
     put(&tail, &mut w, &mut vad)?;
     w.finish()?;
     let _ = std::fs::remove_file(&raw);
-    report = rep;
+    // the chain sees the 3 dB-down upmix; the microphone's own clipping is what counts
+    report = VoiceReport { clipping, ..rep };
     Ok((vad.finish_adaptive(total).0, report))
 }
 
