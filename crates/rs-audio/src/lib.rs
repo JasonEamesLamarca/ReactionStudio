@@ -3,6 +3,7 @@
 //! filters, clipping detection.
 pub mod clip;
 pub mod duck;
+pub mod dynamics;
 pub mod filters;
 pub mod loudness;
 pub mod vad;
