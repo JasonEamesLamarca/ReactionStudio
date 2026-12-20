@@ -5,6 +5,8 @@
     "items": [
       { "id": "file.new", "label": "menu.file.new", "accel": "CmdOrCtrl+N" },
       { "id": "file.open", "label": "menu.file.open", "accel": "CmdOrCtrl+O" },
+      { "id": "file.recent", "label": "menu.file.recent", "submenu": true },
+      { "id": "file.manage", "label": "menu.file.manage" },
       { "id": "file.close", "label": "menu.file.close" },
       { "separator": true },
       { "id": "file.duplicate", "label": "menu.file.duplicate" },

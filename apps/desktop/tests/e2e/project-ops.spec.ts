@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { calls, mockTauri, project } from "./mock";
+import { calls, menu, mockTauri, project } from "./mock";
 
 const entry = (name: string, id: string) => ({
   id,
@@ -9,7 +9,7 @@ const entry = (name: string, id: string) => ({
   exists: true,
 });
 
-test("duplicate, archive and restore on the Projects page", async ({ page }) => {
+test("duplicate, archive and restore in File › Manage projects", async ({ page }) => {
   await mockTauri(page, {
     project_duplicate: [entry("Demo (copy)", "44444444-4444-4444-8444-444444444444"), entry("Demo", project.id)],
     project_archive: { files: 7, bytes: 123456 },
@@ -18,6 +18,7 @@ test("duplicate, archive and restore on the Projects page", async ({ page }) => 
     "plugin:dialog|open": "/home/u/Old.zip",
   });
   await page.goto("/");
+  await menu(page, "file.manage");
   await page.getByRole("button", { name: "Duplicate Demo" }).click();
   await expect.poll(async () => (await calls(page, "project_duplicate")).at(-1)?.args).toEqual({
     path: project.path,
@@ -42,6 +43,7 @@ test("duplicate, archive and restore on the Projects page", async ({ page }) => 
 test("archiving is not started when the save dialog is cancelled", async ({ page }) => {
   await mockTauri(page, { "plugin:dialog|save": null });
   await page.goto("/");
+  await menu(page, "file.manage");
   await page.getByRole("button", { name: "Archive Demo…" }).click();
   await page.waitForTimeout(200);
   expect(await calls(page, "project_archive")).toHaveLength(0);

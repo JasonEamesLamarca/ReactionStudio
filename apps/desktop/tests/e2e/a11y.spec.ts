@@ -10,7 +10,7 @@ async function noSeriousViolations(page: Page) {
   expect(bad).toEqual([]);
 }
 
-test("the start page has no serious or critical axe violations", async ({ page }) => {
+test("the empty window (no project) has no serious or critical axe violations", async ({ page }) => {
   await mockTauri(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -27,7 +27,7 @@ for (const tab of ["Recording", "Layout", "Audio mix", "Subtitles", "Export", "J
   });
 }
 
-for (const [id, name] of [["options.preferences", "Settings"], ["file.open", "Projects"], ["help.shortcuts", "Keyboard shortcuts"], ["help.about", "About ReactionStudio"]]) {
+for (const [id, name] of [["options.preferences", "Settings"], ["file.manage", "Projects"], ["file.new", "New project"], ["help.shortcuts", "Keyboard shortcuts"], ["help.about", "About ReactionStudio"]]) {
   test(`the ${name} dialog has no serious or critical axe violations`, async ({ page }) => {
     await mockTauri(page);
     await page.goto("/");

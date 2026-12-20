@@ -2,16 +2,6 @@
 import { expect, test } from "@playwright/test";
 import { calls, menu, mockTauri, openDemo, project, openPanel } from "./mock";
 
-test("without a project the window shows the three steps and the projects", async ({ page }) => {
-  await mockTauri(page);
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Make a reaction video in three steps");
-  await expect(page.getByRole("button", { name: "Choose a video…" }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Demo" })).toBeVisible();
-  await expect(page.getByRole("tablist")).toHaveCount(0);
-  await expect.poll(async () => (await calls(page, "stage_show")).at(-1)?.args).toEqual({ visible: false });
-});
-
 test("opening a project shows the workspace with the control bar and the stage (Layout A)", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
@@ -56,29 +46,14 @@ test("Preferences opens a dialog and hides the stage while it is open", async ({
   await expect.poll(async () => (await calls(page, "stage_show")).at(-1)?.args).toEqual({ visible: true });
 });
 
-test("File › Open project shows the projects dialog; opening one closes it", async ({ page }) => {
+test("File › Manage projects shows the projects dialog; opening one closes it", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await menu(page, "file.open");
+  await menu(page, "file.manage");
   const dlg = page.getByRole("dialog", { name: "Projects" });
   await expect(dlg).toBeVisible();
   await dlg.getByRole("button", { name: "Open Demo" }).click();
   await expect(dlg).toHaveCount(0);
-});
-
-test("File › New project asks for a video and opens the new project", async ({ page }) => {
-  await mockTauri(page, { "plugin:dialog|open": "/home/u/clip.mp4", project_create: project });
-  await page.goto("/");
-  await menu(page, "file.new");
-  await expect.poll(async () => (await calls(page, "project_create")).at(-1)?.args).toEqual({ sourcePath: "/home/u/clip.mp4", name: "clip" });
-  await expect(page.getByRole("region", { name: "Controls" })).toBeVisible();
-});
-
-test("File › Close project goes back to the start page", async ({ page }) => {
-  await mockTauri(page);
-  await openDemo(page);
-  await menu(page, "file.close");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Make a reaction video in three steps");
 });
 
 test("Close project is refused while recording", async ({ page }) => {
@@ -117,7 +92,7 @@ test("the menu state follows the app: Export is enabled only with a project", as
   await page.goto("/");
   const last = async () => ((await calls(page, "menu_update")).filter((c) => (c.args.update as { enabled?: object }).enabled).at(-1)?.args.update as { enabled: Record<string, boolean> } | undefined)?.enabled["file.export"];
   await expect.poll(last).toBe(false);
-  await page.getByRole("button", { name: "Open Demo" }).click();
+  await menu(page, "file.recent.0");
   await expect.poll(last).toBe(true);
 });
 

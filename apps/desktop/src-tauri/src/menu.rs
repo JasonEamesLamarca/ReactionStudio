@@ -7,7 +7,10 @@
 use crate::state::{ApiError, ApiResult};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, MenuItemKind, SubmenuBuilder};
+use std::sync::Mutex;
+use tauri::menu::{
+    CheckMenuItemBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder, MenuItemKind, SubmenuBuilder,
+};
 use tauri::{Emitter, Manager, Runtime};
 
 const TABLE: &str = include_str!("../../src/lib/menu-table.json");
@@ -15,6 +18,21 @@ const EN: &str = include_str!("../../src/lib/locales/en.json");
 
 /// Event carrying the id of a clicked menu item.
 pub const EVENT: &str = "menu://command";
+
+/// File › Open Recent: a submenu whose items the UI sets (`MenuUpdate::recent`).
+pub const RECENT: &str = "file.recent";
+/// At most this many projects in File › Open Recent.
+pub const MAX_RECENT: usize = 8;
+
+/// The id of the `n`-th entry of File › Open Recent (from 0, newest first).
+pub fn recent_id(n: usize) -> String {
+    format!("{RECENT}.{n}")
+}
+
+/// A project name as menu text: `&` marks a mnemonic in menu labels, so a literal one is doubled.
+pub fn menu_text(name: &str) -> String {
+    name.replace('&', "&&")
+}
 
 /// One menu of the bar (File, Edit…).
 #[derive(Debug, Clone, Deserialize)]
@@ -35,6 +53,8 @@ pub struct Item {
     pub accel: Option<String>,
     pub check: bool,
     pub separator: bool,
+    /// A submenu filled at run time (File › Open Recent).
+    pub submenu: bool,
 }
 
 /// The menu table.
@@ -63,6 +83,8 @@ pub struct MenuUpdate {
     pub labels: HashMap<String, String>,
     pub enabled: HashMap<String, bool>,
     pub checked: HashMap<String, bool>,
+    /// New entries of File › Open Recent (project names, newest first); None leaves them.
+    pub recent: Option<Vec<String>>,
 }
 
 /// Refuse ids that are not in the table, checks on items that are not check items, and empty
@@ -96,13 +118,24 @@ pub fn validate_update(t: &[Submenu], u: &MenuUpdate) -> ApiResult<()> {
             None => return Err(unknown(id)),
         }
     }
+    if let Some(r) = &u.recent {
+        if r.len() > MAX_RECENT {
+            return Err(ApiError::invalid(format!("at most {MAX_RECENT} recent projects")));
+        }
+        if r.iter().any(|n| n.trim().is_empty()) {
+            return Err(ApiError::invalid("empty name in the recent projects"));
+        }
+    }
     Ok(())
 }
 
 /// The built menu and its entries by id, kept to apply `menu_update`.
 pub struct AppMenu<R: Runtime> {
+    app: tauri::AppHandle<R>,
     table: Vec<Submenu>,
     entries: HashMap<String, MenuItemKind<R>>,
+    /// The items now in File › Open Recent.
+    recent: Mutex<Vec<MenuItem<R>>>,
 }
 
 /// Build the menu bar from the table with the English labels.
@@ -119,7 +152,14 @@ pub fn build<R: Runtime, M: Manager<R>>(app: &M) -> tauri::Result<(Menu<R>, AppM
                 sub = sub.separator();
                 continue;
             }
-            let kind = if i.check {
+            let kind = if i.submenu {
+                // empty (and disabled) until the UI sends the list
+                MenuItemKind::Submenu(
+                    SubmenuBuilder::with_id(app, &i.id, text(&i.label))
+                        .enabled(false)
+                        .build()?,
+                )
+            } else if i.check {
                 let mut b = CheckMenuItemBuilder::with_id(&i.id, text(&i.label)).checked(false);
                 if let Some(a) = &i.accel {
                     b = b.accelerator(a);
@@ -139,7 +179,15 @@ pub fn build<R: Runtime, M: Manager<R>>(app: &M) -> tauri::Result<(Menu<R>, AppM
         entries.insert(s.id.clone(), MenuItemKind::Submenu(built.clone()));
         bar = bar.item(&built);
     }
-    Ok((bar.build()?, AppMenu { table: t, entries }))
+    Ok((
+        bar.build()?,
+        AppMenu {
+            app: app.app_handle().clone(),
+            table: t,
+            entries,
+            recent: Mutex::new(Vec::new()),
+        },
+    ))
 }
 
 impl<R: Runtime> AppMenu<R> {
@@ -167,6 +215,30 @@ impl<R: Runtime> AppMenu<R> {
             if let MenuItemKind::Check(m) = &self.entries[id] {
                 m.set_checked(*on).map_err(fail)?;
             }
+        }
+        if let (Some(names), Some(MenuItemKind::Submenu(sub))) = (&u.recent, self.entries.get(RECENT)) {
+            let mut items = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+            // an item that could not be removed stays tracked, so a later update tries it again
+            let mut kept = Vec::new();
+            let mut first_err = None;
+            for old in items.drain(..) {
+                if let Err(e) = sub.remove(&old) {
+                    first_err.get_or_insert(e);
+                    kept.push(old);
+                }
+            }
+            if let Some(e) = first_err {
+                *items = kept;
+                return Err(fail(e));
+            }
+            for (n, name) in names.iter().enumerate() {
+                let item = MenuItemBuilder::with_id(recent_id(n), menu_text(name))
+                    .build(&self.app)
+                    .map_err(fail)?;
+                sub.append(&item).map_err(fail)?;
+                items.push(item);
+            }
+            sub.set_enabled(!names.is_empty()).map_err(fail)?;
         }
         Ok(())
     }

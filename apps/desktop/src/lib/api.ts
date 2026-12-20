@@ -9,7 +9,7 @@ export const WHISPER_MODELS = ["tiny", "base", "small"];
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 export type ApiError = { code: string; message: string };
 /** New menu labels and states, by menu item id (all optional). */
-export type MenuUpdate = { labels?: Record<string, string>; enabled?: Record<string, boolean>; checked?: Record<string, boolean> };
+export type MenuUpdate = { labels?: Record<string, string>; enabled?: Record<string, boolean>; checked?: Record<string, boolean>; recent?: string[] };
 
 function isApiError(e: unknown): e is ApiError {
   return typeof e === "object" && e !== null && typeof (e as ApiError).code === "string" && typeof (e as ApiError).message === "string";
@@ -157,6 +157,10 @@ export const api = {
   projectList: () => invoke<ProjectEntry[]>("project_list"),
   projectCreate: (sourcePath: string, name: string) => invoke<Project>("project_create", { sourcePath, name }),
   projectOpen: (path: string) => invoke<Project>("project_open", { path }),
+  /** The project to reopen at launch, or null. */
+  projectLast: () => invoke<string | null>("project_last"),
+  /** File › Close: start without a project next time. */
+  projectClose: () => invoke<void>("project_close"),
   projectDuplicate: (path: string, name: string) => invoke<ProjectEntry[]>("project_duplicate", { path, name }),
   projectArchive: (path: string, out: string, includeSource: boolean) =>
     invoke<{ files: number; bytes: number }>("project_archive", { path, out, includeSource }),

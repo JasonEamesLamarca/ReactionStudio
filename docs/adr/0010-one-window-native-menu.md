@@ -50,6 +50,21 @@ below it. A menu drawn by the web page would start under the video.
   content height as its natural height, which GtkBox serves before stretching, so size requests
   alone left the stage at its minimum (seen in the self-test).
 
+- **No start page (Plan 4e, owner decision 2026-12-19):** "I would like that when you open the tool
+  the main screen is on preview mode … no point in having this main screen populated with 'make a
+  reaction video in 3 steps'". At launch the app reopens the last project (`project_last`: the
+  project opened or created last, kept in `last-project.json` in the config folder, and only if its
+  `project.json` is still there); File › Close forgets it (`project_close`). Without a project the
+  window shows the dark video area with one line ("No project open — Start with New project… or
+  Open project…") and the control bar greyed out; the camera stays off. File › New… opens a wizard
+  dialog: video and name; camera and microphone (the devices preview runs under the dialog, which
+  shows whether frames and sound arrive and the mic level, not the picture: the stage is hidden
+  under dialogs); create and open. Cancel stops the preview; after Create the preview stays on, as
+  the user is about to record. File › Open… is the system folder picker; File › Open recent is a
+  native submenu with up to 8 projects (folders still there, newest first) that the UI fills through
+  `menu_update { recent: [names] }` (items `file.recent.<n>`, `&` doubled); File › Manage projects…
+  is the projects list with duplicate, archive and restore.
+
 ## Consequences
 - Every option is reachable from the menu bar and from the page; no page changes hide the video.
 - The stage self-test (Linux under Xvfb, Windows in the lab VM's desktop session) checks that the

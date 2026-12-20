@@ -1,9 +1,9 @@
 import { writable } from "svelte/store";
-import type { ApiError, JobProgress, PlayerInfo, PlayerState, Project, RecordStatus, Settings } from "./api";
+import type { ApiError, JobProgress, PlayerInfo, PlayerState, Project, ProjectEntry, RecordStatus, Settings } from "./api";
 
 /** The workspace panels (one shown at a time) and the dialogs over the window (ADR-0010). */
 export type Panel = "record" | "layout" | "audio" | "subtitles" | "export" | "jobs";
-export type Dialog = "projects" | "settings" | "shortcuts" | "about";
+export type Dialog = "projects" | "settings" | "shortcuts" | "about" | "new";
 
 /** A problem shown in the ErrorBanner: a translated title, an optional action, the raw detail. */
 export type Banner = {
@@ -26,6 +26,8 @@ export const playerState = writable<PlayerState | null>(null);
 export const recordStatus = writable<RecordStatus | null>(null);
 export const settings = writable<Settings>({ theme: "system", language: "en", advanced: false, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base", projects_dir: null });
 export const jobs = writable<Job[]>([]);
+/** File › Open Recent: projects whose folder is still there, newest first (at most 8). */
+export const recent = writable<ProjectEntry[]>([]);
 export const banner = writable<Banner | null>(null);
 /** Ids of the camera and mic pickers, so banner actions can focus them. */
 export const CAMERA_PICKER_ID = "camera-picker";
