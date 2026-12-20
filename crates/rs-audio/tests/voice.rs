@@ -169,11 +169,21 @@ fn compressor_attack() {
     assert!((at50 - steady).abs() <= 3.0, "at 50 ms {at50} vs {steady}");
 }
 
+/// Speech-like bursts of 0.8 s with 0.4 s pauses over `len_s`, at `level_db` within the bursts.
+fn bursts(len_s: f32, level_db: f32, seed: u32) -> Vec<f32> {
+    let x = speech_like(len_s, 0.0, len_s, level_db, seed);
+    x.iter()
+        .enumerate()
+        .map(|(i, v)| if (i as f32 / SR as f32) % 1.2 < 0.8 { *v } else { 0.0 })
+        .collect()
+}
+
 #[test]
 fn agc_brings_quiet_voice_up() {
-    let mut x = speech_like(10.0, 0.0, 10.0, -40.0, 3);
+    let mut x = bursts(10.0, -40.0, 3);
     Agc::new(SR, &AgcParams::default(), &VadParams::default()).process(&mut x);
-    let r = rms_db(&x[secs(6.0)..]);
+    // the bursts within 6–10 s: 6.0–6.8, 7.2–8.0, 8.4–9.2
+    let r = rms_db(&[&x[secs(6.0)..secs(6.8)], &x[secs(7.2)..secs(8.0)], &x[secs(8.4)..secs(9.2)]].concat());
     assert!((r + 20.0).abs() <= 2.0, "voiced RMS {r}");
 }
 
@@ -187,7 +197,7 @@ fn agc_caps_gain_and_ignores_silence() {
     // a VAD threshold of -70 makes the -60 dBFS voice count as voiced; it would need +40 dB
     let vad = VadParams { threshold_db: -70.0, ..VadParams::default() };
     let mut agc = Agc::new(SR, &AgcParams::default(), &vad);
-    let mut v = speech_like(20.0, 0.0, 20.0, -60.0, 4);
+    let mut v = bursts(20.0, -60.0, 4);
     let mut max = f32::MIN;
     for c in v.chunks_mut(960) {
         agc.process(c);

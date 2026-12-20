@@ -114,7 +114,8 @@ impl Default for AgcParams {
     }
 }
 
-/// Automatic gain control: per 20 ms frame, frames at or above the VAD threshold update a 1 s
+/// Automatic gain control: per 20 ms frame, frames at or above the VAD threshold and 6 dB above the
+/// background floor update a 1 s
 /// average of the voice level, and the gain moves toward `target − level` within the gain range
 /// and the slew limit. Unvoiced frames (pauses, room noise) hold the gain.
 #[derive(Clone, Debug)]
@@ -126,6 +127,7 @@ pub struct Agc {
     n: usize,
     sum: f64,
     level_db: Option<f32>,
+    floor_db: Option<f32>,
     voiced_s: f32,
     target_gain_db: f32,
     gain_db: f32,
@@ -133,6 +135,9 @@ pub struct Agc {
 
 /// Seconds of voice during which the gain may move fast (first impression of a quiet mic).
 const FAST_START_S: f32 = 1.0;
+/// How fast the background floor may rise, and how far above it a frame must be to count as voice.
+const FLOOR_RISE_DB_PER_S: f32 = 3.0;
+const ABOVE_FLOOR_DB: f32 = 6.0;
 
 impl Agc {
     pub fn new(sr: u32, p: &AgcParams, vad: &VadParams) -> Self {
@@ -144,6 +149,7 @@ impl Agc {
             n: 0,
             sum: 0.0,
             level_db: None,
+            floor_db: None,
             voiced_s: 0.0,
             target_gain_db: 0.0,
             gain_db: 0.0,
@@ -159,7 +165,11 @@ impl Agc {
         let frame_s = self.n as f32 / self.sr as f32;
         let db = 10.0 * (self.sum / self.n.max(1) as f64).max(1e-20).log10() as f32;
         (self.n, self.sum) = (0, 0.0);
-        if db < self.threshold_db {
+        // a frame is voice when it clears the VAD threshold and stands out of the background (room
+        // noise, echo the canceller has not removed yet): the floor follows the quietest frames
+        let floor = self.floor_db;
+        self.floor_db = Some(floor.map_or(db, |f| db.min(f + FLOOR_RISE_DB_PER_S * frame_s)));
+        if db < self.threshold_db || floor.is_none_or(|f| db < f + ABOVE_FLOOR_DB) {
             return;
         }
         let level = match self.level_db {
