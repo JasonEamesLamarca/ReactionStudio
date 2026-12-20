@@ -387,3 +387,64 @@ pub fn render_tracks(
         voice: voice_report,
     })
 }
+
+/// A few seconds of the three tracks, for the mixer's Listen (spec §9 live preview). Interleaved
+/// stereo, 48 kHz.
+#[derive(Debug, Clone)]
+pub struct Excerpt {
+    pub original: Vec<f32>,
+    pub commentary: Vec<f32>,
+    pub mixed: Vec<f32>,
+    /// Peak dBFS of original, commentary, mixed.
+    pub levels: [f32; 3],
+    pub voice: VoiceReport,
+}
+
+/// Rendered before the excerpt and dropped, so echo cancellation, AGC and ducking have settled.
+pub const EXCERPT_WARM_UP: Ns = Ns(4_000_000_000);
+
+static EXCERPT_DIRS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The export chain over output time [`from`, `from + len`) (clamped to the timeline), with
+/// [`EXCERPT_WARM_UP`] rendered first. The loudness gain is measured on what is rendered, so the
+/// level is close to, not exactly, the full export's.
+pub fn render_excerpt(
+    tl: &CompositeTimeline,
+    session: &SessionDir,
+    source: &MediaSource,
+    s: &MixSettings,
+    from: Ns,
+    len: Ns,
+    cancel: &CancelToken,
+) -> Result<Excerpt> {
+    let start = (from - EXCERPT_WARM_UP).max(Ns::ZERO);
+    let sub = tl.slice(start, from + len);
+    let skip = at(from - start).max(0) as usize;
+    let want = (at(sub.duration).max(0) as usize).saturating_sub(skip);
+    if want == 0 {
+        return Err(Error::InvalidInput("nothing to play there".into()));
+    }
+    let n = EXCERPT_DIRS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("rs-excerpt-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let result = (|| {
+        let t = render_tracks(&sub, session, source, s, &dir, cancel)?;
+        let read = |p: &PathBuf| -> Result<Vec<f32>> {
+            let mut r = AudioReader::open(&MediaSource::File(p.clone()), RATE, Some(ff::ChannelLayout::STEREO))?
+                .ok_or_else(|| Error::Media(format!("{} has no audio", p.display())))?;
+            let x = r.read(skip + want)?;
+            Ok(x[(2 * skip).min(x.len())..].to_vec())
+        };
+        let (original, commentary, mixed) = (read(&t.original)?, read(&t.commentary)?, read(&t.mixed)?);
+        let peak = |x: &[f32]| 20.0 * x.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-6).log10();
+        Ok(Excerpt {
+            levels: [peak(&original), peak(&commentary), peak(&mixed)],
+            original,
+            commentary,
+            mixed,
+            voice: t.voice,
+        })
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}

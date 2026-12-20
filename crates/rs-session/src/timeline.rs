@@ -40,6 +40,35 @@ impl CompositeTimeline {
             SegKind::Freeze { src_pos } => src_pos,
         })
     }
+
+    /// The part of the timeline in output time [`from`, `to`), rebased so it starts at 0: session
+    /// and source positions are advanced by the cut (the source by the cut × rate). `to` is clamped
+    /// to the duration; empty when `from` is at or past the end.
+    pub fn slice(&self, from: Ns, to: Ns) -> CompositeTimeline {
+        let to = to.min(self.duration);
+        if from >= to {
+            return CompositeTimeline { segments: Vec::new(), duration: Ns::ZERO };
+        }
+        let segments = self
+            .segments
+            .iter()
+            .filter(|s| s.out_end > from && s.out_start < to)
+            .map(|s| {
+                let cut = (from - s.out_start).max(Ns::ZERO);
+                let kind = match s.kind {
+                    SegKind::Play { src_start, rate } => SegKind::Play { src_start: src_start + scale(cut, rate), rate },
+                    k => k,
+                };
+                Segment {
+                    out_start: s.out_start.max(from) - from,
+                    out_end: s.out_end.min(to) - from,
+                    session_start: s.session_start + cut,
+                    kind,
+                }
+            })
+            .collect();
+        CompositeTimeline { segments, duration: to - from }
+    }
 }
 
 fn scale(d: Ns, rate: f64) -> Ns {

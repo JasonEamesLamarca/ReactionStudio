@@ -219,6 +219,8 @@ pub fn preview_stop(st: &AppState) -> ApiResult<()> {
 /// Start recording a session of the open project while its source plays in the player.
 /// Returns the session id.
 pub fn record_start(st: &AppState, a: RecordArgs) -> ApiResult<String> {
+    // the mixer's Listen would be recorded through the speakers
+    super::mixpreview::mix_preview_stop(st)?;
     let inner = &st.inner;
     // one start or stop at a time; `live` itself is only locked briefly, since the player's
     // listener needs it

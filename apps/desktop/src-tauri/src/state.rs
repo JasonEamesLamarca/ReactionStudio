@@ -116,6 +116,8 @@ pub(crate) struct Inner {
     /// Held while a recording starts or stops.
     pub rec_op: Mutex<()>,
     pub preview: Mutex<Option<Preview>>,
+    /// The mixer's Listen playback (spec §9 live preview).
+    pub mix_preview: Mutex<Option<crate::commands::mixpreview::Playback>>,
     /// Camera preview frames (while previewing or recording).
     pub cam_slot: Mutex<Option<Arc<FrameSlot>>>,
     pub mirror: AtomicBool,
@@ -167,6 +169,7 @@ impl AppState {
             rec: Mutex::new(None),
             rec_op: Mutex::new(()),
             preview: Mutex::new(None),
+            mix_preview: Mutex::new(None),
             cam_slot: Mutex::new(None),
             mirror: AtomicBool::new(false),
             jobs,

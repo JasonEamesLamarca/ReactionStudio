@@ -61,7 +61,23 @@ export type MixSettings = {
   loudness: { lufs: number; true_peak_dbtp: number };
   commentary_gain_db: number;
   original_gain_db: number;
+  voice: VoiceSettings;
 };
+/** rs-audio VoiceSettings: the commentary voice chain (spec §9). */
+export type VoiceSettings = {
+  enabled: boolean;
+  highpass: boolean;
+  echo_cancel: boolean;
+  noise_reduction: boolean;
+  noise_reduction_db: number;
+  eq: { low_db: number; presence_db: number; high_db: number };
+  agc: boolean;
+  agc_params: { target_db: number; min_gain_db: number; max_gain_db: number; max_slew_db_per_s: number };
+  compressor: boolean;
+  compressor_params: { threshold_db: number; ratio: number; attack_ms: number; release_ms: number; knee_db: number };
+};
+export type PreviewPart = "Mixed" | "Commentary" | "Original";
+export type MixPreview = { from_ms: number; len_ms: number; levels: [number, number, number]; needs_headphones: boolean };
 export type EncoderChoice = "Auto" | "Software" | { Named: string };
 export type EncoderInfo = { name: string; kind: string; usable: boolean; detail: string };
 export type Project = { id: string; name: string; path: string; source: string; sessions: string[]; export: ExportSettings };
@@ -168,6 +184,8 @@ export const api = {
     invoke<{ files: number; bytes: number }>("project_archive", { path, out, includeSource }),
   projectRestore: (zip: string) => invoke<ProjectEntry[]>("project_restore", { zip }),
   projectSettingsSet: (exp: ExportSettings) => invoke<Project>("project_settings_set", { export: exp }),
+  mixPreview: (session: string, atMs: number, part: PreviewPart) => invoke<MixPreview>("mix_preview", { session, atMs, part }),
+  mixPreviewStop: () => invoke<null>("mix_preview_stop"),
   playerOpen: (project: string) => invoke<PlayerInfo>("player_open", { project }),
   playerCmd: (cmd: PlayerCmd) => invoke<PlayerState>("player_cmd", { cmd }),
   devicesList: () => invoke<Devices>("devices_list"),
