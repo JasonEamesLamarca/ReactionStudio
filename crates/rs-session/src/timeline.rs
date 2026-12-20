@@ -47,7 +47,10 @@ impl CompositeTimeline {
     pub fn slice(&self, from: Ns, to: Ns) -> CompositeTimeline {
         let to = to.min(self.duration);
         if from >= to {
-            return CompositeTimeline { segments: Vec::new(), duration: Ns::ZERO };
+            return CompositeTimeline {
+                segments: Vec::new(),
+                duration: Ns::ZERO,
+            };
         }
         let segments = self
             .segments
@@ -56,7 +59,10 @@ impl CompositeTimeline {
             .map(|s| {
                 let cut = (from - s.out_start).max(Ns::ZERO);
                 let kind = match s.kind {
-                    SegKind::Play { src_start, rate } => SegKind::Play { src_start: src_start + scale(cut, rate), rate },
+                    SegKind::Play { src_start, rate } => SegKind::Play {
+                        src_start: src_start + scale(cut, rate),
+                        rate,
+                    },
                     k => k,
                 };
                 Segment {
@@ -67,7 +73,10 @@ impl CompositeTimeline {
                 }
             })
             .collect();
-        CompositeTimeline { segments, duration: to - from }
+        CompositeTimeline {
+            segments,
+            duration: to - from,
+        }
     }
 }
 

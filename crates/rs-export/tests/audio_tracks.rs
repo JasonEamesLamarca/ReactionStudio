@@ -1,6 +1,6 @@
+use rs_audio::voice::VoiceSettings;
 use rs_core::CancelToken;
 use rs_core::time::Ns;
-use rs_audio::voice::VoiceSettings;
 use rs_export::audio::{MixSettings, render_excerpt, render_tracks};
 use rs_export::voice_warnings;
 use rs_media::{MediaSource, StreamKind, probe};
@@ -51,7 +51,11 @@ fn setup(tmp: &Path, src_channels: u16, mic_pattern: (f64, u32)) -> (PathBuf, Se
     (src, sd)
 }
 
-fn render(tmp: &Path, src: &Path, sd: &SessionDir) -> (
+fn render(
+    tmp: &Path,
+    src: &Path,
+    sd: &SessionDir,
+) -> (
     rs_export::audio::AudioTracks,
     rs_session::timeline::CompositeTimeline,
 ) {
@@ -199,27 +203,53 @@ fn default_mix_puts_original_behind_voice() {
 const ECHO_DELAY: usize = 1920; // 40 ms
 
 fn beeped_source() -> AudioFixture {
-    AudioFixture { sample_rate: 48_000, channels: 2, tone_hz: 440.0, beep_every_s: 0.5, beep_len_ms: 300 }
+    AudioFixture {
+        sample_rate: 48_000,
+        channels: 2,
+        tone_hz: 440.0,
+        beep_every_s: 0.5,
+        beep_len_ms: 300,
+    }
 }
 
 /// A 12 s session that only plays (output time = session time = source time). The microphone
 /// hears `clip` (mono, from session time 0) plus 1 kHz "voice" beeps of 400 ms every 4 s.
 fn plain_session(tmp: &Path, audio: Option<AudioFixture>, clip: Vec<f32>) -> (PathBuf, SessionDir) {
     let src = tmp.join("source.mp4");
-    let spec = FixtureSpec { duration_s: 15.0, fps: (30, 1), width: 160, height: 90, audio };
+    let spec = FixtureSpec {
+        duration_s: 15.0,
+        fps: (30, 1),
+        width: 160,
+        height: 90,
+        audio,
+    };
     source_video(&src, &spec).unwrap();
-    let s: Script = serde_json::from_str(r#"{"end":12000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}}]}"#).unwrap();
+    let s: Script =
+        serde_json::from_str(r#"{"end":12000000000,"events":[{"t":0,"ev":{"Play":{"src":0}}}]}"#).unwrap();
     let cam = SimCamera::new(160, 90, (30, 1), Ns::ZERO, s.end);
     let mic = SimMic::new(48_000, 1, 1000.0, Ns::ZERO, s.end)
         .with_pattern(4.0, 400)
         .with_clip(clip, Ns::ZERO);
-    let sd = record(&s, &MediaSource::File(src.clone()), &tmp.join("session"), Box::new(cam), Box::new(mic)).unwrap();
+    let sd = record(
+        &s,
+        &MediaSource::File(src.clone()),
+        &tmp.join("session"),
+        Box::new(cam),
+        Box::new(mic),
+    )
+    .unwrap();
     (src, sd)
 }
 
 fn echo_of(f: &AudioFixture, len: usize, gain: f32) -> Vec<f32> {
     (0..len)
-        .map(|n| if n < ECHO_DELAY { 0.0 } else { gain * f.sample((n - ECHO_DELAY) as u64) })
+        .map(|n| {
+            if n < ECHO_DELAY {
+                0.0
+            } else {
+                gain * f.sample((n - ECHO_DELAY) as u64)
+            }
+        })
         .collect()
 }
 
@@ -234,7 +264,10 @@ fn voice_processing_removes_echo_of_original() {
     // voice (1 kHz beep at 8.0–8.4 s) over echo (440 Hz in a source beep, 9.1–9.3 s)
     let ratio = |x: &[f32]| window_db(x, r, 8.1, 8.3, 1000.0) - window_db(x, r, 9.1, 9.3, 440.0);
     let (before, after) = (ratio(&raw), ratio(&comm));
-    assert!(after - before >= 15.0, "voice over echo {before:.1} -> {after:.1} dB");
+    assert!(
+        after - before >= 15.0,
+        "voice over echo {before:.1} -> {after:.1} dB"
+    );
     assert!(t.voice.echo.is_some_and(|e| e.detected), "{:?}", t.voice);
 }
 
@@ -257,7 +290,13 @@ fn voice_off_matches_unprocessed_path() {
     let tmp = tempfile::tempdir().unwrap();
     let f = beeped_source();
     let (src, sd) = plain_session(tmp.path(), Some(beeped_source()), echo_of(&f, 12 * 48_000, 0.3));
-    let off = MixSettings { voice: VoiceSettings { enabled: false, ..VoiceSettings::default() }, ..MixSettings::default() };
+    let off = MixSettings {
+        voice: VoiceSettings {
+            enabled: false,
+            ..VoiceSettings::default()
+        },
+        ..MixSettings::default()
+    };
     let none = VoiceSettings {
         highpass: false,
         echo_cancel: false,
@@ -266,13 +305,20 @@ fn voice_off_matches_unprocessed_path() {
         compressor: false,
         ..VoiceSettings::default()
     };
-    let bare = MixSettings { voice: none, ..MixSettings::default() };
+    let bare = MixSettings {
+        voice: none,
+        ..MixSettings::default()
+    };
     let (a, _) = render_with(&tmp.path().join("a"), &src, &sd, &off);
     let (b, _) = render_with(&tmp.path().join("b"), &src, &sd, &bare);
     let (_, _, x) = decode_mono(&a.commentary, 0).unwrap();
     let (_, _, y) = decode_mono(&b.commentary, 0).unwrap();
     assert_eq!(x.len(), y.len());
-    let worst = x.iter().zip(&y).map(|(p, q)| (p - q).abs()).fold(0.0f32, f32::max);
+    let worst = x
+        .iter()
+        .zip(&y)
+        .map(|(p, q)| (p - q).abs())
+        .fold(0.0f32, f32::max);
     assert!(worst <= 1e-6, "max difference {worst}");
     assert!(a.voice.echo.is_none() && b.voice.echo.is_none());
 }

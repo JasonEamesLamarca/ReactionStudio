@@ -56,7 +56,11 @@ fn adapt(x: &[f32], rate: u32, ch: u16) -> Vec<f32> {
     for i in 0..out_frames {
         let p = i as f64 * RATE as f64 / rate as f64;
         let (k, f) = (p as usize, (p.fract()) as f32);
-        let at = |c: usize, k: usize| x.get(2 * k.min(frames.saturating_sub(1)) + c).copied().unwrap_or(0.0);
+        let at = |c: usize, k: usize| {
+            x.get(2 * k.min(frames.saturating_sub(1)) + c)
+                .copied()
+                .unwrap_or(0.0)
+        };
         let (l, r) = (
             at(0, k) * (1.0 - f) + at(0, k + 1) * f,
             at(1, k) * (1.0 - f) + at(1, k + 1) * f,
@@ -80,7 +84,12 @@ pub fn mix_preview_stop(st: &AppState) -> ApiResult<()> {
     Ok(())
 }
 
-pub fn mix_preview(st: &AppState, session: String, at_ms: f64, part: PreviewPart) -> ApiResult<MixPreviewDto> {
+pub fn mix_preview(
+    st: &AppState,
+    session: String,
+    at_ms: f64,
+    part: PreviewPart,
+) -> ApiResult<MixPreviewDto> {
     if lock(&st.inner.live).is_some() {
         return Err(ApiError::busy("stop the recording before listening to the mix"));
     }
@@ -89,11 +98,15 @@ pub fn mix_preview(st: &AppState, session: String, at_ms: f64, part: PreviewPart
     }
     let known = {
         let g = lock(&st.inner.project);
-        let o = g.as_ref().ok_or_else(|| ApiError::invalid("no project is open"))?;
+        let o = g
+            .as_ref()
+            .ok_or_else(|| ApiError::invalid("no project is open"))?;
         o.p.sessions.iter().any(|s| s.to_string() == session)
     };
     if !known {
-        return Err(ApiError::invalid(format!("'{session}' is not a recording of this project")));
+        return Err(ApiError::invalid(format!(
+            "'{session}' is not a recording of this project"
+        )));
     }
     let c = context(st, &session)?;
     let tl = timeline(&c.sd)?;
@@ -105,7 +118,15 @@ pub fn mix_preview(st: &AppState, session: String, at_ms: f64, part: PreviewPart
     if let Some(p) = lock(&st.inner.player).as_ref() {
         p.pause();
     }
-    let x = render_excerpt(&tl, &c.sd, &c.source, &c.settings.mix, from, LISTEN, &CancelToken::new())?;
+    let x = render_excerpt(
+        &tl,
+        &c.sd,
+        &c.source,
+        &c.settings.mix,
+        from,
+        LISTEN,
+        &CancelToken::new(),
+    )?;
     let samples = match part {
         PreviewPart::Mixed => x.mixed,
         PreviewPart::Commentary => x.commentary,
@@ -143,7 +164,10 @@ pub fn mix_preview(st: &AppState, session: String, at_ms: f64, part: PreviewPart
             out.clear();
         })
         .map_err(|e| ApiError::invalid(format!("cannot start playback: {e}")))?;
-    *lock(&st.inner.mix_preview) = Some(Playback { stop, thread: Some(thread) });
+    *lock(&st.inner.mix_preview) = Some(Playback {
+        stop,
+        thread: Some(thread),
+    });
     Ok(MixPreviewDto {
         from_ms: from.as_secs_f64() * 1000.0,
         len_ms,

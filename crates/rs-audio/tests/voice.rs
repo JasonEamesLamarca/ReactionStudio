@@ -76,7 +76,11 @@ fn add(a: &[f32], b: &[f32]) -> Vec<f32> {
 fn highpass_removes_rumble() {
     let mut low = sine(30.0, 2.0, -20.0);
     HighPass::new(SR, 80.0).process(&mut low);
-    assert!(rms_db(&low[secs(1.0)..]) <= -40.0, "30 Hz: {}", rms_db(&low[secs(1.0)..]));
+    assert!(
+        rms_db(&low[secs(1.0)..]) <= -40.0,
+        "30 Hz: {}",
+        rms_db(&low[secs(1.0)..])
+    );
     let mut mid = sine(1000.0, 2.0, -20.0);
     HighPass::new(SR, 80.0).process(&mut mid);
     let m = rms_db(&mid[secs(1.0)..]);
@@ -95,7 +99,10 @@ fn eq_flat_is_bit_exact() {
 
 #[test]
 fn eq_presence_boost() {
-    let p = EqParams { presence_db: 6.0, ..EqParams::default() };
+    let p = EqParams {
+        presence_db: 6.0,
+        ..EqParams::default()
+    };
     let mut hi = sine(3000.0, 2.0, -20.0);
     Eq::new(SR, &p).process(&mut hi);
     let h = rms_db(&hi[secs(1.0)..]);
@@ -146,7 +153,12 @@ fn step() -> Vec<f32> {
 }
 
 fn hard_knee() -> CompressorParams {
-    CompressorParams { knee_db: 0.0, ratio: 3.0, threshold_db: -24.0, ..CompressorParams::default() }
+    CompressorParams {
+        knee_db: 0.0,
+        ratio: 3.0,
+        threshold_db: -24.0,
+        ..CompressorParams::default()
+    }
 }
 
 #[test]
@@ -174,7 +186,13 @@ fn bursts(len_s: f32, level_db: f32, seed: u32) -> Vec<f32> {
     let x = speech_like(len_s, 0.0, len_s, level_db, seed);
     x.iter()
         .enumerate()
-        .map(|(i, v)| if (i as f32 / SR as f32) % 1.2 < 0.8 { *v } else { 0.0 })
+        .map(|(i, v)| {
+            if (i as f32 / SR as f32) % 1.2 < 0.8 {
+                *v
+            } else {
+                0.0
+            }
+        })
         .collect()
 }
 
@@ -183,7 +201,14 @@ fn agc_brings_quiet_voice_up() {
     let mut x = bursts(10.0, -40.0, 3);
     Agc::new(SR, &AgcParams::default(), &VadParams::default()).process(&mut x);
     // the bursts within 6–10 s: 6.0–6.8, 7.2–8.0, 8.4–9.2
-    let r = rms_db(&[&x[secs(6.0)..secs(6.8)], &x[secs(7.2)..secs(8.0)], &x[secs(8.4)..secs(9.2)]].concat());
+    let r = rms_db(
+        &[
+            &x[secs(6.0)..secs(6.8)],
+            &x[secs(7.2)..secs(8.0)],
+            &x[secs(8.4)..secs(9.2)],
+        ]
+        .concat(),
+    );
     assert!((r + 20.0).abs() <= 2.0, "voiced RMS {r}");
 }
 
@@ -195,7 +220,10 @@ fn agc_caps_gain_and_ignores_silence() {
     assert!(agc.gain_db().abs() <= 0.1, "gain on silence {}", agc.gain_db());
 
     // a VAD threshold of -70 makes the -60 dBFS voice count as voiced; it would need +40 dB
-    let vad = VadParams { threshold_db: -70.0, ..VadParams::default() };
+    let vad = VadParams {
+        threshold_db: -70.0,
+        ..VadParams::default()
+    };
     let mut agc = Agc::new(SR, &AgcParams::default(), &vad);
     let mut v = bursts(20.0, -60.0, 4);
     let mut max = f32::MIN;
@@ -226,7 +254,10 @@ fn denoise(x: &[f32], block: usize) -> Vec<f32> {
 #[test]
 fn denoise_lowers_steady_noise() {
     let n = noise(6.0, -50.0, 21);
-    let v = add(&speech_like(6.0, 2.0, 3.0, -20.0, 22), &speech_like(6.0, 4.0, 5.0, -20.0, 23));
+    let v = add(
+        &speech_like(6.0, 2.0, 3.0, -20.0, 22),
+        &speech_like(6.0, 4.0, 5.0, -20.0, 23),
+    );
     let x = add(&n, &v);
     let y = denoise(&x, 4800);
     let (nin, nout) = (rms_db(&x[secs(5.5)..]), rms_db(&y[secs(5.5)..]));
@@ -303,9 +334,15 @@ fn echo_removed() {
     let (out, rep) = cancel(&mic, &r, d);
     let (min, mout) = (rms_db(&mic[secs(6.0)..]), rms_db(&out[secs(6.0)..]));
     assert!(min - mout >= 20.0, "echo {min} -> {mout}");
-    let (vin, vout) = (rms_db(&voice[secs(4.0)..secs(5.0)]), rms_db(&out[secs(4.0)..secs(5.0)]));
+    let (vin, vout) = (
+        rms_db(&voice[secs(4.0)..secs(5.0)]),
+        rms_db(&out[secs(4.0)..secs(5.0)]),
+    );
     assert!((vin - vout).abs() <= 3.0, "voice {vin} -> {vout}");
-    assert!(rep.detected && rep.erle_db >= 20.0 && !rep.needs_headphones(), "{rep:?}");
+    assert!(
+        rep.detected && rep.erle_db >= 20.0 && !rep.needs_headphones(),
+        "{rep:?}"
+    );
     assert!((rep.delay_ms - 30.0).abs() <= 1.0, "{rep:?}");
 }
 
@@ -328,7 +365,10 @@ fn unrelated_reference_not_detected() {
 fn chain_off_is_bit_exact() {
     let mut mic = speech_like(2.0, 0.0, 2.0, -20.0, 41);
     mic[100] = 1.0;
-    let off = VoiceSettings { enabled: false, ..VoiceSettings::default() };
+    let off = VoiceSettings {
+        enabled: false,
+        ..VoiceSettings::default()
+    };
     let (y, rep) = process_voice(&mic, None, SR, &off, &VadParams::default());
     assert_eq!(y, mic);
     assert_eq!(rep.clipping.samples, 1);
@@ -338,10 +378,19 @@ fn chain_off_is_bit_exact() {
 #[test]
 fn chain_defaults_improve_echoey_noisy_voice() {
     let r = speech_like(10.0, 0.0, 10.0, -20.0, 42);
-    let voice = add(&speech_like(10.0, 2.0, 3.5, -35.0, 43), &speech_like(10.0, 5.0, 6.5, -35.0, 44));
+    let voice = add(
+        &speech_like(10.0, 2.0, 3.5, -35.0, 43),
+        &speech_like(10.0, 5.0, 6.5, -35.0, 44),
+    );
     let echo = room_echo(&r, 30.0, -6.0);
     let mic = add(&add(&echo, &noise(10.0, -50.0, 45)), &voice);
-    let (y, rep) = process_voice(&mic, Some(&r), SR, &VoiceSettings::default(), &VadParams::default());
+    let (y, rep) = process_voice(
+        &mic,
+        Some(&r),
+        SR,
+        &VoiceSettings::default(),
+        &VadParams::default(),
+    );
     assert_eq!(y.len(), mic.len());
     // voice over echo before (from the separate components) and after (voice window over an
     // echo-only window of the output, so the chain's gain cancels out)
@@ -391,7 +440,11 @@ fn chain_streaming_equals_whole() {
     let (tail, _) = c.finish();
     y.extend(tail);
     assert_eq!(y.len(), whole.len());
-    let worst = y.iter().zip(&whole).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    let worst = y
+        .iter()
+        .zip(&whole)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
     assert!(worst <= 1e-6, "max difference {worst}");
 }
 
@@ -399,7 +452,12 @@ fn chain_streaming_equals_whole() {
 fn warm_up_removes_echo_from_the_start() {
     let r = speech_like(8.0, 0.0, 8.0, -20.0, 50);
     let mic = room_echo(&r, 30.0, -6.0);
-    let s = VoiceSettings { noise_reduction: false, agc: false, compressor: false, ..VoiceSettings::default() };
+    let s = VoiceSettings {
+        noise_reduction: false,
+        agc: false,
+        compressor: false,
+        ..VoiceSettings::default()
+    };
     let (y, rep) = process_voice(&mic, Some(&r), SR, &s, &VadParams::default());
     let (a, b) = (rms_db(&mic[..secs(2.0)]), rms_db(&y[..secs(2.0)]));
     assert!(a - b >= 15.0, "first 2 s: {a} -> {b}");

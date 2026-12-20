@@ -29,10 +29,7 @@ fn decimate(x: &[f32], f: usize, sr: u32) -> Vec<f32> {
     }
     let cut = 0.45 * sr as f32 / f as f32;
     let (mut a, mut b) = (Biquad::lowpass(sr, cut), Biquad::lowpass(sr, cut));
-    x.iter()
-        .map(|v| b.run(a.run(*v)))
-        .step_by(f)
-        .collect()
+    x.iter().map(|v| b.run(a.run(*v))).step_by(f).collect()
 }
 
 /// Delay (samples at `sr`) by which `mic` hears `reference`, searched over 0..=`max_ms`, and the
@@ -295,7 +292,9 @@ impl EchoCanceller {
             let t = self.active_blocks as f32 * B as f32 / self.sr as f32;
             if t >= SETTLE_S && !double_talk && em > 0.0 {
                 let v = 10.0 * (em / ee.max(1e-30)).log10() as f32;
-                let i = ((v - HIST_FROM) / HIST_STEP).floor().clamp(0.0, (HIST_BINS - 1) as f32);
+                let i = ((v - HIST_FROM) / HIST_STEP)
+                    .floor()
+                    .clamp(0.0, (HIST_BINS - 1) as f32);
                 self.erle_hist[i as usize] += 1;
             }
         }

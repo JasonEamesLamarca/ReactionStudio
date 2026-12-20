@@ -61,7 +61,11 @@ impl Compressor {
 
     /// Gain change in dB (≤ 0) for a detector level in dB.
     fn reduction_db(&self, x_db: f32) -> f32 {
-        let (t, r, w) = (self.p.threshold_db, self.p.ratio.max(1.0), self.p.knee_db.max(0.0));
+        let (t, r, w) = (
+            self.p.threshold_db,
+            self.p.ratio.max(1.0),
+            self.p.knee_db.max(0.0),
+        );
         let over = x_db - t;
         let slope = 1.0 / r - 1.0;
         if 2.0 * over <= -w {

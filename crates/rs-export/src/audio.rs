@@ -4,9 +4,9 @@
 //! Everything streams in blocks of at most one second, so memory does not grow with duration.
 use crate::pcm::PcmWriter;
 use ffmpeg_next as ff;
+use rs_audio::clip::{ClipReport, detect_clipping};
 use rs_audio::duck::{DuckParams, Ducker};
 use rs_audio::loudness::{Limiter, LoudnessReport, LoudnessTarget, Meter};
-use rs_audio::clip::{ClipReport, detect_clipping};
 use rs_audio::vad::{VadFrames, VadParams};
 use rs_audio::voice::{VoiceChain, VoiceReport, VoiceSettings, WARM_UP_S, echo_delay};
 use rs_core::time::Ns;
@@ -225,7 +225,11 @@ fn commentary_track(
         }
     })?;
     let open_mono = |p: &Path| -> Result<Option<AudioReader>> {
-        AudioReader::open(&MediaSource::File(p.to_path_buf()), RATE, Some(ff::ChannelLayout::MONO))
+        AudioReader::open(
+            &MediaSource::File(p.to_path_buf()),
+            RATE,
+            Some(ff::ChannelLayout::MONO),
+        )
     };
     let mut reference = match reference.filter(|_| s.voice.echo_cancel) {
         Some(p) => open_mono(p)?,
@@ -250,8 +254,12 @@ fn commentary_track(
     drop((head, ref_head));
 
     // pass 2: the chain, block by block, written as stereo (L = R)
-    let mut mic = AudioReader::open(&MediaSource::File(raw.clone()), RATE, Some(ff::ChannelLayout::STEREO))?
-        .ok_or_else(|| Error::Media("aligned microphone has no audio".into()))?;
+    let mut mic = AudioReader::open(
+        &MediaSource::File(raw.clone()),
+        RATE,
+        Some(ff::ChannelLayout::STEREO),
+    )?
+    .ok_or_else(|| Error::Media("aligned microphone has no audio".into()))?;
     let mut w = PcmWriter::create(path, RATE, ff::ChannelLayout::STEREO)?;
     let n = at(tl.duration).max(0) as usize;
     let put = |y: &[f32], w: &mut PcmWriter, vad: &mut VadFrames| -> Result<()> {
@@ -298,7 +306,14 @@ pub fn render_commentary(
             let src = MediaSource::File(PathBuf::from(&m.source));
             original_track(tl, &src, &reference, cancel).is_ok()
         });
-    let r = commentary_track(tl, session, s, path, have_ref.then_some(reference.as_path()), cancel);
+    let r = commentary_track(
+        tl,
+        session,
+        s,
+        path,
+        have_ref.then_some(reference.as_path()),
+        cancel,
+    );
     let _ = std::fs::remove_file(&reference);
     r.map(|(_, v)| v)
 }
@@ -430,8 +445,12 @@ pub fn render_excerpt(
     let result = (|| {
         let t = render_tracks(&sub, session, source, s, &dir, cancel)?;
         let read = |p: &PathBuf| -> Result<Vec<f32>> {
-            let mut r = AudioReader::open(&MediaSource::File(p.clone()), RATE, Some(ff::ChannelLayout::STEREO))?
-                .ok_or_else(|| Error::Media(format!("{} has no audio", p.display())))?;
+            let mut r = AudioReader::open(
+                &MediaSource::File(p.clone()),
+                RATE,
+                Some(ff::ChannelLayout::STEREO),
+            )?
+            .ok_or_else(|| Error::Media(format!("{} has no audio", p.display())))?;
             let x = r.read(skip + want)?;
             Ok(x[(2 * skip).min(x.len())..].to_vec())
         };

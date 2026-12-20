@@ -306,7 +306,11 @@ fn live_counts_clipping() {
     r.at(t0, 0.3);
     assert_eq!(s.status().mic_clipped, 0);
     r.at(t0, 1.2);
-    assert!(s.status().mic_clipped >= 400, "clipped {}", s.status().mic_clipped);
+    assert!(
+        s.status().mic_clipped >= 400,
+        "clipped {}",
+        s.status().mic_clipped
+    );
     s.stop().unwrap();
 }
 

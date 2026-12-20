@@ -1310,7 +1310,9 @@ fn mix_preview_plays_and_stops() {
     mixpreview::mix_preview_stop(&a.st).unwrap();
     // past the end is refused
     assert_eq!(
-        mixpreview::mix_preview(&a.st, id, 1e9, mixpreview::PreviewPart::Original).unwrap_err().code,
+        mixpreview::mix_preview(&a.st, id, 1e9, mixpreview::PreviewPart::Original)
+            .unwrap_err()
+            .code,
         "invalid"
     );
 }
@@ -1323,7 +1325,12 @@ fn mix_preview_refused_while_recording() {
     let id = record_session(&a, &p);
     record::record_start(
         &a.st,
-        record::RecordArgs { camera: Some("test".into()), mic: Some(TEST_MIC.into()), gain_db: 0.0, mirror: false },
+        record::RecordArgs {
+            camera: Some("test".into()),
+            mic: Some(TEST_MIC.into()),
+            gain_db: 0.0,
+            mirror: false,
+        },
     )
     .unwrap();
     let e = mixpreview::mix_preview(&a.st, id, 0.0, mixpreview::PreviewPart::Mixed).unwrap_err();
@@ -1336,7 +1343,12 @@ fn mix_preview_without_session() {
     let a = app();
     let p = new_project(&a);
     project::project_open(&a.st, p.path.clone()).unwrap();
-    let e = mixpreview::mix_preview(&a.st, uuid::Uuid::new_v4().to_string(), 0.0, mixpreview::PreviewPart::Mixed)
-        .unwrap_err();
+    let e = mixpreview::mix_preview(
+        &a.st,
+        uuid::Uuid::new_v4().to_string(),
+        0.0,
+        mixpreview::PreviewPart::Mixed,
+    )
+    .unwrap_err();
     assert_eq!(e.code, "invalid");
 }

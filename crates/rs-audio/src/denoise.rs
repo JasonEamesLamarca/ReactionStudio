@@ -101,11 +101,7 @@ impl Denoiser {
     }
 
     fn noise(&self, k: usize) -> f32 {
-        let m = self
-            .mins
-            .iter()
-            .map(|v| v[k])
-            .fold(self.sub_min[k], f32::min);
+        let m = self.mins.iter().map(|v| v[k]).fold(self.sub_min[k], f32::min);
         (m * BIAS).max(1e-12)
     }
 
@@ -119,13 +115,18 @@ impl Denoiser {
 
         for k in 0..BINS {
             let p = self.spec[k].norm_sqr();
-            self.smoothed[k] = if self.started { SMOOTH * self.smoothed[k] + (1.0 - SMOOTH) * p } else { p };
+            self.smoothed[k] = if self.started {
+                SMOOTH * self.smoothed[k] + (1.0 - SMOOTH) * p
+            } else {
+                p
+            };
             self.sub_min[k] = self.sub_min[k].min(self.smoothed[k]);
         }
         self.started = true;
         self.sub_n += 1;
         if self.sub_n == SUB {
-            self.mins.push_back(std::mem::replace(&mut self.sub_min, vec![f32::MAX; BINS]));
+            self.mins
+                .push_back(std::mem::replace(&mut self.sub_min, vec![f32::MAX; BINS]));
             if self.mins.len() > SUBS {
                 self.mins.pop_front();
             }
