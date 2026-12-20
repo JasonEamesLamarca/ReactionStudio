@@ -1,7 +1,9 @@
 //! Voice processing (spec §9): filters, clipping, dynamics, noise reduction, echo cancellation and
 //! the chain, on synthetic signals with known answers.
 use rs_audio::clip::{ClipReport, detect_clipping};
+use rs_audio::dynamics::{Agc, AgcParams, Compressor, CompressorParams};
 use rs_audio::filters::{Eq, EqParams, HighPass};
+use rs_audio::vad::VadParams;
 
 const SR: u32 = 48_000;
 
@@ -121,4 +123,73 @@ fn clipping_runs_found() {
     assert!(clean.runs.is_empty());
     let _ = db(1.0);
     let _ = add(&[0.0], &[0.0]);
+}
+
+// ---------------------------------------------------------------- Task 2: compressor, AGC
+
+fn peak_db(x: &[f32]) -> f32 {
+    db(x.iter().fold(0.0f32, |m, v| m.max(v.abs())))
+}
+
+/// 1 kHz sine with a −40 dBFS peak for 1 s, then a −4 dBFS peak (20 dB over −24) for 1 s.
+fn step() -> Vec<f32> {
+    let amp = |d: f32| 10f32.powf(d / 20.0);
+    (0..secs(2.0))
+        .map(|i| {
+            let a = if i < secs(1.0) { amp(-40.0) } else { amp(-4.0) };
+            a * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / SR as f32).sin()
+        })
+        .collect()
+}
+
+fn hard_knee() -> CompressorParams {
+    CompressorParams { knee_db: 0.0, ratio: 3.0, threshold_db: -24.0, ..CompressorParams::default() }
+}
+
+#[test]
+fn compressor_ratio() {
+    let x = step();
+    let mut y = x.clone();
+    Compressor::new(SR, &hard_knee()).process(&mut y);
+    let steady = peak_db(&y[secs(1.5)..]);
+    assert!((steady - (-24.0 + 20.0 / 3.0)).abs() <= 0.5, "steady {steady}");
+    let below = peak_db(&y[secs(0.5)..secs(1.0)]);
+    assert!((below + 40.0).abs() <= 0.1, "below threshold {below}");
+}
+
+#[test]
+fn compressor_attack() {
+    let mut y = step();
+    Compressor::new(SR, &hard_knee()).process(&mut y);
+    let steady = peak_db(&y[secs(1.5)..]);
+    let at50 = peak_db(&y[secs(1.045)..secs(1.055)]);
+    assert!((at50 - steady).abs() <= 3.0, "at 50 ms {at50} vs {steady}");
+}
+
+#[test]
+fn agc_brings_quiet_voice_up() {
+    let mut x = speech_like(10.0, 0.0, 10.0, -40.0, 3);
+    Agc::new(SR, &AgcParams::default(), &VadParams::default()).process(&mut x);
+    let r = rms_db(&x[secs(6.0)..]);
+    assert!((r + 20.0).abs() <= 2.0, "voiced RMS {r}");
+}
+
+#[test]
+fn agc_caps_gain_and_ignores_silence() {
+    let mut quiet = noise(5.0, -70.0, 9);
+    let mut agc = Agc::new(SR, &AgcParams::default(), &VadParams::default());
+    agc.process(&mut quiet);
+    assert!(agc.gain_db().abs() <= 0.1, "gain on silence {}", agc.gain_db());
+
+    // a VAD threshold of -70 makes the -60 dBFS voice count as voiced; it would need +40 dB
+    let vad = VadParams { threshold_db: -70.0, ..VadParams::default() };
+    let mut agc = Agc::new(SR, &AgcParams::default(), &vad);
+    let mut v = speech_like(20.0, 0.0, 20.0, -60.0, 4);
+    let mut max = f32::MIN;
+    for c in v.chunks_mut(960) {
+        agc.process(c);
+        max = max.max(agc.gain_db());
+    }
+    assert!(max <= 24.0 + 1e-3, "gain {max}");
+    assert!(max >= 23.0, "gain did not reach the cap: {max}");
 }
