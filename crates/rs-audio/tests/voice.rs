@@ -6,6 +6,7 @@ use rs_audio::denoise::Denoiser;
 use rs_audio::dynamics::{Agc, AgcParams, Compressor, CompressorParams};
 use rs_audio::filters::{Eq, EqParams, HighPass};
 use rs_audio::vad::VadParams;
+use rs_audio::voice::{VoiceChain, VoiceSettings, process_voice};
 
 const SR: u32 = 48_000;
 
@@ -309,4 +310,72 @@ fn unrelated_reference_not_detected() {
     let mic = speech_like(6.0, 0.0, 6.0, -20.0, 34);
     let r = speech_like(6.0, 0.0, 6.0, -20.0, 35);
     assert!(estimate_delay(&mic, &r, SR, 500).is_none_or(|(_, c)| c < 0.3));
+}
+
+// ---------------------------------------------------------------- Task 5: the chain
+
+#[test]
+fn chain_off_is_bit_exact() {
+    let mut mic = speech_like(2.0, 0.0, 2.0, -20.0, 41);
+    mic[100] = 1.0;
+    let off = VoiceSettings { enabled: false, ..VoiceSettings::default() };
+    let (y, rep) = process_voice(&mic, None, SR, &off, &VadParams::default());
+    assert_eq!(y, mic);
+    assert_eq!(rep.clipping.samples, 1);
+    assert!(rep.echo.is_none());
+}
+
+#[test]
+fn chain_defaults_improve_echoey_noisy_voice() {
+    let r = speech_like(10.0, 0.0, 10.0, -20.0, 42);
+    let voice = add(&speech_like(10.0, 2.0, 3.5, -35.0, 43), &speech_like(10.0, 5.0, 6.5, -35.0, 44));
+    let mic = add(&add(&room_echo(&r, 30.0, -6.0), &noise(10.0, -50.0, 45)), &voice);
+    let (y, rep) = process_voice(&mic, Some(&r), SR, &VoiceSettings::default(), &VadParams::default());
+    assert_eq!(y.len(), mic.len());
+    let ratio = |x: &[f32]| rms_db(&x[secs(5.0)..secs(6.5)]) - rms_db(&x[secs(8.0)..]);
+    assert!(ratio(&y) - ratio(&mic) >= 20.0, "voice/echo {} -> {}", ratio(&mic), ratio(&y));
+    let v = rms_db(&y[secs(5.0)..secs(6.5)]);
+    assert!((v + 20.0).abs() <= 3.0, "voice level {v}");
+    assert!(rep.echo.is_some_and(|e| e.detected), "{rep:?}");
+}
+
+#[test]
+fn chain_unrelated_reference_keeps_voice() {
+    let mic = speech_like(6.0, 1.0, 5.0, -25.0, 46);
+    let r = speech_like(6.0, 0.0, 6.0, -20.0, 47);
+    let s = VoiceSettings::default();
+    let (with, rep) = process_voice(&mic, Some(&r), SR, &s, &VadParams::default());
+    let (without, _) = process_voice(&mic, None, SR, &s, &VadParams::default());
+    assert!(rep.echo.is_none(), "{rep:?}");
+    assert_eq!(with, without);
+}
+
+#[test]
+fn chain_handles_silence_and_tiny_input() {
+    for n in [0usize, 1, 100, 48_000] {
+        let z = vec![0.0f32; n];
+        let (y, rep) = process_voice(&z, Some(&z), SR, &VoiceSettings::default(), &VadParams::default());
+        assert_eq!(y.len(), n);
+        assert!(y.iter().all(|v| *v == 0.0), "n = {n}");
+        assert_eq!(rep.clipping.samples, 0);
+    }
+}
+
+#[test]
+fn chain_streaming_equals_whole() {
+    let r = speech_like(6.0, 0.0, 6.0, -20.0, 48);
+    let mic = add(&room_echo(&r, 20.0, -6.0), &speech_like(6.0, 3.0, 4.0, -30.0, 49));
+    let (s, vad) = (VoiceSettings::default(), VadParams::default());
+    let (whole, _) = process_voice(&mic, Some(&r), SR, &s, &vad);
+    let (d, _) = estimate_delay(&mic, &r, SR, 500).expect("delay");
+    let mut c = VoiceChain::new(SR, &s, &vad, Some(d));
+    let mut y = Vec::new();
+    for (m, rr) in mic.chunks(4800).zip(r.chunks(4800)) {
+        y.extend(c.process(m, rr));
+    }
+    let (tail, _) = c.finish();
+    y.extend(tail);
+    assert_eq!(y.len(), whole.len());
+    let worst = y.iter().zip(&whole).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst <= 1e-6, "max difference {worst}");
 }
