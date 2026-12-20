@@ -1,45 +1,28 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  // File › Manage projects… (Plan 4e): the projects with open, duplicate, archive and restore.
+  // New projects are made with the File › New… wizard.
+  import { onMount } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
-  import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { t } from "../i18n";
   import { api, type ProjectEntry } from "../api";
-  import { VIDEO_EXTENSIONS as VIDEO, attempt, createProject, openProject } from "../controller";
+  import { attempt, openProject, refreshRecent } from "../controller";
   let entries = $state<ProjectEntry[]>([]);
-  let name = $state("");
-  let source = $state<string | null>(null);
-  let unlisten: (() => void) | undefined;
   let includeSource = $state(false);
   let busy = $state(false);
   let notice = $state("");
 
   onMount(async () => {
     entries = (await attempt(api.projectList())) ?? [];
-    try {
-      unlisten = await getCurrentWebview().onDragDropEvent((e) => {
-        if (e.payload.type === "drop" && e.payload.paths.length) pick(e.payload.paths[0]);
-      });
-    } catch {
-      // no drag and drop outside the app window (e.g. browser tests)
-    }
   });
-  onDestroy(() => unlisten?.());
-
-  function pick(path: string) {
-    source = path;
-    if (!name.trim()) name = path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? "";
-  }
-
-  async function choose() {
-    const f = await attempt(open({ multiple: false, directory: false, filters: [{ name: $t("projects.video"), extensions: VIDEO }] }));
-    if (typeof f === "string") pick(f);
-  }
 
   async function duplicate(e: ProjectEntry) {
     busy = true;
     const list = await attempt(api.projectDuplicate(e.path, $t("projects.copyName", { name: e.name })));
     busy = false;
-    if (list) entries = list;
+    if (list) {
+      entries = list;
+      await refreshRecent();
+    }
   }
 
   async function archive(e: ProjectEntry) {
@@ -58,26 +41,13 @@
     busy = true;
     const list = await attempt(api.projectRestore(zip));
     busy = false;
-    if (list) entries = list;
-  }
-
-  async function create() {
-    if (source) await createProject(source, name);
+    if (list) {
+      entries = list;
+      await refreshRecent();
+    }
   }
 </script>
 
-<section aria-labelledby="new-h" class="card">
-  <h2 id="new-h">{$t("projects.new")}</h2>
-  <div class="row">
-    <label for="pname">{$t("projects.name")}</label>
-    <input id="pname" bind:value={name} />
-    <label for="psource">{$t("projects.videoFile")}</label>
-    <input id="psource" class="path-input" value={source ?? ""} placeholder={$t("projects.dropHint")}
-      onchange={(e) => { const v = (e.currentTarget as HTMLInputElement).value.trim(); if (v) pick(v); else source = null; }} />
-    <button type="button" onclick={choose}>{$t("projects.chooseVideo")}</button>
-    <button type="button" disabled={!source} onclick={create}>{$t("projects.create")}</button>
-  </div>
-</section>
 <div class="row">
   <button type="button" disabled={busy} onclick={restore}>{$t("projects.restore")}</button>
   <label><input type="checkbox" bind:checked={includeSource} /> {$t("projects.includeSource")}</label>
@@ -120,9 +90,6 @@
   }
   .pname {
     font-weight: 600;
-  }
-  .path-input {
-    min-width: 20rem;
   }
   .path {
     font-size: 0.85em;

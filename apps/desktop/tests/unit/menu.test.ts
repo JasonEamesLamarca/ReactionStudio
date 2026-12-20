@@ -54,6 +54,14 @@ describe("menu", () => {
     expect(checked["options.themeSystem"]).toBe(false);
   });
 
+  it("Open Recent is enabled only with recent projects and not while recording; Manage is free", () => {
+    expect(menuState({ ...base, hasProject: false, recentCount: 0 }).enabled["file.recent"]).toBe(false);
+    expect(menuState({ ...base, hasProject: false, recentCount: 2 }).enabled["file.recent"]).toBe(true);
+    expect(menuState({ ...base, recentCount: 2, recording: true }).enabled["file.recent"]).toBe(false);
+    expect(menuState({ ...base, hasProject: false }).enabled["file.manage"]).toBe(true);
+    expect(menuState({ ...base, recording: true }).enabled["file.manage"]).toBe(false);
+  });
+
   it("cancel all is enabled only while a job runs", () => {
     expect(menuState(base).enabled["jobs.cancelAll"]).toBe(false);
     expect(menuState({ ...base, jobsRunning: true }).enabled["jobs.cancelAll"]).toBe(true);

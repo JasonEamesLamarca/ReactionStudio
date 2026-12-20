@@ -4,7 +4,7 @@ import table from "./menu-table.json";
 import type { Settings } from "./api";
 import type { Panel } from "./stores";
 
-export type MenuItem = { id?: string; label?: string; accel?: string; check?: boolean; separator?: boolean };
+export type MenuItem = { id?: string; label?: string; accel?: string; check?: boolean; separator?: boolean; submenu?: boolean };
 export type Submenu = { id: string; label: string; items: MenuItem[] };
 
 export const MENU = table as Submenu[];
@@ -25,6 +25,8 @@ export type MenuInputs = {
   drawerOpen?: boolean;
   /** View → Video only is on. */
   videoOnly?: boolean;
+  /** Entries in File › Open Recent. */
+  recentCount?: number;
   settings: Pick<Settings, "theme" | "advanced" | "auto_transcribe">;
 };
 
@@ -61,6 +63,8 @@ export function menuState(i: MenuInputs): { enabled: Record<string, boolean>; ch
   Object.assign(enabled, {
     "file.new": free,
     "file.open": free,
+    "file.recent": free && (i.recentCount ?? 0) > 0,
+    "file.manage": free,
     "file.restore": free,
     "file.close": p && free,
     "file.duplicate": p && free,

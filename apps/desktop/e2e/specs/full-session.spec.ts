@@ -30,12 +30,18 @@ const kind = (e: Entry) => (typeof e.ev === "string" ? e.ev : Object.keys(e.ev)[
 
 describe("ReactionStudio", () => {
   it("records a session with player actions, exports it and keeps sync", async () => {
-    // Projects: create from the fixture
-    await $("#pname").waitForExist({ timeout: 30_000 });
-    await $("#pname").setValue(process.env.RS_E2E_PROJECT!);
+    // The window starts without a project; New project… opens the wizard (Plan 4e)
+    await click("New project…");
+    await $("#psource").waitForExist({ timeout: 30_000 });
     await $("#psource").setValue(path.join(tmp(), "source.mp4"));
     await browser.keys("Tab");
-    await click("Create");
+    await $("#pname").clearValue();
+    await $("#pname").setValue(process.env.RS_E2E_PROJECT!);
+    await click("Next");
+    // devices step: the test camera and mic are previewed, then the project is created
+    await $("#wizard-camera").waitForExist({ timeout: 30_000 });
+    await click("Next");
+    await click("Create and open");
     // Layout A: the panels are in a drawer under the slim bar, closed unless remembered open
     const panels = await $("button=Panels");
     await panels.waitForClickable({ timeout: 30_000 });

@@ -60,6 +60,8 @@ export const baseResponses: Record<string, unknown> = {
   app_log_path: "/home/u/.local/share/reactionstudio/logs/reactionstudio.log",
   project_list: [{ id: project.id, name: project.name, path: project.path, updated_utc: 0, exists: true }],
   project_open: project,
+  project_last: null,
+  project_close: null,
   project_settings_set: project,
   player_open: { duration_ms: 60000, audio_tracks: [1], subtitle_tracks: [] },
   player_state: {
@@ -137,6 +139,9 @@ export async function mockTauri(page: Page, overrides: Record<string, unknown> =
           return null;
         }
         calls.push({ cmd, args });
+        // a held command answers only when the test releases it (see `hold`)
+        const held = w.__held as Map<string, () => void> | undefined;
+        if (held?.has(cmd)) await new Promise<void>((go) => held.set(cmd, go));
         const r = (w.__responses as Record<string, unknown>)[cmd];
         if (r && typeof r === "object" && "__error" in (r as object)) throw (r as { __error: unknown }).__error;
         return r === undefined ? null : structuredClone(r);
@@ -164,6 +169,25 @@ export async function menu(page: Page, id: string) {
   await emit(page, "menu://command", id);
 }
 
+/** Make `cmd` wait until `release(page, cmd)` (call before page.goto). */
+export async function hold(page: Page, cmd: string) {
+  await page.addInitScript((c) => {
+    const w = window as unknown as { __held?: Map<string, () => void> };
+    w.__held ??= new Map();
+    w.__held.set(c, () => {});
+  }, cmd);
+}
+
+/** Let a held command answer. */
+export async function release(page: Page, cmd: string) {
+  await page.evaluate((c) => {
+    const held = (window as unknown as { __held: Map<string, () => void> }).__held;
+    const go = held.get(c);
+    held.delete(c);
+    go?.();
+  }, cmd);
+}
+
 export async function calls(page: Page, cmd: string): Promise<Call[]> {
   const all = (await page.evaluate(() => (window as unknown as { __calls: Call[] }).__calls)) as Call[];
   return all.filter((c) => c.cmd === cmd);
@@ -175,9 +199,21 @@ export async function openPanel(page: Page, name: string) {
   await page.getByRole("tab", { name }).click();
 }
 
-/** Start the app and open the Demo project into the Studio. */
+/** Start the app and open the Demo project (File › Open Recent, first entry). */
 export async function openDemo(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Open Demo" }).click();
+  await menu(page, "file.recent.0");
   await page.getByRole("region", { name: "Controls" }).waitFor();
+}
+
+/** File › New… with the wizard: the video picked by the mocked file dialog, the devices step
+ *  passed, then Create and open. */
+export async function wizardCreate(page: Page, name?: string) {
+  await menu(page, "file.new");
+  const dlg = page.getByRole("dialog", { name: "New project" });
+  await dlg.getByRole("button", { name: "Choose video…" }).click();
+  if (name !== undefined) await dlg.getByLabel("Project name").fill(name);
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await dlg.getByRole("button", { name: "Next" }).click();
+  await dlg.getByRole("button", { name: "Create and open" }).click();
 }

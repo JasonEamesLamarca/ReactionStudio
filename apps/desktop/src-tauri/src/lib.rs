@@ -91,6 +91,8 @@ commands! {
     project_list() -> Vec<project::ProjectEntry> = project::project_list;
     project_create(source_path: PathBuf, name: String) -> project::ProjectDto = project::project_create;
     project_open(path: PathBuf) -> project::ProjectDto = project::project_open;
+    project_last() -> Option<PathBuf> = project::project_last;
+    project_close() -> () = project::project_close;
     project_duplicate(path: PathBuf, name: String) -> Vec<project::ProjectEntry> = project::project_duplicate;
     project_archive(path: PathBuf, out: PathBuf, include_source: bool) -> project::ArchiveDto = project::project_archive;
     project_restore(zip: PathBuf) -> Vec<project::ProjectEntry> = project::project_restore;
@@ -132,6 +134,8 @@ pub fn run() {
             project_list,
             project_create,
             project_open,
+            project_last,
+            project_close,
             project_duplicate,
             project_archive,
             project_restore,

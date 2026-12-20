@@ -82,6 +82,8 @@ export const config: WebdriverIO.Config = {
       const videos = execFileSync("powershell.exe", ["-NoProfile", "-Command", "[Environment]::GetFolderPath('MyVideos')"]);
       process.env.RS_E2E_PROJECTS = path.join(videos.toString().trim(), "ReactionStudio");
       process.env.RS_E2E_MIC = "test"; // the software test microphone (RS_TEST_DEVICES=1)
+      // start without a project: the app reopens the last one it had open (Plan 4e)
+      if (process.env.APPDATA) rmSync(path.join(process.env.APPDATA, "org.reactionstudio.app", "last-project.json"), { force: true });
     } else {
       process.env.HOME = path.join(tmp, "home");
       process.env.XDG_CONFIG_HOME = path.join(tmp, "config");
