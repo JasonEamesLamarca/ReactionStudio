@@ -1,7 +1,7 @@
 use rs_core::CancelToken;
 use rs_core::time::Ns;
 use rs_audio::voice::VoiceSettings;
-use rs_export::audio::{MixSettings, render_tracks};
+use rs_export::audio::{MixSettings, render_excerpt, render_tracks};
 use rs_export::voice_warnings;
 use rs_media::{MediaSource, StreamKind, probe};
 use rs_session::journal::read_journal;
@@ -305,4 +305,28 @@ fn old_project_json_gets_voice_defaults() {
     v.as_object_mut().unwrap().remove("voice");
     let m: MixSettings = serde_json::from_value(v).unwrap();
     assert_eq!(m.voice, VoiceSettings::default());
+}
+
+#[test]
+fn excerpt_length_and_levels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (src, sd) = setup(tmp.path(), 2, (1.0, 100));
+    let meta = sd.meta().unwrap();
+    let tl = reconstruct(&read_journal(&sd.journal()).unwrap(), meta.source_duration).unwrap();
+    let x = render_excerpt(
+        &tl,
+        &sd,
+        &MediaSource::File(src.clone()),
+        &MixSettings::default(),
+        Ns::from_millis(3000),
+        Ns::from_millis(5000),
+        &CancelToken::new(),
+    )
+    .unwrap();
+    for part in [&x.original, &x.commentary, &x.mixed] {
+        assert_eq!(part.len(), 5 * 48_000 * 2);
+    }
+    assert!(x.levels.iter().all(|l| l.is_finite()), "{:?}", x.levels);
+    // the source tone plays and the voice beeps in the excerpt
+    assert!(x.levels[0] > -30.0 && x.levels[1] > -30.0, "{:?}", x.levels);
 }

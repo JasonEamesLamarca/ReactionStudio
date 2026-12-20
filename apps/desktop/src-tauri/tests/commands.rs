@@ -2,7 +2,7 @@
 //! an in-memory sink. Recording uses the test-pattern camera and the software test microphone
 //! (`rs_capture::TEST_MIC`), which needs no sound device; the Linux PulseAudio mic `rs_test`
 //! (`rs_testkit::mic`) is only checked for being listed.
-use rs_app::commands::{devices, export, player, project, record, settings};
+use rs_app::commands::{devices, export, mixpreview, player, project, record, settings};
 use rs_app::state::{AppConfig, AppState, EventSink};
 use rs_capture::TEST_MIC;
 use rs_media::slot::FrameSlot;
@@ -1291,4 +1291,52 @@ mod stage_pip_style {
         );
         assert_eq!(px(&out, 4, 4), GREY, "far from the PiP the source is untouched");
     }
+}
+
+// ---------------------------------------------------------------- Plan 5: Listen to the mix
+
+#[test]
+fn mix_preview_plays_and_stops() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    player::player_cmd(&a.st, player::PlayerCmd::Play).unwrap();
+    let d = mixpreview::mix_preview(&a.st, id.clone(), 0.0, mixpreview::PreviewPart::Mixed).unwrap();
+    assert!(d.len_ms > 500.0, "{d:?}");
+    assert!(d.levels.iter().all(|l| l.is_finite()), "{d:?}");
+    // the player was paused for it
+    assert!(!player::player_state(&a.st).unwrap().playing);
+    mixpreview::mix_preview_stop(&a.st).unwrap();
+    // past the end is refused
+    assert_eq!(
+        mixpreview::mix_preview(&a.st, id, 1e9, mixpreview::PreviewPart::Original).unwrap_err().code,
+        "invalid"
+    );
+}
+
+#[test]
+fn mix_preview_refused_while_recording() {
+    let _m = mic();
+    let a = app();
+    let p = new_project(&a);
+    let id = record_session(&a, &p);
+    record::record_start(
+        &a.st,
+        record::RecordArgs { camera: Some("test".into()), mic: Some(TEST_MIC.into()), gain_db: 0.0, mirror: false },
+    )
+    .unwrap();
+    let e = mixpreview::mix_preview(&a.st, id, 0.0, mixpreview::PreviewPart::Mixed).unwrap_err();
+    assert_eq!(e.code, "busy");
+    record::record_cancel(&a.st).unwrap();
+}
+
+#[test]
+fn mix_preview_without_session() {
+    let a = app();
+    let p = new_project(&a);
+    project::project_open(&a.st, p.path.clone()).unwrap();
+    let e = mixpreview::mix_preview(&a.st, uuid::Uuid::new_v4().to_string(), 0.0, mixpreview::PreviewPart::Mixed)
+        .unwrap_err();
+    assert_eq!(e.code, "invalid");
 }
