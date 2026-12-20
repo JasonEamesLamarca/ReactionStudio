@@ -1,5 +1,6 @@
 //! Voice processing (spec §9): filters, clipping, dynamics, noise reduction, echo cancellation and
 //! the chain, on synthetic signals with known answers.
+use rs_audio::aec::{EchoCanceller, estimate_delay};
 use rs_audio::clip::{ClipReport, detect_clipping};
 use rs_audio::denoise::Denoiser;
 use rs_audio::dynamics::{Agc, AgcParams, Compressor, CompressorParams};
@@ -237,4 +238,75 @@ fn denoise_length_exact() {
 fn denoise_silence_no_nan() {
     let y = denoise(&vec![0.0; 30_000], 4096);
     assert!(y.iter().all(|v| *v == 0.0));
+}
+
+// ---------------------------------------------------------------- Task 4: echo cancellation
+
+/// What a microphone hears of `reference` from a speaker: the direct sound `delay_ms` late at
+/// `gain_db`, plus 8 decaying reflections over the next 40 ms.
+fn room_echo(reference: &[f32], delay_ms: f32, gain_db: f32) -> Vec<f32> {
+    let g = 10f32.powf(gain_db / 20.0);
+    let taps: Vec<(usize, f32)> = (0..9)
+        .map(|i| {
+            let d = delay_ms + 5.0 * i as f32;
+            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+            (((d / 1000.0) * SR as f32) as usize, sign * g * 0.6f32.powi(i))
+        })
+        .collect();
+    let mut y = vec![0.0f32; reference.len()];
+    for (d, a) in taps {
+        for n in d..y.len() {
+            y[n] += a * reference[n - d];
+        }
+    }
+    y
+}
+
+fn cancel(mic: &[f32], reference: &[f32], delay: usize) -> (Vec<f32>, rs_audio::aec::EchoReport) {
+    let mut c = EchoCanceller::new(SR, 200, delay);
+    let mut out = Vec::new();
+    for (m, r) in mic.chunks(4800).zip(reference.chunks(4800)) {
+        out.extend(c.process(m, r));
+    }
+    out.extend(c.flush());
+    assert_eq!(out.len(), mic.len());
+    (out, c.report())
+}
+
+#[test]
+fn delay_found() {
+    let r = speech_like(8.0, 0.0, 8.0, -20.0, 31);
+    let mic = room_echo(&r, 30.0, -6.0);
+    let (d, corr) = estimate_delay(&mic, &r, SR, 500).expect("a delay");
+    let ms = d as f32 * 1000.0 / SR as f32;
+    assert!((ms - 30.0).abs() <= 1.0, "delay {ms} ms");
+    assert!(corr >= 0.3, "correlation {corr}");
+}
+
+#[test]
+fn echo_removed() {
+    let r = speech_like(8.0, 0.0, 8.0, -20.0, 31);
+    let voice = speech_like(8.0, 4.0, 5.0, -20.0, 32);
+    let mic = add(&room_echo(&r, 30.0, -6.0), &voice);
+    let (d, _) = estimate_delay(&mic, &r, SR, 500).expect("a delay");
+    let (out, rep) = cancel(&mic, &r, d);
+    let (min, mout) = (rms_db(&mic[secs(6.0)..]), rms_db(&out[secs(6.0)..]));
+    assert!(min - mout >= 20.0, "echo {min} -> {mout}");
+    let (vin, vout) = (rms_db(&voice[secs(4.0)..secs(5.0)]), rms_db(&out[secs(4.0)..secs(5.0)]));
+    assert!((vin - vout).abs() <= 3.0, "voice {vin} -> {vout}");
+    assert!(rep.detected && rep.erle_db >= 20.0 && !rep.needs_headphones(), "{rep:?}");
+    assert!((rep.delay_ms - 30.0).abs() <= 1.0, "{rep:?}");
+}
+
+#[test]
+fn silent_reference_passes_voice_through() {
+    let voice = speech_like(3.0, 0.5, 2.5, -20.0, 33);
+    assert!(estimate_delay(&voice, &vec![0.0; voice.len()], SR, 500).is_none());
+}
+
+#[test]
+fn unrelated_reference_not_detected() {
+    let mic = speech_like(6.0, 0.0, 6.0, -20.0, 34);
+    let r = speech_like(6.0, 0.0, 6.0, -20.0, 35);
+    assert!(estimate_delay(&mic, &r, SR, 500).is_none_or(|(_, c)| c < 0.3));
 }
