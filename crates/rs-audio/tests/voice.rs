@@ -1,6 +1,7 @@
 //! Voice processing (spec §9): filters, clipping, dynamics, noise reduction, echo cancellation and
 //! the chain, on synthetic signals with known answers.
 use rs_audio::clip::{ClipReport, detect_clipping};
+use rs_audio::denoise::Denoiser;
 use rs_audio::dynamics::{Agc, AgcParams, Compressor, CompressorParams};
 use rs_audio::filters::{Eq, EqParams, HighPass};
 use rs_audio::vad::VadParams;
@@ -192,4 +193,48 @@ fn agc_caps_gain_and_ignores_silence() {
     }
     assert!(max <= 24.0 + 1e-3, "gain {max}");
     assert!(max >= 23.0, "gain did not reach the cap: {max}");
+}
+
+// ---------------------------------------------------------------- Task 3: noise reduction
+
+/// Run `x` through a denoiser in blocks of `block`, flush, drop the latency: same length as `x`.
+fn denoise(x: &[f32], block: usize) -> Vec<f32> {
+    let mut d = Denoiser::new(SR, 12.0);
+    let mut out = Vec::new();
+    for c in x.chunks(block) {
+        out.extend(d.process(c));
+    }
+    out.extend(d.flush());
+    let lat = d.latency();
+    assert_eq!(out.len(), x.len() + lat, "output length");
+    out.drain(..lat);
+    out
+}
+
+#[test]
+fn denoise_lowers_steady_noise() {
+    let n = noise(6.0, -50.0, 21);
+    let v = add(&speech_like(6.0, 2.0, 3.0, -20.0, 22), &speech_like(6.0, 4.0, 5.0, -20.0, 23));
+    let x = add(&n, &v);
+    let y = denoise(&x, 4800);
+    let (nin, nout) = (rms_db(&x[secs(5.5)..]), rms_db(&y[secs(5.5)..]));
+    assert!(nin - nout >= 9.0, "noise {nin} -> {nout}");
+    for (a, b) in [(2.0, 3.0), (4.0, 5.0)] {
+        let (vin, vout) = (rms_db(&x[secs(a)..secs(b)]), rms_db(&y[secs(a)..secs(b)]));
+        assert!((vin - vout).abs() <= 3.0, "voice {vin} -> {vout}");
+    }
+}
+
+#[test]
+fn denoise_length_exact() {
+    let x = noise(1.0, -30.0, 5)[..12_345].to_vec();
+    assert_eq!(denoise(&x, 1000).len(), 12_345);
+    assert_eq!(denoise(&x[..7], 1000).len(), 7);
+    assert_eq!(denoise(&[], 1000).len(), 0);
+}
+
+#[test]
+fn denoise_silence_no_nan() {
+    let y = denoise(&vec![0.0; 30_000], 4096);
+    assert!(y.iter().all(|v| *v == 0.0));
 }
