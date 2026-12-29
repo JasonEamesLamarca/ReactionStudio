@@ -7,3 +7,6 @@ X264_COMMIT=b35605ace3ddf7c1a5d67a2eb553f034aef41d55
 NVCODEC_COMMIT=7c8e7fc751f803c672b42c37d9199c8a4f98b327
 # AMD AMF v1.5.3, amf/public/include only (MIT; headers only, the AMD runtime is loaded at runtime)
 AMF_COMMIT=57ee0cfb0e1a08d9041f77435653794c1b012be0
+# libva 2.20.0 release tarball (MIT), compile-time only (scripts/build-libva.sh). SHA-256 computed 2026-12-29 from the
+# GitHub release asset, whose SHA-1 matched the libva-2.20.0.tar.bz2.sha1sum published beside it (no signature exists).
+f72bdb4f48dfe71ad01f1cbefe069672a2c949a6abd51cf3c4d4784210badc49  libva-2.20.0.tar.bz2

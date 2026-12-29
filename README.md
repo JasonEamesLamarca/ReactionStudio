@@ -43,6 +43,7 @@ toolchain), and our FFmpeg build:
 
 ```sh
 scripts/build-ffmpeg.sh                 # GPL FFmpeg + x264 into /opt/rs-ffmpeg (pinned sources)
+                                        # (VA-API is compiled against a pinned libva 2.20 in /opt/rs-libva)
 export PKG_CONFIG_PATH=/opt/rs-ffmpeg/lib/pkgconfig LD_LIBRARY_PATH=/opt/rs-ffmpeg/lib
 
 cargo test --workspace                  # engine, CLI and app back end
