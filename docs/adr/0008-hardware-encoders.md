@@ -20,8 +20,12 @@ Until Plan 4 our FFmpeg builds (ADR-0001, ADR-0007) had no hardware encoders. Th
     ≥ 12.1.14.0 (also 12.0.16.1 and 11.1.5.3 lines); the oldest accepted line keeps the minimum NVIDIA
     driver low: 530.41.03 (Linux) / 531.61 (Windows), per its README.
   - AMD AMF v1.5.3 (commit `57ee0cfb`), `amf/public/include` only, MIT. FFmpeg 9.1 needs ≥ 1.5.2.
-  - libva (MIT) from the build system's `libva-dev`; at runtime the `.deb` needs `libva2` and
-    `libva-drm2`.
+  - libva 2.20.0 (MIT), pinned release tarball built by `scripts/build-libva.sh` into `/opt/rs-libva`
+    for compiling only (DRM only, no libva-x11); at runtime the `.deb` needs `libva2` and
+    `libva-drm2`, both ≥ 2.20. Changed 2026-12-29: built against the build system's `libva-dev`
+    (2.22), libavutil called `vaMapBuffer2` (new in 2.21) and failed on Pop!_OS 24.04 (libva 2.20)
+    with an undefined symbol. `scripts/check-libva-symbols.sh` now fails the FFmpeg build and the
+    packaging when anything uses a VA-API function that libva 2.20 lacks.
 - **Licences:** NVENC and AMF are not in FFmpeg's nonfree lists (FFmpeg 9.1 `configure`); both load
   the vendor driver at runtime (`nvenc_deps_any="libdl LoadLibrary"`, `amf_deps_any` the same).
   Media Foundation loads `mfplat.dll` at runtime (`mfenc.c`: `dlopen("mfplat.dll")` outside UWP),
