@@ -49,7 +49,7 @@ files[f"{doc}/ffmpeg-x264-sources.txt"] = os.path.join(root, "scripts", "ffmpeg-
 appimage = dict(files)
 files["/usr/bin/reactionstudio"] = os.path.join(root, "target", "release", "reactionstudio")
 print(json.dumps({"bundle": {"linux": {
-    "deb": {"files": files, "depends": ["libasound2t64 | libasound2", "liblzma5", "zlib1g", "libva2", "libva-drm2"]},
+    "deb": {"files": files, "depends": ["libasound2t64 | libasound2", "liblzma5", "zlib1g", "libva2 (>= 2.20)", "libva-drm2 (>= 2.20)"]},
     "appimage": {"files": appimage},
 }}}, indent=2))
 EOF
@@ -73,6 +73,8 @@ for b in reactionstudio-app reactionstudio; do
 done
 env -u LD_LIBRARY_PATH "$check/usr/bin/reactionstudio" --json diagnostics > target/package/diagnostics.json
 echo "unpacked .deb: libraries resolve inside the package; reactionstudio diagnostics ran"
+# Nothing in the .deb may need a newer libva than its Depends line says (Ubuntu 24.04 has 2.20).
+"$root/scripts/check-libva-symbols.sh" "$check/usr/bin" "$check/usr/lib/reactionstudio"
 
 # The same for the AppImage (unpacked; running it needs FUSE).
 rm -rf target/package/squashfs-root
