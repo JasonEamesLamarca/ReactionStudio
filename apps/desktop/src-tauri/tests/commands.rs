@@ -1152,6 +1152,30 @@ fn settings_default_transcribes_after_recording() {
     assert_eq!(settings::settings_set(&a.st, bad).unwrap_err().code, "invalid");
 }
 
+/// The commentary language is chosen once, up front: `auto` by default, or a two-letter code.
+/// The interface text is 75 % of the system size by default.
+#[test]
+fn settings_commentary_language_and_text_size() {
+    let a = app();
+    let s = settings::settings_get(&a.st).unwrap();
+    assert_eq!((s.transcribe_language.as_str(), s.ui_scale), ("auto", 75));
+    let mut n = s.clone();
+    n.transcribe_language = "ca".into();
+    n.ui_scale = 100;
+    settings::settings_set(&a.st, n.clone()).unwrap();
+    for bad_lang in ["catalan", "CA", ""] {
+        let mut bad = n.clone();
+        bad.transcribe_language = bad_lang.into();
+        assert_eq!(settings::settings_set(&a.st, bad).unwrap_err().code, "invalid");
+    }
+    let mut bad = n.clone();
+    bad.ui_scale = 10;
+    assert_eq!(settings::settings_set(&a.st, bad).unwrap_err().code, "invalid");
+    let App { tmp, .. } = a;
+    let b = app_in(tmp);
+    assert_eq!(settings::settings_get(&b.st).unwrap(), n);
+}
+
 /// With the model missing and downloads not allowed, starting a transcription says so at once
 /// (code `model_missing`) instead of failing later inside a job.
 #[test]

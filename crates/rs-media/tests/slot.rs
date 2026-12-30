@@ -16,6 +16,17 @@ fn latest_frame_wins() {
     assert_eq!(s.dropped(), 1);
 }
 
+/// The stage repaints only while a frame is waiting (an idle window must not keep repainting).
+#[test]
+fn pending_until_taken() {
+    let s = FrameSlot::new();
+    assert!(!s.has_pending());
+    s.put(frame(1));
+    assert!(s.has_pending());
+    s.take_latest();
+    assert!(!s.has_pending());
+}
+
 #[test]
 fn frame_layout_is_cairo_compatible() {
     let f = frame(0);

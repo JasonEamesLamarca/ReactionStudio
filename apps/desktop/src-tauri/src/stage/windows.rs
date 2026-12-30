@@ -243,7 +243,8 @@ unsafe fn tick(st: &mut State) {
             st.shown = show;
             layout(st);
         }
-        if st.shown {
+        // only when a frame arrived: Windows sends WM_PAINT itself when the window is uncovered or resized
+        if st.shown && st.stage.slot().has_pending() {
             InvalidateRect(st.child, null(), 0);
         }
     }

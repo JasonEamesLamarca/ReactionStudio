@@ -9,7 +9,9 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// Repaint interval; frames arriving faster than this are dropped by the slot.
+/// How often a new frame is looked for; frames arriving faster than this are dropped by the
+/// slot. The area is repainted only when one arrived (GTK repaints it itself when it is exposed
+/// or resized): repainting on every tick kept one processor core busy with nothing to show.
 const TICK: Duration = Duration::from_millis(16);
 
 pub(super) fn attach<R: tauri::Runtime>(
@@ -33,6 +35,7 @@ pub(super) fn attach<R: tauri::Runtime>(
 
     let last: Rc<RefCell<Option<cairo::ImageSurface>>> = Rc::new(RefCell::new(None));
     let (slot, painted, height) = (stage.slot(), stage.painted.clone(), stage.area_height.clone());
+    let pending = stage.slot();
     let visible = stage.visible.clone();
     area.connect_draw(move |w, cr| {
         if let Some(f) = slot.take_latest() {
@@ -94,7 +97,9 @@ pub(super) fn attach<R: tauri::Runtime>(
             applied = want;
             vbox.queue_resize();
         }
-        area.queue_draw();
+        if show && pending.has_pending() {
+            area.queue_draw();
+        }
         #[cfg(feature = "selftest")]
         {
             ticks += 1;

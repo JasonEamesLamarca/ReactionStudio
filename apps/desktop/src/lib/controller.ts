@@ -320,7 +320,7 @@ export async function runMenu(id: string) {
     "record.toggle": () => p && recordToggle(),
     "record.pause": sessionPause,
     "record.play": () => p && playPause(),
-    "jobs.transcribe": () => p && get(session) && transcribeSession(get(session), s.transcribe_model, "auto"),
+    "jobs.transcribe": () => p && get(session) && transcribeSession(get(session), s.transcribe_model, s.transcribe_language ?? "auto"),
     "jobs.cancelAll": cancelAllJobs,
     "options.preferences": () => dialog.set("settings"),
     "options.advanced": () => updateSettings({ advanced: !s.advanced }),
@@ -368,7 +368,7 @@ export async function recordStop() {
   session.set(id);
   // spec §11: post-recording transcription is the default mode
   const s = get(settings);
-  if (s.auto_transcribe) await transcribeSession(id, s.transcribe_model, "auto");
+  if (s.auto_transcribe) await transcribeSession(id, s.transcribe_model, s.transcribe_language ?? "auto");
 }
 
 /** Start transcribing `session` as a background job (shown in the job list). */

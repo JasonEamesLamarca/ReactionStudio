@@ -8,6 +8,10 @@ pub const LANGUAGES: [&str; 4] = ["en", "es", "ca", "fr"];
 pub const THEMES: [&str; 3] = ["system", "light", "dark"];
 /// `transcribe_model` value that lets the app choose the model for this computer.
 pub const AUTO_MODEL: &str = "auto";
+/// `transcribe_language` value that lets Whisper detect the language of the commentary.
+pub const AUTO_LANGUAGE: &str = "auto";
+/// Text sizes offered, in percent of the system's default size.
+pub const UI_SCALES: [u32; 3] = [75, 85, 100];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -31,6 +35,11 @@ pub struct Settings {
     pub transcribe_model: String,
     /// Where new projects are created; None = `ReactionStudio` in the Videos folder.
     pub projects_dir: Option<PathBuf>,
+    /// Language of the commentary, used when a recording is transcribed: `auto` (Whisper
+    /// detects it) or a two-letter ISO 639-1 code.
+    pub transcribe_language: String,
+    /// Text size of the interface in percent of the system's default size (one of `UI_SCALES`).
+    pub ui_scale: u32,
 }
 
 /// A named export layout.
@@ -55,6 +64,8 @@ impl Default for Settings {
             auto_transcribe: true,
             transcribe_model: "base".into(),
             projects_dir: None,
+            transcribe_language: AUTO_LANGUAGE.into(),
+            ui_scale: 75,
         }
     }
 }
@@ -70,6 +81,11 @@ pub(crate) fn load(dir: &Path) -> Settings {
         .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
         .filter(|s| validate(s).is_ok())
         .unwrap_or_default()
+}
+
+/// A two-letter lower-case ISO 639-1 code (whether Whisper knows it is checked when it is used).
+pub fn is_language_code(l: &str) -> bool {
+    l.len() == 2 && l.bytes().all(|b| b.is_ascii_lowercase())
 }
 
 fn validate(s: &Settings) -> ApiResult<()> {
@@ -101,6 +117,15 @@ fn validate(s: &Settings) -> ApiResult<()> {
             "unknown Whisper model '{}'",
             s.transcribe_model
         )));
+    }
+    if s.transcribe_language != AUTO_LANGUAGE && !is_language_code(&s.transcribe_language) {
+        return Err(ApiError::invalid(format!(
+            "the commentary language '{}' is not 'auto' or a two-letter code",
+            s.transcribe_language
+        )));
+    }
+    if !UI_SCALES.contains(&s.ui_scale) {
+        return Err(ApiError::invalid(format!("unsupported text size {}", s.ui_scale)));
     }
     if s.layout_presets.len() > MAX_PRESETS {
         return Err(ApiError::invalid(format!("at most {MAX_PRESETS} layout presets")));
