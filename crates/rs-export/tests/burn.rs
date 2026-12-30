@@ -95,10 +95,20 @@ fn long_text_wraps_inside_the_frame_and_line_breaks_are_kept() {
 
 #[test]
 fn text_is_blended_white_on_a_black_outline_and_nothing_else_changes() {
-    let (w, h) = (320usize, 180usize);
+    // 720 lines: the text is 40 px tall, so strokes reach full coverage
+    let (w, h) = (1280usize, 720usize);
     let o = render(&font(), &BurnStyle::default(), "Hola", (w as u32, h as u32)).unwrap();
     let (mut y, mut u, mut v) = (vec![128u8; w * h], vec![100u8; w * h / 4], vec![200u8; w * h / 4]);
-    blend(&o, &BurnStyle::default(), &mut y, w, &mut u, &mut v, w / 2, (w, h));
+    blend(
+        &o,
+        &BurnStyle::default(),
+        &mut y,
+        w,
+        &mut u,
+        &mut v,
+        w / 2,
+        (w, h),
+    );
     let inside = |x: usize, yy: usize| x >= o.x && x < o.x + o.w && yy >= o.y && yy < o.y + o.h;
     let (mut white, mut black) = (0, 0);
     for yy in 0..h {
@@ -123,7 +133,16 @@ fn text_is_blended_white_on_a_black_outline_and_nothing_else_changes() {
         ..BurnStyle::default()
     };
     let mut y2 = vec![128u8; w * h];
-    blend(&o, &half, &mut y2, w, &mut u.clone(), &mut v.clone(), w / 2, (w, h));
+    blend(
+        &o,
+        &half,
+        &mut y2,
+        w,
+        &mut u.clone(),
+        &mut v.clone(),
+        w / 2,
+        (w, h),
+    );
     assert!(y2.iter().all(|p| (60..=196).contains(p)));
 }
 

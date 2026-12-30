@@ -180,7 +180,10 @@ fn dilate(mask: &[u8], w: usize, h: usize, r: f32) -> Vec<u8> {
         }
         let m = passes[half].as_ref().expect("pass");
         for y in 0..h {
-            for sy in [y.checked_sub(dy), (y + dy < h).then_some(y + dy)].into_iter().flatten() {
+            for sy in [y.checked_sub(dy), (y + dy < h).then_some(y + dy)]
+                .into_iter()
+                .flatten()
+            {
                 let (o, s) = (&mut out[y * w..(y + 1) * w], &m[sy * w..(sy + 1) * w]);
                 for (a, b) in o.iter_mut().zip(s) {
                     *a = (*a).max(*b);
@@ -227,7 +230,9 @@ pub fn render(font: &fontdue::Font, style: &BurnStyle, text: &str, frame: (u32, 
     let widths: Vec<f32> = lines.iter().map(|l| width(font, l, px)).collect();
     let text_w = widths.iter().copied().fold(0.0, f32::max).ceil() as usize;
     let w = (text_w + 2 * pad).min(fw).max(1);
-    let h = ((step * (lines.len() - 1) as f32 + line_h).ceil() as usize + 2 * pad).min(fh).max(1);
+    let h = ((step * (lines.len() - 1) as f32 + line_h).ceil() as usize + 2 * pad)
+        .min(fh)
+        .max(1);
     let mut mask = vec![0u8; w * h];
     for (i, line) in lines.iter().enumerate() {
         let baseline = pad as f32 + ascent + step * i as f32;
@@ -320,7 +325,10 @@ pub fn blend(
     }
     // chroma: one sample per 2×2 block, with the block's mean coverage
     let (cx0, cy0) = (o.x / 2, o.y / 2);
-    let (cx1, cy1) = ((o.x + o.w).div_ceil(2).min(fw.div_ceil(2)), (o.y + o.h).div_ceil(2).min(fh.div_ceil(2)));
+    let (cx1, cy1) = (
+        (o.x + o.w).div_ceil(2).min(fw.div_ceil(2)),
+        (o.y + o.h).div_ceil(2).min(fh.div_ceil(2)),
+    );
     let cover = |m: &[u8], cx: usize, cy: usize| -> u32 {
         let mut sum = 0u32;
         for (px, py) in [(0, 0), (1, 0), (0, 1), (1, 1)] {

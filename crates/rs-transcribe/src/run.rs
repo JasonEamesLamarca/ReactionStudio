@@ -111,7 +111,12 @@ pub(crate) fn detect_windows(voiced_total: usize) -> Vec<(usize, usize)> {
     let n = voiced_total.div_ceil(DETECT_WINDOW).min(DETECT_WINDOWS);
     if voiced_total <= n * DETECT_WINDOW {
         return (0..n)
-            .map(|i| (i * DETECT_WINDOW, DETECT_WINDOW.min(voiced_total - i * DETECT_WINDOW)))
+            .map(|i| {
+                (
+                    i * DETECT_WINDOW,
+                    DETECT_WINDOW.min(voiced_total - i * DETECT_WINDOW),
+                )
+            })
             .collect();
     }
     let last = voiced_total - DETECT_WINDOW;
@@ -119,7 +124,12 @@ pub(crate) fn detect_windows(voiced_total: usize) -> Vec<(usize, usize)> {
 }
 
 /// `len` voiced samples starting `start` samples into the voiced audio of `spans`.
-fn read_voiced(reader: &mut AudioReader, spans: &[Range<usize>], start: usize, len: usize) -> Result<Vec<f32>> {
+fn read_voiced(
+    reader: &mut AudioReader,
+    spans: &[Range<usize>],
+    start: usize,
+    len: usize,
+) -> Result<Vec<f32>> {
     let mut out = Vec::with_capacity(len);
     let mut skipped = 0usize;
     for s in spans {
@@ -149,7 +159,9 @@ pub(crate) fn best_language(probs: &[(usize, Vec<f32>)]) -> Option<usize> {
             sum[i] += *v as f64 * *weight as f64;
         }
     }
-    (0..n).max_by(|a, b| sum[*a].total_cmp(&sum[*b])).filter(|i| sum[*i] > 0.0)
+    (0..n)
+        .max_by(|a, b| sum[*a].total_cmp(&sum[*b]))
+        .filter(|i| sum[*i] > 0.0)
 }
 
 /// The language of the commentary, detected on speech from the whole recording. The first
@@ -222,7 +234,14 @@ pub fn transcribe(
     let mut language = o.language.clone();
     progress(0.0);
     if language.is_none() {
-        language = detect_language(&mut state, &mut reader, &spans, gain, o.threads.max(1) as usize, cancel)?;
+        language = detect_language(
+            &mut state,
+            &mut reader,
+            &spans,
+            gain,
+            o.threads.max(1) as usize,
+            cancel,
+        )?;
     }
     for span in &spans {
         cancel.check()?;
@@ -318,7 +337,10 @@ mod tests {
         assert!(detect_windows(0).is_empty());
         assert_eq!(detect_windows(5 * S), vec![(0, 5 * S)]);
         assert_eq!(detect_windows(40 * S), vec![(0, 30 * S), (30 * S, 10 * S)]);
-        assert_eq!(detect_windows(90 * S), vec![(0, 30 * S), (30 * S, 30 * S), (60 * S, 30 * S)]);
+        assert_eq!(
+            detect_windows(90 * S),
+            vec![(0, 30 * S), (30 * S, 30 * S), (60 * S, 30 * S)]
+        );
     }
 
     #[test]
@@ -335,7 +357,7 @@ mod tests {
     fn the_language_of_most_of_the_speech_wins() {
         let opening = (3 * S, vec![0.1, 0.8, 0.1]);
         let rest = (30 * S, vec![0.6, 0.3, 0.1]);
-        assert_eq!(best_language(&[opening.clone()]), Some(1));
+        assert_eq!(best_language(std::slice::from_ref(&opening)), Some(1));
         assert_eq!(best_language(&[opening, rest.clone(), rest]), Some(0));
         assert_eq!(best_language(&[]), None);
         assert_eq!(best_language(&[(S, vec![0.0, 0.0])]), None);
