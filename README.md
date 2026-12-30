@@ -30,7 +30,9 @@ Also:
 - layouts: picture-in-picture (rectangle, rounded or circle, with border, shadow, and camera zoom and
   pan; saved as presets), side by side and split screen;
 - a subtitle editor: edit, split, merge and retime cues, find and replace, set the language and the
-  style; export as burned-in subtitles, SRT, VTT or ASS, and edits survive re-transcription;
+  style; export as a subtitle track, painted into the picture (for players that draw a track badly),
+  SRT, VTT or ASS, and edits survive re-transcription; the language you speak can be set up front
+  (new-project wizard, Settings) instead of being detected;
 - by default the first hardware video encoder that works on the machine (NVENC, VAAPI, AMF, Media
   Foundation), else x264; x264 or a named encoder can be chosen;
 - projects can be duplicated, archived to a zip (with or without the original video) and restored.

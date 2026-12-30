@@ -39,11 +39,23 @@ reactionstudio subtitles export <project> [--session <id>] --format srt|vtt|ass 
 reactionstudio audio mix <project> [--session <id>] -o <dir>
 reactionstudio render <project> [--session <id>] [--layout pip|side-by-side|split|reaction-only|original-only]
                        [--corner tl|tr|bl|br] [--size 0.25] [--preset veryfast] [--crf 20] [--no-subtitles]
+                       [--burn-subtitles on|off]
 reactionstudio export <project> [--session <id>] --asset mic|camera|transcript|srt|vtt|ass|timeline -o <path>
 reactionstudio diagnostics
 ```
 
 Without `--session`, commands use the most recent session.
+
+`transcribe --language auto` detects the language on speech taken from the whole recording (up to
+three 30-second stretches), not on the first phrase. Detection can still confuse close languages,
+Catalan and Spanish above all with the smaller models: give the code (`--language ca`) when you know
+it. For Catalan `small` is clearly better than `base`.
+
+`render --burn-subtitles on` paints the subtitles into the picture instead of adding a subtitle
+track, so every player shows them the same way (and they cannot be switched off). The choice is saved
+in the project. The text is drawn with the style's font if the computer has it, else with Arial,
+Liberation Sans, DejaVu Sans, Noto Sans or any other installed font; scripts that need shaping
+(Arabic, Indic) and right-to-left text are not supported.
 
 - `render` writes `exports/reaction.mp4` and `exports/combined.mp4` (`.mkv` when the project's
   container is Matroska). Layout options are saved in `project.json`, so the next render reuses them.
