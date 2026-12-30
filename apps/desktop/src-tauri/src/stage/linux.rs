@@ -12,7 +12,8 @@ use std::time::Duration;
 /// How often a new frame is looked for; frames arriving faster than this are dropped by the
 /// slot. The area is repainted only when one arrived (GTK repaints it itself when it is exposed
 /// or resized): repainting on every tick kept one processor core busy with nothing to show.
-const TICK: Duration = Duration::from_millis(16);
+/// Half a 60 Hz frame, so a frame that just missed one look is still painted in time.
+const TICK: Duration = Duration::from_millis(8);
 
 pub(super) fn attach<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
