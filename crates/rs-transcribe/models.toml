@@ -40,7 +40,7 @@ licence = "MIT"
 multilingual = true
 rank = 2
 ram_bytes = 450000000
-relative_cost = 2.0
+relative_cost = 2.1
 
 [[model]]
 name = "base.en"
@@ -51,7 +51,7 @@ licence = "MIT"
 multilingual = false
 rank = 2
 ram_bytes = 450000000
-relative_cost = 2.0
+relative_cost = 2.1
 
 [[model]]
 name = "small"
@@ -62,7 +62,7 @@ licence = "MIT"
 multilingual = true
 rank = 3
 ram_bytes = 900000000
-relative_cost = 6.0
+relative_cost = 7.0
 
 [[model]]
 name = "small.en"
@@ -73,4 +73,4 @@ licence = "MIT"
 multilingual = false
 rank = 3
 ram_bytes = 900000000
-relative_cost = 6.0
+relative_cost = 7.0

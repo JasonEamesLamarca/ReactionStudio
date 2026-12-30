@@ -20,7 +20,7 @@ use whisper_rs::{WhisperContext, WhisperContextParameters};
 pub const ENCODES_PER_WINDOW: f64 = 2.0;
 /// Bare decoder steps that 30 s of speech cost (calibrated, see the module text). It is several
 /// times the number of tokens: real decoding also samples, timestamps and sometimes retries.
-pub const TOKENS_PER_WINDOW: f64 = 500.0;
+pub const TOKENS_PER_WINDOW: f64 = 450.0;
 /// The default target: transcription at least twice as fast as the recording plays.
 pub const DEFAULT_TARGET_SPEED: f64 = 2.0;
 /// Memory left for the rest of the system when a model is judged to fit.
