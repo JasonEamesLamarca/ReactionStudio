@@ -20,8 +20,9 @@ Processor (x86-64): transcription needs SSE4.2, AVX and F16C (Intel Ivy Bridge 2
 "illegal instruction" in transcription on an Intel i7-3770 (AVX, no AVX2). Cost in the lab (Ryzen
 5900X, 4 vCPU, 60 s of synthetic speech, two runs each, host under load): `tiny` 4.4–5.2 s native
 and 4.6–6.2 s baseline, `base` 7.0–8.0 s and 7.9–8.0 s, `small` 19.6–19.8 s and 21.9–22.8 s. On a
-processor without AVX transcription still stops; the app does not check for it. The Windows x64
-build uses the same settings; its effect there is not measured.
+processor without AVX transcription still stops; the app does not check for it. The Windows
+builds are unchanged: with MSVC the engine was never compiled for the build machine (x64 uses no
+instruction set beyond SSE2, so it runs anywhere but is slower than it could be).
 
 Known platform-specific gaps in the CLI:
 - `diagnostics` reports free disk space only on Unix and memory only on Linux (`null` elsewhere).

@@ -14,6 +14,8 @@ rustflags = ["-C", "target-feature=+crt-static"]
 # and BMI2; the last three are switched off here, so the x86-64 baseline is SSE4.2 + AVX + F16C
 # (Intel Ivy Bridge 2012, AMD Piledriver 2012, and newer). Cost measured in the lab on 60 s of
 # speech: 0 to 15% slower than the native build (PLATFORM_SUPPORT.md).
+# Windows builds keep ggml's default: scripts/windows/env.ps1 sets GGML_NATIVE=ON, and a variable
+# that is already set wins over this table.
 [env]
 GGML_NATIVE = "OFF"
 GGML_AVX2 = "OFF"
