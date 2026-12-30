@@ -76,7 +76,9 @@ fn target(min_speed: f64) -> Result<f64> {
     if min_speed.is_finite() && min_speed > 0.0 {
         Ok(min_speed)
     } else {
-        Err(Error::InvalidInput("--min-speed must be a positive number".into()))
+        Err(Error::InvalidInput(
+            "--min-speed must be a positive number".into(),
+        ))
     }
 }
 
@@ -96,7 +98,11 @@ fn list(dir: &Path) -> Result<Out> {
             "  {:9} {:>7}  {:12}  {}{}\n",
             m.name,
             mb(m.size_bytes),
-            if m.multilingual { "multilingual" } else { "English only" },
+            if m.multilingual {
+                "multilingual"
+            } else {
+                "English only"
+            },
             if inst { "installed" } else { "not installed" },
             speed
                 .map(|s| format!(", {:.1}× real time", s.speed))
@@ -147,7 +153,11 @@ fn report(dir: &Path, r: &Recommendation, english: bool) -> Out {
                 (None, _) => "",
             },
             if m.installed { "installed" } else { "not installed" },
-            if m.fits_memory { "" } else { ", does not fit in memory" },
+            if m.fits_memory {
+                ""
+            } else {
+                ", does not fit in memory"
+            },
         );
     }
     text += &format!("Recommended: {}\n{}", r.recommended, r.reason);
@@ -174,7 +184,11 @@ fn install(dir: &Path, names: &[String], from: Option<&Path>, ctx: &Ctx) -> Resu
         };
         text.push(format!(
             "{n}: {} ({})",
-            if already { "already installed, verified" } else { "installed" },
+            if already {
+                "already installed, verified"
+            } else {
+                "installed"
+            },
             path.display()
         ));
         rows.push(json!({"name": n, "path": path, "already_installed": already}));

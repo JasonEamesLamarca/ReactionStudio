@@ -8,8 +8,14 @@ fn measures_tiny() {
     let model = ensure_model("tiny", &default_model_dir().unwrap(), true).unwrap();
     let s = measure(&model, default_threads(), &CancelToken::new()).unwrap();
     eprintln!("{s:?}");
-    assert!(s.load_s > 0.0 && s.encode_s > 0.0 && s.decode_step_s > 0.0, "{s:?}");
-    assert!(s.decode_step_s < s.encode_s, "one decoder step is cheaper than the encoder: {s:?}");
+    assert!(
+        s.load_s > 0.0 && s.encode_s > 0.0 && s.decode_step_s > 0.0,
+        "{s:?}"
+    );
+    assert!(
+        s.decode_step_s < s.encode_s,
+        "one decoder step is cheaper than the encoder: {s:?}"
+    );
     assert_eq!(s.speed, speed_factor(s.encode_s, s.decode_step_s));
     assert!(s.speed > 0.2, "{s:?}");
     let c = CancelToken::new();

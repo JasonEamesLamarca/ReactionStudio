@@ -21,7 +21,10 @@ fn entry(name: &str, bytes: &[u8]) -> ModelEntry {
 
 fn names(dir: &Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir)
-        .map(|it| it.map(|e| e.unwrap().file_name().into_string().unwrap()).collect())
+        .map(|it| {
+            it.map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect()
+        })
         .unwrap_or_default();
     v.sort();
     v
@@ -44,9 +47,15 @@ fn install_from_file_and_folder() {
     // a folder that holds the model under its usual name
     let dir2 = tmp.path().join("models2");
     std::fs::write(src.join("ggml-tiny.bin"), &body).unwrap();
-    assert_eq!(install_entry_from(&m, &src, &dir2).unwrap(), dir2.join("ggml-tiny.bin"));
+    assert_eq!(
+        install_entry_from(&m, &src, &dir2).unwrap(),
+        dir2.join("ggml-tiny.bin")
+    );
     // installing again keeps the valid file
-    assert_eq!(install_entry_from(&m, &src, &dir2).unwrap(), dir2.join("ggml-tiny.bin"));
+    assert_eq!(
+        install_entry_from(&m, &src, &dir2).unwrap(),
+        dir2.join("ggml-tiny.bin")
+    );
     assert_eq!(installed_names(&dir2), ["tiny"]);
 }
 
@@ -57,11 +66,17 @@ fn install_from_rejects_wrong_file() {
     let good = b"the expected model bytes".to_vec();
     let m = entry("base", &good);
     // same size, other content; and a truncated file
-    for (i, bad) in [b"the EXPECTED model bytes".to_vec(), good[..10].to_vec()].iter().enumerate() {
+    for (i, bad) in [b"the EXPECTED model bytes".to_vec(), good[..10].to_vec()]
+        .iter()
+        .enumerate()
+    {
         let src = tmp.path().join(format!("bad{i}.bin"));
         std::fs::write(&src, bad).unwrap();
         let r = install_entry_from(&m, &src, &dir);
-        assert!(matches!(&r, Err(Error::Media(e)) if e.contains("checksum mismatch")), "{r:?}");
+        assert!(
+            matches!(&r, Err(Error::Media(e)) if e.contains("checksum mismatch")),
+            "{r:?}"
+        );
         assert_eq!(&std::fs::read(&src).unwrap(), bad, "the source is untouched");
         assert!(names(&dir).is_empty(), "{:?}", names(&dir));
     }

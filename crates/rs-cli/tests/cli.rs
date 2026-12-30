@@ -162,7 +162,10 @@ fn end_to_end() {
     let t3 = ok_json(h, &["transcribe", p, "--model", "auto", "--json"]);
     let used = t3["model"].as_str().unwrap();
     assert!(["tiny", "base", "small"].contains(&used), "{t3}");
-    assert!(t3["text"].as_str().unwrap().to_lowercase().contains("test"), "{t3}");
+    assert!(
+        t3["text"].as_str().unwrap().to_lowercase().contains("test"),
+        "{t3}"
+    );
     assert_eq!(std::fs::read(&cues_json).unwrap(), before, "cues.json changed");
 
     let out = ok_json(h, &["render", p, "--preset", "veryfast", "--json"]);
@@ -1113,19 +1116,45 @@ fn models_list_json() {
         .map(|m| m["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["tiny", "tiny.en", "base", "base.en", "small", "small.en"]);
-    assert!(v["models"].as_array().unwrap().iter().all(|m| m["installed"] == false));
+    assert!(
+        v["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["installed"] == false)
+    );
     assert!(!dir.exists(), "listing creates nothing");
     // nothing installed: the recommendation is the smallest model, marked as not measured
     let r = ok_json(h, &["models", "recommend", "--models-dir", d, "--json"]);
     assert_eq!(r["recommended"], "tiny", "{r}");
     assert!(model(&r, "tiny")["speed"].is_null() && model(&r, "tiny")["measured"] == false);
     // usage and input errors
-    assert_eq!(run(h, &["models", "install", "--models-dir", d]).status.code(), Some(2));
-    assert_eq!(run(h, &["models", "install", "tiny", "--recommended"]).status.code(), Some(2));
-    assert_eq!(run(h, &["models", "remove", "tiny", "--models-dir", d]).status.code(), Some(3));
-    assert_eq!(run(h, &["models", "install", "nope", "--models-dir", d]).status.code(), Some(3));
     assert_eq!(
-        run(h, &["models", "recommend", "--min-speed", "0", "--models-dir", d]).status.code(),
+        run(h, &["models", "install", "--models-dir", d]).status.code(),
+        Some(2)
+    );
+    assert_eq!(
+        run(h, &["models", "install", "tiny", "--recommended"])
+            .status
+            .code(),
+        Some(2)
+    );
+    assert_eq!(
+        run(h, &["models", "remove", "tiny", "--models-dir", d])
+            .status
+            .code(),
+        Some(3)
+    );
+    assert_eq!(
+        run(h, &["models", "install", "nope", "--models-dir", d])
+            .status
+            .code(),
+        Some(3)
+    );
+    assert_eq!(
+        run(h, &["models", "recommend", "--min-speed", "0", "--models-dir", d])
+            .status
+            .code(),
         Some(3)
     );
 }
@@ -1145,7 +1174,19 @@ fn models_install_from_recommend_and_remove() {
     // a file that is not the model is refused and nothing is installed
     let junk = h.join("ggml-base.bin");
     std::fs::write(&junk, b"junk").unwrap();
-    let o = run(h, &["models", "install", "base", "--from", junk.to_str().unwrap(), "--models-dir", d, "--json"]);
+    let o = run(
+        h,
+        &[
+            "models",
+            "install",
+            "base",
+            "--from",
+            junk.to_str().unwrap(),
+            "--models-dir",
+            d,
+            "--json",
+        ],
+    );
     assert_eq!(o.status.code(), Some(4));
     assert!(String::from_utf8_lossy(&o.stderr).contains("checksum mismatch"));
     assert_eq!(std::fs::read(&junk).unwrap(), b"junk");
@@ -1155,13 +1196,25 @@ fn models_install_from_recommend_and_remove() {
     std::fs::copy(Path::new(&cache).join("ggml-tiny.bin"), usb.join("ggml-tiny.bin")).unwrap();
     let r = ok_json(
         h,
-        &["models", "install", "--recommended", "--from", usb.to_str().unwrap(), "--models-dir", d, "--json"],
+        &[
+            "models",
+            "install",
+            "--recommended",
+            "--from",
+            usb.to_str().unwrap(),
+            "--models-dir",
+            d,
+            "--json",
+        ],
     );
     assert_eq!(r["recommended"], "tiny", "{r}");
     assert!(dir.join("ggml-tiny.bin").is_file());
     let t = model(&r, "tiny");
     assert!(t["installed"] == true && t["measured"] == true, "{t}");
-    assert!(t["speed"].as_f64().unwrap() > 0.2 && t["encode_s"].as_f64().unwrap() > 0.0, "{t}");
+    assert!(
+        t["speed"].as_f64().unwrap() > 0.2 && t["encode_s"].as_f64().unwrap() > 0.0,
+        "{t}"
+    );
     for n in ["base", "small"] {
         let m = model(&r, n);
         assert!(m["installed"] == false && m["measured"] == false, "{m}");
@@ -1171,22 +1224,54 @@ fn models_install_from_recommend_and_remove() {
     // the measurement is saved and reused; the list shows it
     assert!(dir.join("speed.json").is_file());
     let r2 = ok_json(h, &["models", "recommend", "--models-dir", d, "--json"]);
-    assert_eq!(model(&r2, "tiny")["speed"], t["speed"], "the saved measurement is reused");
+    assert_eq!(
+        model(&r2, "tiny")["speed"],
+        t["speed"],
+        "the saved measurement is reused"
+    );
     let l = ok_json(h, &["models", "list", "--models-dir", d, "--json"]);
     assert_eq!(model(&l, "tiny")["installed"], true);
     assert_eq!(model(&l, "tiny")["speed"], t["speed"]);
     // installing by name again keeps the file
-    let i = ok_json(h, &["models", "install", "tiny", "--from", usb.to_str().unwrap(), "--models-dir", d, "--json"]);
+    let i = ok_json(
+        h,
+        &[
+            "models",
+            "install",
+            "tiny",
+            "--from",
+            usb.to_str().unwrap(),
+            "--models-dir",
+            d,
+            "--json",
+        ],
+    );
     assert_eq!(i["installed"][0]["already_installed"], true, "{i}");
     // remove
     let rm = ok_json(h, &["models", "remove", "tiny", "--models-dir", d, "--json"]);
     assert_eq!(rm["removed"][0], "tiny");
     assert!(!dir.join("ggml-tiny.bin").exists());
-    assert_eq!(run(h, &["models", "remove", "tiny", "--models-dir", d]).status.code(), Some(3));
+    assert_eq!(
+        run(h, &["models", "remove", "tiny", "--models-dir", d])
+            .status
+            .code(),
+        Some(3)
+    );
     // an empty folder has nothing to install
     let empty = h.join("empty");
     std::fs::create_dir_all(&empty).unwrap();
-    let o = run(h, &["models", "install", "--recommended", "--from", empty.to_str().unwrap(), "--models-dir", d]);
+    let o = run(
+        h,
+        &[
+            "models",
+            "install",
+            "--recommended",
+            "--from",
+            empty.to_str().unwrap(),
+            "--models-dir",
+            d,
+        ],
+    );
     assert_eq!(o.status.code(), Some(3));
 }
 
@@ -1198,17 +1283,63 @@ fn auto_without_models_explains() {
     let spec = sim_spec(h, 3.0, None);
     let proj = h.join("proj");
     let p = proj.to_str().unwrap();
-    ok_json(h, &["project", "create", p, "--source", src.to_str().unwrap(), "--name", "A", "--json"]);
-    ok_json(h, &["session", "record", p, "--simulate", spec.to_str().unwrap(), "--json"]);
+    ok_json(
+        h,
+        &[
+            "project",
+            "create",
+            p,
+            "--source",
+            src.to_str().unwrap(),
+            "--name",
+            "A",
+            "--json",
+        ],
+    );
+    ok_json(
+        h,
+        &[
+            "session",
+            "record",
+            p,
+            "--simulate",
+            spec.to_str().unwrap(),
+            "--json",
+        ],
+    );
     let dir = h.join("models");
-    let o = run(h, &["transcribe", p, "--model", "auto", "--models-dir", dir.to_str().unwrap(), "--json"]);
+    let o = run(
+        h,
+        &[
+            "transcribe",
+            p,
+            "--model",
+            "auto",
+            "--models-dir",
+            dir.to_str().unwrap(),
+            "--json",
+        ],
+    );
     assert_eq!(o.status.code(), Some(3));
     let e: Value = serde_json::from_slice(&o.stderr).unwrap();
     assert!(
-        e["error"]["message"].as_str().unwrap().contains("models install --recommended"),
+        e["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("models install --recommended"),
         "{e}"
     );
     // a named model that is missing is still the old error
-    let o = run(h, &["transcribe", p, "--model", "tiny", "--models-dir", dir.to_str().unwrap()]);
+    let o = run(
+        h,
+        &[
+            "transcribe",
+            p,
+            "--model",
+            "tiny",
+            "--models-dir",
+            dir.to_str().unwrap(),
+        ],
+    );
     assert_eq!(o.status.code(), Some(3));
 }

@@ -1182,7 +1182,11 @@ fn settings_accept_auto_and_auto_without_models_is_model_missing() {
     let sid = record_session(&a, &p);
     let e = export::transcribe_start(&a.st, sid, "auto".into(), "auto".into()).unwrap_err();
     assert_eq!(e.code, "model_missing", "{e:?}");
-    assert!(e.message.contains("no Whisper model is installed"), "{}", e.message);
+    assert!(
+        e.message.contains("no Whisper model is installed"),
+        "{}",
+        e.message
+    );
 }
 
 /// The status for Settings reads saved measurements only: with an empty folder nothing is
@@ -1199,7 +1203,12 @@ fn models_status_never_measures() {
     assert!(!m.measured_any);
     assert_eq!(m.recommendation.models.len(), 6);
     assert_eq!(m.recommendation.recommended, "tiny");
-    assert!(m.recommendation.models.iter().all(|x| !x.installed && x.speed.is_none()));
+    assert!(
+        m.recommendation
+            .models
+            .iter()
+            .all(|x| !x.installed && x.speed.is_none())
+    );
     assert!(!dir.exists());
     // a model file that is there but not measured yet is listed as installed, still unmeasured
     std::fs::create_dir_all(&dir).unwrap();
@@ -1213,7 +1222,12 @@ fn models_status_never_measures() {
 #[test]
 fn model_install_unknown_is_invalid() {
     let a = app();
-    assert_eq!(models::model_install(&a.st, "no-such-model".into()).unwrap_err().code, "invalid");
+    assert_eq!(
+        models::model_install(&a.st, "no-such-model".into())
+            .unwrap_err()
+            .code,
+        "invalid"
+    );
 }
 
 /// A model removed from the folder while Settings still names it: the usual `model_missing`.

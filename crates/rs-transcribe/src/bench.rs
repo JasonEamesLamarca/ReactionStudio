@@ -323,7 +323,12 @@ impl Default for SurveyOpts {
 
 /// The recommendation for this computer and the models in `dir`. Installed models are verified
 /// (size and SHA-256) before they are measured; `note` is told what is happening ("measuring base").
-pub fn survey(dir: &Path, o: &SurveyOpts, cancel: &CancelToken, note: &dyn Fn(&str)) -> Result<Recommendation> {
+pub fn survey(
+    dir: &Path,
+    o: &SurveyOpts,
+    cancel: &CancelToken,
+    note: &dyn Fn(&str),
+) -> Result<Recommendation> {
     let catalog = models::catalog();
     let installed = models::installed_names(dir);
     let threads = models::default_threads();
@@ -447,7 +452,10 @@ mod tests {
 
     #[test]
     fn picks_most_accurate_meeting_target() {
-        let r = recommend(&inputs(&[("tiny", 9.0), ("base", 4.1), ("small", 1.3)], &["tiny", "base", "small"]));
+        let r = recommend(&inputs(
+            &[("tiny", 9.0), ("base", 4.1), ("small", 1.3)],
+            &["tiny", "base", "small"],
+        ));
         assert_eq!(r.recommended, "base");
         assert!(model(&r, "base").meets_target && !model(&r, "small").meets_target);
         assert!(r.reason.contains("4.1"), "{}", r.reason);
@@ -455,14 +463,20 @@ mod tests {
 
     #[test]
     fn falls_back_to_tiny() {
-        let r = recommend(&inputs(&[("tiny", 1.5), ("base", 0.9), ("small", 0.2)], &["tiny", "base", "small"]));
+        let r = recommend(&inputs(
+            &[("tiny", 1.5), ("base", 0.9), ("small", 0.2)],
+            &["tiny", "base", "small"],
+        ));
         assert_eq!(r.recommended, "tiny");
         assert!(r.reason.contains("slower"), "{}", r.reason);
     }
 
     #[test]
     fn memory_excludes() {
-        let mut i = inputs(&[("tiny", 30.0), ("base", 20.0), ("small", 9.0)], &["tiny", "base", "small"]);
+        let mut i = inputs(
+            &[("tiny", 30.0), ("base", 20.0), ("small", 9.0)],
+            &["tiny", "base", "small"],
+        );
         i.memory_available = Some((1 << 30) + (200 << 20)); // 1.2 GiB: nothing above ~200 MB fits
         let r = recommend(&i);
         assert!(!model(&r, "small").fits_memory);
@@ -486,7 +500,10 @@ mod tests {
         for n in ["base", "small"] {
             let m = model(&r, n);
             assert!(!m.measured, "{n}");
-            assert!((m.speed.unwrap() - 12.0 * cost("tiny") / cost(n)).abs() < 1e-9, "{n}");
+            assert!(
+                (m.speed.unwrap() - 12.0 * cost("tiny") / cost(n)).abs() < 1e-9,
+                "{n}"
+            );
         }
         assert!(model(&r, "tiny").measured);
         if r.recommended != "tiny" {
@@ -498,7 +515,11 @@ mod tests {
     fn nothing_measured_gives_smallest_without_speed() {
         let r = recommend(&inputs(&[], &[]));
         assert_eq!(r.recommended, "tiny");
-        assert!(r.models.iter().all(|m| m.speed.is_none() && !m.measured && !m.meets_target));
+        assert!(
+            r.models
+                .iter()
+                .all(|m| m.speed.is_none() && !m.measured && !m.meets_target)
+        );
         assert!(r.reason.contains("measured"), "{}", r.reason);
     }
 
