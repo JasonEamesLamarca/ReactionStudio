@@ -2,8 +2,10 @@
 //!
 //! The speed is measured on the engine itself, with no audio file: the encoder is timed on one
 //! 30 s window and the decoder on a fixed number of steps. Neither cost depends on what is said.
-//! [`TOKENS_PER_WINDOW`] turns the two into the time for 30 s of speech; it was calibrated against
-//! real transcription in the lab (docs/plan/STATUS.md, "Model selection").
+//! [`ENCODES_PER_WINDOW`] and [`TOKENS_PER_WINDOW`] turn the two into the time for 30 s of
+//! commentary; they were calibrated against real transcription in the lab and checked on other
+//! hardware (docs/plan/STATUS.md, "Model selection"). The result is an estimate of real
+//! transcription speed, good enough to choose between models that differ by a factor of two or more.
 use crate::models::{self, ModelEntry};
 use crate::run::{install_logging, werr};
 use rs_core::{CancelToken, Error, Result};
@@ -13,14 +15,18 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 use whisper_rs::{WhisperContext, WhisperContextParameters};
 
-/// Decoder steps that 30 s of continuous speech costs (calibrated, see the module text).
-pub const TOKENS_PER_WINDOW: f64 = 100.0;
+/// Encoder passes that 30 s of commentary cost. More than one: Whisper moves on from the last
+/// complete phrase, not in whole windows, and every separate stretch of speech costs a full pass.
+pub const ENCODES_PER_WINDOW: f64 = 2.0;
+/// Bare decoder steps that 30 s of speech cost (calibrated, see the module text). It is several
+/// times the number of tokens: real decoding also samples, timestamps and sometimes retries.
+pub const TOKENS_PER_WINDOW: f64 = 500.0;
 /// The default target: transcription at least twice as fast as the recording plays.
 pub const DEFAULT_TARGET_SPEED: f64 = 2.0;
 /// Memory left for the rest of the system when a model is judged to fit.
 const HEADROOM: u64 = 1 << 30;
 const WINDOW_S: f64 = 30.0;
-const DECODE_STEPS: usize = 32;
+const DECODE_STEPS: usize = 48;
 
 /// One measurement of a model on this computer.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -29,7 +35,7 @@ pub struct Speed {
     pub load_s: f64,
     /// The encoder on one 30 s window.
     pub encode_s: f64,
-    /// One decoder step.
+    /// One decoder step (the median of the timed steps).
     pub decode_step_s: f64,
     /// Seconds of speech transcribed per second of work.
     pub speed: f64,
@@ -37,7 +43,7 @@ pub struct Speed {
 
 /// Seconds of speech per second of work, from the two measured costs.
 pub fn speed_factor(encode_s: f64, decode_step_s: f64) -> f64 {
-    WINDOW_S / (encode_s + TOKENS_PER_WINDOW * decode_step_s)
+    WINDOW_S / (ENCODES_PER_WINDOW * encode_s + TOKENS_PER_WINDOW * decode_step_s)
 }
 
 /// Time the model at `model` with `threads` threads. Takes about as long as transcribing 30 s.
@@ -59,11 +65,15 @@ pub fn measure(model: &Path, threads: u32, cancel: &CancelToken) -> Result<Speed
     // the decoder's cost per step does not depend on the token; the first call is the prompt
     let sot = ctx.token_sot();
     state.decode(&[sot], 0, threads).map_err(werr)?;
-    let t = Instant::now();
+    // the median: a step that waited for a busy processor does not count for more than one
+    let mut steps = Vec::with_capacity(DECODE_STEPS);
     for i in 0..DECODE_STEPS {
+        let t = Instant::now();
         state.decode(&[sot], 1 + i, threads).map_err(werr)?;
+        steps.push(t.elapsed().as_secs_f64());
     }
-    let decode_step_s = t.elapsed().as_secs_f64() / DECODE_STEPS as f64;
+    steps.sort_by(f64::total_cmp);
+    let decode_step_s = steps[DECODE_STEPS / 2];
     cancel.check()?;
     Ok(Speed {
         load_s,
@@ -432,7 +442,7 @@ mod tests {
     #[test]
     fn speed_factor_formula() {
         let s = speed_factor(10.0, 0.05);
-        assert!((s - 30.0 / (10.0 + TOKENS_PER_WINDOW * 0.05)).abs() < 1e-12);
+        assert!((s - 30.0 / (ENCODES_PER_WINDOW * 10.0 + TOKENS_PER_WINDOW * 0.05)).abs() < 1e-12);
     }
 
     #[test]
