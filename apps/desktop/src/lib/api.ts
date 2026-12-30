@@ -6,6 +6,21 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 export const API_ERROR_CODES = ["invalid", "io", "processing", "cancelled", "busy", "model_missing", "folder_blocked"] as const;
 /** Whisper models offered in the UI (the catalog in rs-transcribe's models.toml has these). */
 export const WHISPER_MODELS = ["tiny", "base", "small"];
+/** The model choice that lets the app pick the best installed model for this computer. */
+export const AUTO_MODEL = "auto";
+/** One catalogue model as this computer runs it (rs-transcribe `bench::ModelSpeed`). */
+export type ModelSpeed = {
+  name: string; rank: number; installed: boolean; multilingual: boolean; size_bytes: number;
+  /** Seconds of speech per second of work; null when nothing has been measured. */
+  speed: number | null;
+  /** false: `speed` is an estimate from another model's measurement. */
+  measured: boolean; fits_memory: boolean; meets_target: boolean;
+};
+export type ModelsStatus = {
+  dir: string;
+  recommendation: { recommended: string; reason: string; target_speed: number; threads: number; memory_available: number | null; models: ModelSpeed[] };
+  measured_any: boolean;
+};
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 export type ApiError = { code: string; message: string };
 /** New menu labels and states, by menu item id (all optional). */
@@ -211,6 +226,12 @@ export const api = {
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
   appLogPath: () => invoke<string>("app_log_path"),
+  /** Installed models and the recommendation from saved measurements (never measures). */
+  modelsStatus: () => invoke<ModelsStatus>("models_status"),
+  /** Measure the installed models (a job). */
+  modelsMeasure: () => invoke<string>("models_measure"),
+  /** Download and verify one model (a job). */
+  modelInstall: (name: string) => invoke<string>("model_install", { name }),
 };
 
 export type Events = {

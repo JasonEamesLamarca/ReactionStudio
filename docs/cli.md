@@ -27,7 +27,12 @@ reactionstudio session record <project> --simulate <spec.json>
 reactionstudio session record <project> --live --duration <s> [--camera <id>|test|test-barcode] [--mic <id>|default] [--script <events.json>]
 reactionstudio devices list
 reactionstudio benchmark render [--minutes 2]
-reactionstudio transcribe <project> [--session <id>] [--model base] [--language auto|xx] [--download-model]
+reactionstudio transcribe <project> [--session <id>] [--model base|auto|…] [--language auto|xx] [--download-model]
+                           [--models-dir <dir>]
+reactionstudio models list
+reactionstudio models recommend [--min-speed 2.0] [--english] [--refresh]
+reactionstudio models install <name>... | --recommended [--min-speed 2.0] [--english]   [--from <file-or-folder>]
+reactionstudio models remove <name>...
 reactionstudio subtitles show <project> [--session <id>]
 reactionstudio subtitles set <project> <cues.json> [--session <id>]
 reactionstudio subtitles export <project> [--session <id>] --format srt|vtt|ass --timeline session|reaction|combined -o <file>
@@ -58,7 +63,9 @@ Without `--session`, commands use the most recent session.
   microphone as recorded). The export report warns when the microphone clipped or when echo of the
   original stayed in the voice (use headphones). `sessions/<id>/mic.mkv` is never changed.
 - `transcribe` never downloads a model unless `--download-model` is given. Models are checked against
-  pinned SHA-256 hashes and cached in `$XDG_CACHE_HOME/reactionstudio/models`.
+  pinned SHA-256 hashes and cached in `$XDG_CACHE_HOME/reactionstudio/models`. `--model auto` uses
+  the best installed model for this computer (see Models below; with `--download-model` the
+  recommended model is installed first); the JSON result says which one in `"model"`.
 - `project duplicate` copies `sessions/`, `transcripts/` and `subtitles/` into `<dst>` (absent or
   empty) under a new id; `exports/` is not copied and the original video is referenced, not copied.
   `project archive` writes a zip with the project files at its root (see `docs/project-format.md`);
@@ -69,6 +76,42 @@ Without `--session`, commands use the most recent session.
 - `project create` and `session record` register the project in the index
   (`$XDG_DATA_HOME/reactionstudio/index.sqlite`); `project list` reads it. If the index cannot be
   written, the command still succeeds and reports a warning.
+
+## Models (`models`)
+
+Which Whisper model to use depends on the computer. The `models` commands measure it and manage
+the model files. All take `--models-dir <dir>` (default: the cache folder above) and `--json`.
+
+- `models list`: the catalogue (`tiny`, `base`, `small`, each also as English-only `.en`), sizes,
+  what is installed, and the measured speed where there is one.
+- `models recommend`: measures every installed model that has no saved measurement (a few seconds
+  each; `--refresh` measures all again) and names the model to use: **the most accurate one that
+  transcribes at least `--min-speed` times faster than the recording plays (default 2.0) and fits in
+  the available memory; if none does, `tiny`.** `--english` chooses among the `.en` models.
+  JSON: `recommended`, `reason`, `target_speed`, `threads`, `memory_available`, and per model
+  `installed`, `speed` (seconds of speech per second of work), `measured`, `fits_memory`,
+  `meets_target`, `encode_s`, `decode_step_s`.
+  A model that is not installed cannot be measured: its speed is an estimate from the nearest
+  measured model and has `"measured": false`. With nothing installed there are no speeds at all.
+- `models install <name>...` downloads and verifies models. `--from <file>` takes one model from a
+  local file and `--from <folder>` takes `ggml-<name>.bin` files from a folder (a USB stick, another
+  machine's cache): nothing is downloaded, the file is verified the same way and refused if it does
+  not match, and the source is only read.
+- `models install --recommended` installs the model this computer should use. It measures as it
+  goes: with nothing installed the smallest model comes first, then the pick is installed and
+  measured, until the pick is an installed, measured model. With `--from <folder>` only the models
+  in that folder are considered.
+- `models remove <name>...` deletes model files (exit 3 if one is not installed; nothing is deleted then).
+
+How the speed is measured: the app times Whisper's encoder on one 30 s window and its decoder on a
+fixed number of steps, with no audio file, and combines the two with constants calibrated against
+real transcription (`crates/rs-transcribe/src/bench.rs`; the comparison is in `docs/plan/STATUS.md`).
+It is an estimate of real transcription speed, not a guarantee: speech with many short phrases and
+long pauses costs more per minute than continuous speech. Measurements are saved in
+`speed.json` in the models folder and reused for the same model file, thread count and app version.
+
+Setting up a machine without internet: copy the models folder (or just the `ggml-*.bin` files) from
+a machine that has them, then `reactionstudio models install --recommended --from <folder>`.
 
 ## Live recording (`--live`)
 

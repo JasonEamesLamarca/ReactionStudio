@@ -46,6 +46,9 @@ fn download_can_be_cancelled() {
         size_bytes: 1_000_000,
         licence: "MIT".into(),
         multilingual: false,
+        rank: 1,
+        ram_bytes: 0,
+        relative_cost: 1.0,
     };
     let cancel = CancelToken::new();
     let c = cancel.clone();

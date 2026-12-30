@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 pub const LANGUAGES: [&str; 4] = ["en", "es", "ca", "fr"];
 pub const THEMES: [&str; 3] = ["system", "light", "dark"];
+/// `transcribe_model` value that lets the app choose the model for this computer.
+pub const AUTO_MODEL: &str = "auto";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -24,7 +26,8 @@ pub struct Settings {
     pub layout_presets: Vec<LayoutPreset>,
     /// Transcribe each recording when it stops (spec §11: post-recording is the default mode).
     pub auto_transcribe: bool,
-    /// Whisper model used for automatic transcription.
+    /// Whisper model used for automatic transcription: a catalogue name, or `auto` (the best
+    /// installed model for this computer, see `commands::models`).
     pub transcribe_model: String,
     /// Where new projects are created; None = `ReactionStudio` in the Videos folder.
     pub projects_dir: Option<PathBuf>,
@@ -93,7 +96,7 @@ fn validate(s: &Settings) -> ApiResult<()> {
         }
         rs_core::paths::check_local(d)?;
     }
-    if rs_transcribe::models::find(&s.transcribe_model).is_err() {
+    if s.transcribe_model != AUTO_MODEL && rs_transcribe::models::find(&s.transcribe_model).is_err() {
         return Err(ApiError::invalid(format!(
             "unknown Whisper model '{}'",
             s.transcribe_model

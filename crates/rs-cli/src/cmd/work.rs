@@ -12,7 +12,8 @@ use rs_subtitles::edit::iso639_2;
 use rs_subtitles::format::{to_ass, to_srt, to_vtt};
 use rs_subtitles::style::ass_header;
 use rs_subtitles::{Cue, CueDoc, CueRules, map_to_output};
-use rs_transcribe::models::{default_model_dir, ensure_model_with};
+use rs_transcribe::bench::{SurveyOpts, install_recommended, survey};
+use rs_transcribe::models::{default_threads, ensure_model_with};
 use rs_transcribe::run::{TranscribeOpts, Transcript, transcribe as run_transcribe};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,7 @@ pub fn transcribe(
     dir: &Path,
     session: Option<&str>,
     model: &str,
+    models_dir: Option<&Path>,
     language: &str,
     download: bool,
     ctx: &Ctx,
@@ -51,14 +53,36 @@ pub fn transcribe(
             )));
         }
     };
-    let model_path = ensure_model_with(model, &default_model_dir()?, download, &ctx.cancel)?;
+    let models = super::models::dir(models_dir)?;
+    // `auto`: the best installed model for this computer; with downloads allowed, the
+    // recommended one is installed first
+    let model = if model == "auto" {
+        let note = |m: &str| ctx.note(m);
+        let r = if download {
+            install_recommended(&models, None, &SurveyOpts::default(), &ctx.cancel, &note)?
+        } else {
+            let o = SurveyOpts {
+                installed_only: true,
+                ..SurveyOpts::default()
+            };
+            survey(&models, &o, &ctx.cancel, &note)?
+        };
+        if r.recommended.is_empty() {
+            return Err(Error::InvalidInput(format!(
+                "no Whisper model is installed in {}; run 'reactionstudio models install --recommended'",
+                models.display()
+            )));
+        }
+        ctx.note(&format!("model: {}", r.recommended));
+        r.recommended
+    } else {
+        model.to_string()
+    };
+    let model_path = ensure_model_with(&model, &models, download, &ctx.cancel)?;
     let o = TranscribeOpts {
         model: model_path,
         language: lang,
-        threads: std::thread::available_parallelism()
-            .map(|n| n.get() as u32)
-            .unwrap_or(4)
-            .min(8),
+        threads: default_threads(),
         word_timestamps: true,
         offset: sd.meta()?.mic_start,
     };
@@ -81,7 +105,7 @@ pub fn transcribe(
         .collect::<Vec<_>>()
         .join(" ");
     Ok(Out::ok(
-        json!({"session": id, "language": t.language, "segments": t.segments.len(), "text": text,
+        json!({"session": id, "model": model, "language": t.language, "segments": t.segments.len(), "text": text,
                "path": transcript_path(&p, dir, id), "cues_kept": cues_kept}),
         if cues_kept {
             format!("[{}] {text}\n(the edited subtitles were kept)", t.language)

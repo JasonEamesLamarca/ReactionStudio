@@ -75,6 +75,8 @@ env -u LD_LIBRARY_PATH "$check/usr/bin/reactionstudio" --json diagnostics > targ
 echo "unpacked .deb: libraries resolve inside the package; reactionstudio diagnostics ran"
 # Nothing in the .deb may need a newer libva than its Depends line says (Ubuntu 24.04 has 2.20).
 "$root/scripts/check-libva-symbols.sh" "$check/usr/bin" "$check/usr/lib/reactionstudio"
+# Whisper must not be compiled for this machine's CPU (transcription would crash on older ones).
+"$root/scripts/check-whisper-cpu.sh" "$root/target/release"
 
 # The same for the AppImage (unpacked; running it needs FUSE).
 rm -rf target/package/squashfs-root

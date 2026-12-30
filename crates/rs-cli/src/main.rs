@@ -46,15 +46,27 @@ enum Cmd {
         /// Session id (default: the latest session).
         #[arg(long)]
         session: Option<String>,
-        /// Model name from the catalogue (tiny, base, small, with .en variants).
+        /// Model name from the catalogue (tiny, base, small, with .en variants), or `auto`: the
+        /// best installed model for this computer (see `models recommend`).
         #[arg(long, default_value = "base")]
         model: String,
+        /// Models folder (default: the user cache folder, see `diagnostics`).
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
         /// `auto` or an ISO 639-1 code.
         #[arg(long, default_value = "auto")]
         language: String,
         /// Allow downloading the model if it is not installed.
         #[arg(long)]
         download_model: bool,
+    },
+    /// Whisper models: what is installed, which one suits this computer, install and remove.
+    Models {
+        /// Models folder (default: the user cache folder, see `diagnostics`).
+        #[arg(long, global = true)]
+        models_dir: Option<PathBuf>,
+        #[command(subcommand)]
+        cmd: ModelsCmd,
     },
     /// Subtitle files from a transcript.
     Subtitles {
@@ -113,6 +125,49 @@ enum Cmd {
     Benchmark {
         #[command(subcommand)]
         cmd: BenchmarkCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ModelsCmd {
+    /// The catalogue: size, whether each model is installed, and its measured speed if known.
+    List,
+    /// Measure the installed models on this computer and name the model to use: the most accurate
+    /// one that transcribes at least `--min-speed` times faster than real time and fits in memory.
+    Recommend {
+        /// Seconds of speech per second of work that the model must reach.
+        #[arg(long, default_value_t = rs_transcribe::bench::DEFAULT_TARGET_SPEED)]
+        min_speed: f64,
+        /// Choose among the English-only (`.en`) models.
+        #[arg(long)]
+        english: bool,
+        /// Measure again instead of using saved measurements.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Download and verify models, or take them from local files with `--from`.
+    Install {
+        /// Model names from the catalogue.
+        #[arg(required_unless_present = "recommended", conflicts_with = "recommended")]
+        names: Vec<String>,
+        /// Install the model that suits this computer (measures as it goes; with nothing
+        /// installed, the smallest model is installed first).
+        #[arg(long)]
+        recommended: bool,
+        /// A model file, or a folder that holds `ggml-<name>.bin` files; nothing is downloaded.
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// With `--recommended`: the speed the model must reach.
+        #[arg(long, default_value_t = rs_transcribe::bench::DEFAULT_TARGET_SPEED, requires = "recommended")]
+        min_speed: f64,
+        /// With `--recommended`: choose among the English-only (`.en`) models.
+        #[arg(long, requires = "recommended")]
+        english: bool,
+    },
+    /// Delete installed models.
+    Remove {
+        #[arg(required = true)]
+        names: Vec<String>,
     },
 }
 

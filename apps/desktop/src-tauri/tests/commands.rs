@@ -2,7 +2,7 @@
 //! an in-memory sink. Recording uses the test-pattern camera and the software test microphone
 //! (`rs_capture::TEST_MIC`), which needs no sound device; the Linux PulseAudio mic `rs_test`
 //! (`rs_testkit::mic`) is only checked for being listed.
-use rs_app::commands::{devices, export, mixpreview, player, project, record, settings};
+use rs_app::commands::{devices, export, mixpreview, models, player, project, record, settings};
 use rs_app::state::{AppConfig, AppState, EventSink};
 use rs_capture::TEST_MIC;
 use rs_media::slot::FrameSlot;
@@ -1166,6 +1166,86 @@ fn transcribe_start_explains_missing_model() {
     let e = export::transcribe_start(&a.st, sid, "base".into(), "auto".into()).unwrap_err();
     assert_eq!(e.code, "model_missing", "{e:?}");
     assert!(e.message.contains("base"), "{}", e.message);
+}
+
+/// `auto` is a valid model choice; with nothing installed and downloads off it is explained at
+/// once, like a named model that is missing.
+#[test]
+fn settings_accept_auto_and_auto_without_models_is_model_missing() {
+    let a = app();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    s.transcribe_model = "auto".into();
+    s.models_dir = Some(a.tmp.path().join("no-models"));
+    s.model_download = false;
+    assert_eq!(settings::settings_set(&a.st, s.clone()).unwrap(), s);
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    let e = export::transcribe_start(&a.st, sid, "auto".into(), "auto".into()).unwrap_err();
+    assert_eq!(e.code, "model_missing", "{e:?}");
+    assert!(
+        e.message.contains("no Whisper model is installed"),
+        "{}",
+        e.message
+    );
+}
+
+/// The status for Settings reads saved measurements only: with an empty folder nothing is
+/// measured, nothing is created, and the smallest model is named without a speed.
+#[test]
+fn models_status_never_measures() {
+    let a = app();
+    let dir = a.tmp.path().join("models");
+    let mut s = settings::settings_get(&a.st).unwrap();
+    s.models_dir = Some(dir.clone());
+    settings::settings_set(&a.st, s).unwrap();
+    let m = models::models_status(&a.st).unwrap();
+    assert_eq!(m.dir, dir);
+    assert!(!m.measured_any);
+    assert_eq!(m.recommendation.models.len(), 6);
+    assert_eq!(m.recommendation.recommended, "tiny");
+    assert!(
+        m.recommendation
+            .models
+            .iter()
+            .all(|x| !x.installed && x.speed.is_none())
+    );
+    assert!(!dir.exists());
+    // a model file that is there but not measured yet is listed as installed, still unmeasured
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ggml-base.bin"), b"not verified here").unwrap();
+    let m = models::models_status(&a.st).unwrap();
+    let base = m.recommendation.models.iter().find(|x| x.name == "base").unwrap();
+    assert!(base.installed && !base.measured && base.speed.is_none());
+    assert!(!dir.join("speed.json").exists());
+}
+
+#[test]
+fn model_install_unknown_is_invalid() {
+    let a = app();
+    assert_eq!(
+        models::model_install(&a.st, "no-such-model".into())
+            .unwrap_err()
+            .code,
+        "invalid"
+    );
+}
+
+/// A model removed from the folder while Settings still names it: the usual `model_missing`.
+#[test]
+fn remove_then_transcribe_is_model_missing() {
+    let a = app();
+    let dir = a.tmp.path().join("models");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ggml-base.bin"), b"x").unwrap();
+    let mut s = settings::settings_get(&a.st).unwrap();
+    s.models_dir = Some(dir.clone());
+    s.model_download = false;
+    settings::settings_set(&a.st, s).unwrap();
+    rs_transcribe::models::remove("base", &dir).unwrap();
+    let p = new_project(&a);
+    let sid = record_session(&a, &p);
+    let e = export::transcribe_start(&a.st, sid, "base".into(), "auto".into()).unwrap_err();
+    assert_eq!(e.code, "model_missing", "{e:?}");
 }
 
 /// New projects go under the projects folder chosen in Settings (owner, 2026-12-17: Windows
