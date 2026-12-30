@@ -1,9 +1,9 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
   import { LANGUAGE_NAMES, LOCALES, locale, t } from "../i18n";
-  import { WHISPER_MODELS, api, type Settings } from "../api";
+  import { AUTO_MODEL, WHISPER_MODELS, api, type ModelsStatus, type Settings } from "../api";
   import { attempt, chooseProjectsFolder } from "../controller";
-  import { settings } from "../stores";
+  import { jobs, settings } from "../stores";
 
   async function update(over: Partial<Settings>) {
     const next = { ...$settings, ...over };
@@ -22,6 +22,34 @@
   async function chooseModels() {
     const d = await attempt(open({ directory: true, multiple: false }));
     if (typeof d === "string") update({ models_dir: d });
+  }
+
+  // which model suits this computer (measured by the app, see `reactionstudio models recommend`)
+  let models = $state<ModelsStatus | null>(null);
+  /** Measure and install jobs started here; the status is read again when one ends. */
+  let pending = $state<string[]>([]);
+  const recommended = $derived(models?.recommendation.models.find((m) => m.name === models?.recommendation.recommended) ?? null);
+  const busy = $derived(pending.length > 0);
+  function loadModels() {
+    api.modelsStatus().then((m) => (models = m)).catch(() => {});
+  }
+  $effect(() => {
+    // the folder decides what is installed
+    void $settings.models_dir;
+    loadModels();
+  });
+  $effect(() => {
+    const ended = pending.filter((id) => $jobs.some((j) => j.id === id && j.state !== "running"));
+    if (ended.length > 0) {
+      pending = pending.filter((id) => !ended.includes(id));
+      loadModels();
+    }
+  });
+  async function startJob(p: Promise<string>, label: string) {
+    const id = await attempt(p);
+    if (!id) return;
+    jobs.update((js) => [...js, { id, label, fraction: 0, stage: "", state: "running" }]);
+    pending = [...pending, id];
   }
 </script>
 
@@ -53,9 +81,25 @@
   <label><input type="checkbox" checked={$settings.auto_transcribe} onchange={(e) => update({ auto_transcribe: (e.currentTarget as HTMLInputElement).checked })} /> {$t("settings.autoTranscribe")}</label>
   <label>{$t("settings.transcribeModel")}
     <select value={$settings.transcribe_model} onchange={(e) => update({ transcribe_model: (e.currentTarget as HTMLSelectElement).value })}>
+      <option value={AUTO_MODEL}>{$t("settings.modelAuto")}</option>
       {#each WHISPER_MODELS as m (m)}<option value={m}>{m}</option>{/each}
     </select>
   </label>
+  {#if models}
+    <div class="row" data-testid="model-recommendation">
+      {#if recommended && recommended.speed !== null}
+        <span>{$t("settings.modelRecommended", { name: recommended.name, speed: recommended.speed.toFixed(1) })}{recommended.measured ? "" : $t("settings.modelEstimated")}</span>
+      {:else}
+        <span>{$t("settings.modelNotMeasured")}</span>
+      {/if}
+      {#if models.recommendation.models.some((m) => m.installed)}
+        <button type="button" disabled={busy} onclick={() => startJob(api.modelsMeasure(), $t("settings.modelMeasure"))}>{$t("settings.modelMeasure")}</button>
+      {/if}
+      {#if recommended && !recommended.installed}
+        <button type="button" disabled={busy} onclick={() => startJob(api.modelInstall(recommended.name), $t("settings.modelInstall", { name: recommended.name }))}>{$t("settings.modelInstall", { name: recommended.name })}</button>
+      {/if}
+    </div>
+  {/if}
   {#if logPath}
     <p class="log">{$t("settings.logFile")}: <code data-testid="log-path">{logPath}</code></p>
   {/if}

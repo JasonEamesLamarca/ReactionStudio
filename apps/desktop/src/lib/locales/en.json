@@ -306,5 +306,11 @@
   "wizard.next": "Next",
   "wizard.back": "Back",
   "wizard.cancel": "Cancel",
-  "wizard.create": "Create and open"
+  "wizard.create": "Create and open",
+  "settings.modelAuto": "Automatic (best for this computer)",
+  "settings.modelRecommended": "Recommended for this computer: {name} ({speed}× real time)",
+  "settings.modelEstimated": ", estimated",
+  "settings.modelNotMeasured": "Not measured on this computer yet",
+  "settings.modelMeasure": "Measure",
+  "settings.modelInstall": "Install {name}"
 }
