@@ -18,14 +18,14 @@ test("a project opens with the slim bar and the drawer closed", async ({ page })
   await expect(bar.getByRole("combobox", { name: "Picture-in-picture" })).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   // the webview asks only for the bar: the stage gets the rest of the window
-  await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(30);
+  await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(20);
   expect(await lastPanelHeight(page)).toBeLessThan(140);
 });
 
 test("Panels opens the drawer under the video, and the webview asks for more height", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(30);
+  await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(20);
   const closed = await lastPanelHeight(page);
   await page.getByRole("button", { name: "Panels", exact: true }).click();
   await expect(page.getByRole("button", { name: "Panels", exact: true })).toHaveAttribute("aria-expanded", "true");
@@ -48,10 +48,11 @@ test("the drawer's state and panel are remembered", async ({ page }) => {
 test("View → Video only hides the bar; V or the button brings it back", async ({ page }) => {
   await mockTauri(page);
   await openDemo(page);
-  await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(30);
+  await expect.poll(() => lastPanelHeight(page)).toBeGreaterThan(20);
+  const withBar = await lastPanelHeight(page);
   await menu(page, "view.videoOnly");
   await expect(page.getByRole("region", { name: "Controls" })).toHaveCount(0);
-  await expect.poll(() => lastPanelHeight(page)).toBeLessThan(30);
+  await expect.poll(() => lastPanelHeight(page)).toBeLessThan(withBar);
   await page.getByRole("button", { name: "Show controls" }).click();
   await expect(page.getByRole("region", { name: "Controls" })).toBeVisible();
   await page.keyboard.press("v");

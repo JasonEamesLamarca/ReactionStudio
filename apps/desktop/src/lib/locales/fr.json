@@ -312,7 +312,7 @@
   "settings.modelNotMeasured": "Pas encore mesuré sur cet ordinateur",
   "settings.modelMeasure": "Mesurer",
   "settings.modelInstall": "Installer {name}",
-  "settings.transcribeLanguage": "Langue parlée dans l'enregistrement",
+  "settings.transcribeLanguage": "Commentaire parlé en",
   "settings.languageAuto": "Détecter automatiquement",
   "settings.uiScale": "Taille du texte",
   "settings.uiScale75": "Petite",

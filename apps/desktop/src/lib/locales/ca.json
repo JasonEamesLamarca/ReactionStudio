@@ -312,7 +312,7 @@
   "settings.modelNotMeasured": "Encara no s'ha mesurat en aquest ordinador",
   "settings.modelMeasure": "Mesura",
   "settings.modelInstall": "Instal·la {name}",
-  "settings.transcribeLanguage": "Idioma en què parles a l'enregistrament",
+  "settings.transcribeLanguage": "El comentari es parla en",
   "settings.languageAuto": "Detecta'l automàticament",
   "settings.uiScale": "Mida del text",
   "settings.uiScale75": "Petita",

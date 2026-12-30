@@ -312,7 +312,7 @@
   "settings.modelNotMeasured": "Not measured on this computer yet",
   "settings.modelMeasure": "Measure",
   "settings.modelInstall": "Install {name}",
-  "settings.transcribeLanguage": "Language you speak in the recording",
+  "settings.transcribeLanguage": "Commentary spoken in",
   "settings.languageAuto": "Detect automatically",
   "settings.uiScale": "Text size",
   "settings.uiScale75": "Small",

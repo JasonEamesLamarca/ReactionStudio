@@ -20,7 +20,7 @@ test("the new-project wizard asks for the language spoken and saves it", async (
   await page.goto("/");
   await menu(page, "file.new");
   const dlg = page.getByRole("dialog", { name: "New project" });
-  const lang = dlg.getByLabel("Language you speak in the recording");
+  const lang = dlg.getByLabel("Commentary spoken in");
   await expect(lang).toHaveValue("auto");
   await lang.selectOption({ label: "Català" });
   await expect.poll(async () => (await calls(page, "settings_set")).length).toBe(1);
@@ -33,7 +33,7 @@ test("Settings has the commentary language, and the Subtitles panel starts from 
   await page.goto("/");
   await menu(page, "options.preferences");
   const dlg = page.getByRole("dialog", { name: "Settings" });
-  const lang = dlg.getByLabel("Language you speak in the recording");
+  const lang = dlg.getByLabel("Commentary spoken in");
   await expect(lang).toHaveValue("fr");
   await lang.selectOption({ label: "Detect automatically" });
   await expect.poll(async () => (await calls(page, "settings_set")).length).toBe(1);
