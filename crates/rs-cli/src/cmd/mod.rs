@@ -7,8 +7,7 @@ mod project;
 mod work;
 
 use crate::{
-    AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, ModelsCmd, Out, ProjectCmd, SessionCmd,
-    SubtitlesCmd,
+    AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd,
 };
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
