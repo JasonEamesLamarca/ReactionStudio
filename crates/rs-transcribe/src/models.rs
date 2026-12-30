@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ModelEntry {
     pub name: String,
     pub url: String,
@@ -14,6 +14,12 @@ pub struct ModelEntry {
     pub size_bytes: u64,
     pub licence: String,
     pub multilingual: bool,
+    /// Accuracy order: a higher rank is a more accurate (and slower) model.
+    pub rank: u8,
+    /// Working memory while transcribing.
+    pub ram_bytes: u64,
+    /// Time per 30 s window relative to `tiny` (estimates for models that are not installed).
+    pub relative_cost: f64,
 }
 
 #[derive(Deserialize)]
@@ -44,9 +50,88 @@ pub fn default_model_dir() -> Result<PathBuf> {
     Ok(base.join("reactionstudio").join("models"))
 }
 
+/// Threads for Whisper: the logical processors, at most 8 (more does not help whisper.cpp).
+pub fn default_threads() -> u32 {
+    std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(4)
+        .min(8)
+}
+
 /// The model `name` has a file in `dir` (not verified: `ensure_model` checks its hash).
 pub fn installed(name: &str, dir: &Path) -> Result<bool> {
     Ok(dir.join(file_name(&find(name)?)).is_file())
+}
+
+/// Catalogue models that have a file in `dir`, in catalogue order (not verified, as [`installed`]).
+pub fn installed_names(dir: &Path) -> Vec<String> {
+    catalog()
+        .into_iter()
+        .filter(|m| dir.join(file_name(m)).is_file())
+        .map(|m| m.name)
+        .collect()
+}
+
+/// Install the model `name` from a local file, or from a folder that holds `ggml-<name>.bin`.
+pub fn install_from(name: &str, from: &Path, dir: &Path) -> Result<PathBuf> {
+    install_entry_from(&find(name)?, from, dir)
+}
+
+/// The file `from` (or `ggml-<name>.bin` in the folder `from`) is in the folder.
+pub fn available_in(name: &str, from: &Path) -> Result<bool> {
+    Ok(source_file(&find(name)?, from).is_file())
+}
+
+fn source_file(m: &ModelEntry, from: &Path) -> PathBuf {
+    if from.is_dir() {
+        from.join(file_name(m))
+    } else {
+        from.to_path_buf()
+    }
+}
+
+/// As [`install_from`] for a catalogue entry. The source is only read; the copy is verified
+/// (size and SHA-256) before it gets its final name, and nothing is left behind when it fails.
+/// A model that is already installed and valid is kept.
+pub fn install_entry_from(m: &ModelEntry, from: &Path, dir: &Path) -> Result<PathBuf> {
+    let src = source_file(m, from);
+    if !src.is_file() {
+        return Err(Error::InvalidInput(format!(
+            "{} is not a file (expected the model file {})",
+            src.display(),
+            file_name(m)
+        )));
+    }
+    let dest = dir.join(file_name(m));
+    if dest.is_file() && verify(&dest, m)? {
+        return Ok(dest);
+    }
+    if std::fs::metadata(&src)?.len() != m.size_bytes {
+        return Err(checksum_err(m));
+    }
+    std::fs::create_dir_all(dir)?;
+    let part = dest.with_file_name(format!(".{}.part-{}", file_name(m), uuid::Uuid::new_v4()));
+    let r = std::fs::copy(&src, &part)
+        .map_err(Error::from)
+        .and_then(|_| verify(&part, m))
+        .and_then(|ok| if ok { Ok(()) } else { Err(checksum_err(m)) })
+        .and_then(|()| Ok(std::fs::rename(&part, &dest)?));
+    if r.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    r.map(|()| dest)
+}
+
+/// Delete the installed model `name` from `dir`.
+pub fn remove(name: &str, dir: &Path) -> Result<()> {
+    let path = dir.join(file_name(&find(name)?));
+    if !path.is_file() {
+        return Err(Error::InvalidInput(format!(
+            "model '{name}' is not installed in {}",
+            dir.display()
+        )));
+    }
+    Ok(std::fs::remove_file(path)?)
 }
 
 fn file_name(m: &ModelEntry) -> String {
