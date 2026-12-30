@@ -24,6 +24,11 @@ processor without AVX transcription still stops; the app does not check for it. 
 builds are unchanged: with MSVC the engine was never compiled for the build machine (x64 uses no
 instruction set beyond SSE2, so it runs anywhere but is slower than it could be).
 
+Which Whisper model: the app measures the installed models on the computer and recommends the most
+accurate one that transcribes at least twice as fast as the recording plays and fits in memory
+(`reactionstudio models recommend`, Settings › Transcription model › Automatic). The default stays
+`base` until Automatic is chosen. The measurement is an estimate (see `docs/cli.md`, Models).
+
 Known platform-specific gaps in the CLI:
 - `diagnostics` reports free disk space only on Unix and memory only on Linux (`null` elsewhere).
 - The render benchmark (`reactionstudio benchmark render`) measures peak RSS with `wait4`
