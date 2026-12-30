@@ -6,3 +6,16 @@ rustflags = ["-C", "target-feature=+crt-static"]
 
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# Whisper (whisper.cpp / ggml, built by whisper-rs-sys, which passes GGML_* on to CMake): do not
+# compile for the build machine's CPU. ggml's default, GGML_NATIVE=ON, is -march=native; packages
+# built in the lab (Ryzen 5900X) then stopped with "illegal instruction" during transcription on an
+# Intel i7-3770 (AVX, no AVX2 or FMA). With NATIVE off ggml turns on SSE4.2, AVX, F16C, AVX2, FMA
+# and BMI2; the last three are switched off here, so the x86-64 baseline is SSE4.2 + AVX + F16C
+# (Intel Ivy Bridge 2012, AMD Piledriver 2012, and newer). Cost measured in the lab on 60 s of
+# speech: 0 to 15% slower than the native build (PLATFORM_SUPPORT.md).
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX2 = "OFF"
+GGML_FMA = "OFF"
+GGML_BMI2 = "OFF"
