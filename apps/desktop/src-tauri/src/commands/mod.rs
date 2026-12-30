@@ -3,6 +3,7 @@
 pub mod devices;
 pub mod export;
 pub mod mixpreview;
+pub mod models;
 pub mod player;
 pub mod project;
 pub mod record;

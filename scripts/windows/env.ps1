@@ -26,4 +26,13 @@ $env:CMAKE_MSVC_RUNTIME_LIBRARY = 'MultiThreaded'
 # ARM64 C/C++ dependencies (whisper.cpp) build with clang-cl and Ninja; x64 keeps MSVC
 $env:CMAKE_TOOLCHAIN_FILE_aarch64_pc_windows_msvc = (Join-Path $PSScriptRoot 'clang-cl-arm64.cmake')
 $env:CMAKE_GENERATOR_aarch64_pc_windows_msvc = 'Ninja'
+# Whisper (ggml) CPU options: keep the Windows builds as they have always been. .cargo/config.toml
+# [env] turns GGML_NATIVE off and picks an SSE4.2 + AVX + F16C baseline, which the Linux packages
+# need (there NATIVE means -march=native). With MSVC, NATIVE=ON adds no instruction-set flags at
+# all (x64: plain SSE2; checked in the lab VM, CMakeCache GGML_AVX, AVX2, SSE42, BMI2 all OFF), so
+# nothing has to change here, and a variable already set wins over [env]. Moving Windows x64 to
+# the AVX baseline would be faster but is a separate decision (it raises the minimum processor).
+# x64 only: the ARM64 cross-build has always had NATIVE off (ggml turns it off when cross-compiling),
+# which is what [env] gives; ON there adds -mcpu=native and the build fails.
+if ($Arch -eq 'x86_64') { $env:GGML_NATIVE = 'ON' } else { Remove-Item Env:\GGML_NATIVE -ErrorAction SilentlyContinue }
 $env:RS_TARGET = if ($Arch -eq 'aarch64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }

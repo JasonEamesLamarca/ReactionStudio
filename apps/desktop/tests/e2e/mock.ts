@@ -68,10 +68,29 @@ export const subtitleDoc = {
   },
 };
 
+/** Settings' model status: `tiny` installed and measured, `base` recommended from an estimate
+ * (`baseInstalled` false) or installed and measured (true). */
+export function modelsStatus(baseInstalled: boolean) {
+  const m = (name: string, rank: number, installed: boolean, speed: number, measured: boolean) => ({
+    name, rank, installed, multilingual: true, size_bytes: 1, speed, measured, fits_memory: true, meets_target: speed >= 2,
+  });
+  return {
+    dir: "/home/u/.cache/reactionstudio/models",
+    measured_any: true,
+    recommendation: {
+      recommended: "base", reason: "", target_speed: 2, threads: 8, memory_available: null,
+      models: [m("tiny", 1, true, 9.2, true), m("base", 2, baseInstalled, 4.1, baseInstalled), m("small", 3, false, 1.3, false)],
+    },
+  };
+}
+
 export const baseResponses: Record<string, unknown> = {
   settings_get: { theme: "system", language: "en", advanced: true, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base", projects_dir: null },
   settings_set: null,
   app_log_path: "/home/u/.local/share/reactionstudio/logs/reactionstudio.log",
+  models_status: modelsStatus(false),
+  models_measure: "job-3",
+  model_install: "job-4",
   project_list: [{ id: project.id, name: project.name, path: project.path, updated_utc: 0, exists: true }],
   project_open: project,
   project_last: null,

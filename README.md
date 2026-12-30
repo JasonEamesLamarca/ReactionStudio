@@ -24,6 +24,9 @@ Also:
   recording itself is never changed. Clipping is shown while recording and reported in the export;
   if echo stays in the voice the app recommends headphones (`docs/adr/0011-audio-processing-offline.md`);
 - transcription starts by itself when a recording stops (can be turned off);
+- the app measures how fast the computer runs each speech model and recommends one; "Automatic" in
+  Settings uses it, and `reactionstudio models` lists, recommends, installs (also from local files,
+  for machines without internet) and removes models (`docs/cli.md`);
 - layouts: picture-in-picture (rectangle, rounded or circle, with border, shadow, and camera zoom and
   pan; saved as presets), side by side and split screen;
 - a subtitle editor: edit, split, merge and retime cues, find and replace, set the language and the

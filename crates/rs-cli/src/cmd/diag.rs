@@ -80,13 +80,7 @@ pub fn diagnostics() -> Result<Out> {
     let models = rs_transcribe::models::default_model_dir().ok();
     let installed: Vec<String> = models
         .as_ref()
-        .and_then(|d| std::fs::read_dir(d).ok())
-        .map(|it| {
-            it.filter_map(|e| e.ok())
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|n| n.starts_with("ggml-") && n.ends_with(".bin"))
-                .collect()
-        })
+        .map(|d| rs_transcribe::models::installed_names(d))
         .unwrap_or_default();
     let v = json!({
         "reactionstudio": env!("CARGO_PKG_VERSION"),

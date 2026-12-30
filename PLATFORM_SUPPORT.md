@@ -14,6 +14,21 @@ environment), **hardware-tested** (run on a real device with real camera/microph
 | Android | App | Not started (Plan 4) |
 | iOS | App | Not started (Plan 4); GPL-3.0 rules out App Store/TestFlight distribution (ADR-0001) |
 
+Processor (x86-64): transcription needs SSE4.2, AVX and F16C (Intel Ivy Bridge 2012, AMD Piledriver
+2012, or newer). The Whisper engine is compiled for that baseline, not for the build machine
+(`.cargo/config.toml`), since 2026-12-30: before, Linux packages built in the lab stopped with
+"illegal instruction" in transcription on an Intel i7-3770 (AVX, no AVX2). Cost in the lab (Ryzen
+5900X, 4 vCPU, 60 s of synthetic speech, two runs each, host under load): `tiny` 4.4–5.2 s native
+and 4.6–6.2 s baseline, `base` 7.0–8.0 s and 7.9–8.0 s, `small` 19.6–19.8 s and 21.9–22.8 s. On a
+processor without AVX transcription still stops; the app does not check for it. The Windows
+builds are unchanged: with MSVC the engine was never compiled for the build machine (x64 uses no
+instruction set beyond SSE2, so it runs anywhere but is slower than it could be).
+
+Which Whisper model: the app measures the installed models on the computer and recommends the most
+accurate one that transcribes at least twice as fast as the recording plays and fits in memory
+(`reactionstudio models recommend`, Settings › Transcription model › Automatic). The default stays
+`base` until Automatic is chosen. The measurement is an estimate (see `docs/cli.md`, Models).
+
 Known platform-specific gaps in the CLI:
 - `diagnostics` reports free disk space only on Unix and memory only on Linux (`null` elsewhere).
 - The render benchmark (`reactionstudio benchmark render`) measures peak RSS with `wait4`

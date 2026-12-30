@@ -53,7 +53,7 @@ pub struct Transcript {
     pub segments: Vec<TSegment>,
 }
 
-fn werr(e: whisper_rs::WhisperError) -> Error {
+pub(crate) fn werr(e: whisper_rs::WhisperError) -> Error {
     Error::Media(format!("whisper: {e}"))
 }
 
@@ -102,7 +102,7 @@ unsafe extern "C" fn abort_cb(user_data: *mut std::ffi::c_void) -> bool {
     unsafe { (*(user_data as *const AtomicBool)).load(Ordering::Relaxed) }
 }
 
-fn install_logging() {
+pub(crate) fn install_logging() {
     static ONCE: Once = Once::new();
     // routes whisper.cpp/ggml logging into the `log` facade instead of stderr
     ONCE.call_once(whisper_rs::install_logging_hooks);
