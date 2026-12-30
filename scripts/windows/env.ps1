@@ -32,5 +32,7 @@ $env:CMAKE_GENERATOR_aarch64_pc_windows_msvc = 'Ninja'
 # all (x64: plain SSE2; checked in the lab VM, CMakeCache GGML_AVX, AVX2, SSE42, BMI2 all OFF), so
 # nothing has to change here, and a variable already set wins over [env]. Moving Windows x64 to
 # the AVX baseline would be faster but is a separate decision (it raises the minimum processor).
-$env:GGML_NATIVE = 'ON'
+# x64 only: the ARM64 cross-build has always had NATIVE off (ggml turns it off when cross-compiling),
+# which is what [env] gives; ON there adds -mcpu=native and the build fails.
+if ($Arch -eq 'x86_64') { $env:GGML_NATIVE = 'ON' } else { Remove-Item Env:\GGML_NATIVE -ErrorAction SilentlyContinue }
 $env:RS_TARGET = if ($Arch -eq 'aarch64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
