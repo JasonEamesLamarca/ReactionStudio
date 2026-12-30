@@ -184,6 +184,8 @@ unsafe fn layout(st: &mut State) {
             eprintln!("stage: webview bounds: {e}");
         }
         st.stage.area_height.store(top, Ordering::Relaxed);
+        // the picture is scaled to the area: paint it again at the new size
+        InvalidateRect(st.child, null(), 0);
     }
 }
 

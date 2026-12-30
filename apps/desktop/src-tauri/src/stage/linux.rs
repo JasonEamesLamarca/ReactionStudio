@@ -88,6 +88,8 @@ pub(super) fn attach<R: tauri::Runtime>(
         });
     }
     let mut applied = (false, 0);
+    let mut painted_size = (0, 0);
+    let tick_height = stage.area_height.clone();
     glib::timeout_add_local(TICK, move || {
         let show = visible.load(Ordering::Relaxed);
         if area.is_visible() != show {
@@ -98,7 +100,12 @@ pub(super) fn attach<R: tauri::Runtime>(
             applied = want;
             vbox.queue_resize();
         }
-        if show && pending.has_pending() {
+        // a new size also needs a repaint (the picture is scaled to the area), and the height
+        // is reported from here so it is right even before that repaint happens
+        let size = (area.allocated_width(), area.allocated_height());
+        tick_height.store(size.1, Ordering::Relaxed);
+        if show && (pending.has_pending() || size != painted_size) {
+            painted_size = size;
             area.queue_draw();
         }
         #[cfg(feature = "selftest")]
