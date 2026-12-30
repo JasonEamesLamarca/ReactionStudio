@@ -12,7 +12,7 @@ use commands::export::ExportKind;
 use commands::player::PlayerCmd;
 use commands::record::{DeviceArgs, RecordArgs};
 use commands::settings::Settings;
-use commands::{devices, export, mixpreview, player, project, record, settings, subtitles};
+use commands::{devices, export, mixpreview, models, player, project, record, settings, subtitles};
 use rs_export::ExportSettings;
 use state::{ApiResult, AppConfig, AppState, AudioFactory, EventSink};
 use std::path::PathBuf;
@@ -121,6 +121,9 @@ commands! {
     settings_get() -> Settings = settings::settings_get;
     settings_set(settings: Settings) -> Settings = settings::settings_set;
     app_log_path() -> PathBuf = settings::app_log_path;
+    models_status() -> models::ModelsStatus = models::models_status;
+    models_measure() -> String = models::models_measure;
+    model_install(name: String) -> String = models::model_install;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -165,6 +168,9 @@ pub fn run() {
             subtitles_style_set,
             settings_get,
             settings_set,
+            models_status,
+            models_measure,
+            model_install,
             app_log_path
         ])
         .setup(|app| {

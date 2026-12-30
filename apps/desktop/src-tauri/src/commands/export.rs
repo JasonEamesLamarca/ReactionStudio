@@ -15,6 +15,7 @@ use rs_subtitles::edit::iso639_2;
 use rs_subtitles::format::{to_ass, to_srt, to_vtt};
 use rs_subtitles::style::ass_header;
 use rs_subtitles::{Cue, CueDoc, CueRules, map_to_output};
+use rs_transcribe::bench::{SurveyOpts, install_recommended, survey};
 use rs_transcribe::models::{default_model_dir, ensure_model_with};
 use rs_transcribe::run::{TranscribeOpts, Transcript, transcribe};
 use serde::{Deserialize, Serialize};
@@ -275,27 +276,59 @@ pub fn transcribe_start(
         Some(d) => d,
         None => default_model_dir()?,
     };
-    if !s.model_download && !rs_transcribe::models::installed(&model, &models)? {
+    let auto = model == crate::commands::settings::AUTO_MODEL;
+    let missing = if auto {
+        rs_transcribe::models::installed_names(&models).is_empty()
+    } else {
+        !rs_transcribe::models::installed(&model, &models)?
+    };
+    if !s.model_download && missing {
         return Err(ApiError::new(
             "model_missing",
-            format!(
-                "the Whisper model '{model}' is not in {} and downloading models is not allowed",
-                models.display()
-            ),
+            if auto {
+                format!(
+                    "no Whisper model is installed in {} and downloading models is not allowed",
+                    models.display()
+                )
+            } else {
+                format!(
+                    "the Whisper model '{model}' is not in {} and downloading models is not allowed",
+                    models.display()
+                )
+            },
         ));
     }
     let offset = c.sd.meta()?.mic_start;
     Ok(st.inner.jobs.submit(Box::new(
         move |cancel: &CancelToken, progress: &mut dyn FnMut(f64, &str)| {
             progress(0.0, "model");
+            // `auto`: the best installed model for this computer (measured now if it has not
+            // been); with downloads allowed, the recommended model is installed first
+            let model = if auto {
+                let o = SurveyOpts {
+                    installed_only: true,
+                    ..SurveyOpts::default()
+                };
+                let r = if s.model_download {
+                    install_recommended(&models, None, &o, cancel, &|_| {})?
+                } else {
+                    survey(&models, &o, cancel, &|_| {})?
+                };
+                if r.recommended.is_empty() {
+                    return Err(Error::InvalidInput(format!(
+                        "no Whisper model is installed in {}",
+                        models.display()
+                    )));
+                }
+                r.recommended
+            } else {
+                model
+            };
             let model = ensure_model_with(&model, &models, s.model_download, cancel)?;
             let o = TranscribeOpts {
                 model,
                 language: lang,
-                threads: std::thread::available_parallelism()
-                    .map(|n| n.get() as u32)
-                    .unwrap_or(4)
-                    .min(8),
+                threads: rs_transcribe::models::default_threads(),
                 word_timestamps: true,
                 offset,
             };
