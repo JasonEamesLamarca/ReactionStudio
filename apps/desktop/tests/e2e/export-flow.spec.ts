@@ -46,3 +46,29 @@ test("Start export is disabled while an export runs, so a second click starts no
   await emit(page, "job://done", { id: "job-1", outputs: ["/home/u/out/combined.mp4"] });
   await expect(start).toBeEnabled();
 });
+
+test("subtitles can be a track, painted into the picture, or left out", async ({ page }) => {
+  await mockTauri(page);
+  await openDemo(page);
+  await openPanel(page, "Export");
+  const mode = page.getByLabel("Subtitles in the video");
+  await expect(mode).toHaveValue("track");
+  await mode.selectOption({ label: "Painted into the picture (always visible)" });
+  await page.getByRole("button", { name: "Start export" }).click();
+  await expect.poll(async () => (await calls(page, "project_settings_set")).length).toBe(1);
+  const [set] = await calls(page, "project_settings_set");
+  expect((set.args.export as { burn_subtitles: unknown }).burn_subtitles).toBe(true);
+  await expect.poll(async () => (await calls(page, "export_start")).length).toBe(1);
+  expect((await calls(page, "export_start"))[0].args.subtitles).toBe(true);
+});
+
+test("choosing no subtitles exports without them", async ({ page }) => {
+  await mockTauri(page);
+  await openDemo(page);
+  await openPanel(page, "Export");
+  await page.getByLabel("Subtitles in the video").selectOption({ label: "None" });
+  await page.getByRole("button", { name: "Start export" }).click();
+  await expect.poll(async () => (await calls(page, "export_start")).length).toBe(1);
+  expect((await calls(page, "export_start"))[0].args.subtitles).toBe(false);
+  expect((await calls(page, "project_settings_set")).length).toBe(0);
+});

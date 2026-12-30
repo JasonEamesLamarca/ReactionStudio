@@ -135,6 +135,7 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
             preset,
             crf,
             no_subtitles,
+            burn_subtitles,
             encoder,
         } => work::render(
             &project,
@@ -146,6 +147,7 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
                 preset,
                 crf,
                 no_subtitles,
+                burn_subtitles,
                 encoder,
             },
             ctx,

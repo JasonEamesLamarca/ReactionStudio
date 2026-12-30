@@ -95,7 +95,6 @@
   "export.encoderSoftware": "Software (x264)",
   "export.maxHeight": "Maximum height",
   "export.original": "Original",
-  "export.burnSubtitles": "Subtitles in the video",
   "export.folder": "Output folder",
   "export.chooseFolder": "Choose folder…",
   "export.start": "Start export",
@@ -319,5 +318,9 @@
   "settings.uiScale75": "Small",
   "settings.uiScale85": "Medium",
   "settings.uiScale100": "Large",
-  "wizard.languageHint": "Used for the subtitles. Choosing it is more reliable than detecting it."
+  "wizard.languageHint": "Used for the subtitles. Choosing it is more reliable than detecting it.",
+  "export.subtitlesMode": "Subtitles in the video",
+  "export.subsTrack": "As a track (the player shows or hides them)",
+  "export.subsBurn": "Painted into the picture (always visible)",
+  "export.subsNone": "None"
 }

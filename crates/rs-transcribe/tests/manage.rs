@@ -1,6 +1,8 @@
 //! Installing models from local files, listing and removing them.
 use rs_core::Error;
-use rs_transcribe::models::{ModelEntry, install_entry_from, install_from, installed_names, remove};
+use rs_transcribe::models::{
+    ModelEntry, default_threads, install_entry_from, install_from, installed_names, remove, threads_for,
+};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -106,4 +108,27 @@ fn remove_deletes_and_errors_when_absent() {
     assert!(matches!(remove("small", tmp.path()), Err(Error::InvalidInput(_))));
     assert!(matches!(remove("nope", tmp.path()), Err(Error::InvalidInput(_))));
     assert!(installed_names(&tmp.path().join("absent")).is_empty());
+}
+
+/// One Whisper thread per processor core, not per logical processor: more threads than free
+/// cores made a transcription six times slower (see `default_threads`).
+#[test]
+fn whisper_threads_follow_the_cores() {
+    // 4 cores, 8 hyper-threads (the i7-3770 it was measured on)
+    assert_eq!(threads_for(8, Some(4), true), 4);
+    // no hyper-threading: one core is left for everything else
+    assert_eq!(threads_for(8, Some(8), false), 7);
+    assert_eq!(threads_for(8, None, false), 7);
+    // the core count is unknown on x86: two threads per core are assumed
+    assert_eq!(threads_for(8, None, true), 4);
+    // a container that sees the host's 12 cores but may use 4 processors
+    assert_eq!(threads_for(4, Some(12), true), 2);
+    // small machines keep what they have; big ones stop at 8
+    assert_eq!(threads_for(1, Some(1), true), 1);
+    assert_eq!(threads_for(2, Some(2), true), 2);
+    assert_eq!(threads_for(2, None, true), 2);
+    assert_eq!(threads_for(32, Some(16), true), 8);
+    assert_eq!(threads_for(0, None, true), 1);
+    let n = default_threads();
+    assert!((1..=8).contains(&n));
 }

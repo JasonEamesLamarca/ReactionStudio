@@ -242,6 +242,7 @@ pub struct RenderOpts {
     pub preset: Option<String>,
     pub crf: Option<u8>,
     pub no_subtitles: bool,
+    pub burn_subtitles: Option<String>,
     pub encoder: Option<String>,
 }
 
@@ -304,6 +305,17 @@ fn apply(p: &mut Project, o: &RenderOpts) -> Result<()> {
             }
         };
     }
+    if let Some(b) = &o.burn_subtitles {
+        s.burn_subtitles = match b.as_str() {
+            "on" => true,
+            "off" => false,
+            v => {
+                return Err(Error::InvalidInput(format!(
+                    "--burn-subtitles {v} is not 'on' or 'off'"
+                )));
+            }
+        };
+    }
     if let Some(c) = o.crf {
         if c > 51 {
             return Err(Error::InvalidInput(format!("--crf {c} is outside 0..=51")));
@@ -339,6 +351,7 @@ pub fn render(dir: &Path, session: Option<&str>, o: RenderOpts, ctx: &Ctx) -> Re
             p.export.subtitles = rs_export::SubtitleMeta {
                 language: Some(iso639_2(d.language.as_deref()).to_string()),
                 ass_header: Some(ass_header(&d.style)),
+                burn: Some(d.style.burn()),
             };
             Some(path)
         }

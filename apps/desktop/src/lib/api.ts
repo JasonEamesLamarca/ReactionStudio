@@ -68,6 +68,8 @@ export type ExportSettings = {
   layout: Layout;
   mix: MixSettings;
   encoder?: EncoderChoice;
+  /** Paint the subtitles into the picture instead of adding a subtitle track. Missing in older projects. */
+  burn_subtitles?: boolean;
 };
 /** The export mix (rs-export MixSettings): levels in dB, times in ms. */
 export type MixSettings = {

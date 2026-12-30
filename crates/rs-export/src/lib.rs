@@ -1,5 +1,6 @@
 //! Exports: the three audio tracks, `reaction.mp4` and `combined.mp4`.
 pub mod audio;
+pub mod burn;
 pub mod layout;
 pub mod mux;
 pub mod pcm;
@@ -72,6 +73,10 @@ pub struct ExportSettings {
     pub mix: MixSettings,
     #[serde(default)]
     pub encoder: EncoderChoice,
+    /// Paint the subtitles into the picture instead of adding them as a track the player draws
+    /// (for players that draw a subtitle track badly). The picture then always shows them.
+    #[serde(default)]
+    pub burn_subtitles: bool,
     /// How the subtitle track is tagged and styled; set per render, never stored.
     #[serde(skip)]
     pub subtitles: SubtitleMeta,
@@ -85,6 +90,9 @@ pub struct SubtitleMeta {
     /// The ASS script header the encoder derives its default style from; the Plan 3 header when
     /// `None`.
     pub ass_header: Option<String>,
+    /// The same style for subtitles painted into the picture (`ExportSettings::burn_subtitles`);
+    /// the default style when `None`.
+    pub burn: Option<burn::BurnStyle>,
 }
 
 impl Default for ExportSettings {
@@ -97,6 +105,7 @@ impl Default for ExportSettings {
             layout: Layout::default(),
             mix: MixSettings::default(),
             encoder: EncoderChoice::default(),
+            burn_subtitles: false,
             subtitles: SubtitleMeta::default(),
         }
     }
@@ -254,6 +263,8 @@ struct Writer {
     fps: (u32, u32),
     audio: Vec<AudioOut>,
     subs: Option<subs::SubtitleOut>,
+    /// Subtitles painted onto each frame before it is encoded.
+    burn: Option<burn::Burner>,
     frames_out: i64,
 }
 
@@ -261,6 +272,9 @@ impl Writer {
     fn put(&mut self, mut f: ff::frame::Video) -> Result<()> {
         f.set_pts(Some(self.frames_out));
         f.set_kind(ff::picture::Type::None);
+        if let Some(b) = &mut self.burn {
+            b.apply(&mut f, frame_time(self.frames_out, self.fps).0 / 1_000_000)?;
+        }
         self.venc.encode(&mut self.octx, &self.vos, Some(&f))?;
         self.frames_out += 1;
         let upto = at(frame_time(self.frames_out, self.fps));
@@ -319,7 +333,16 @@ fn open_writer(
             language,
         )?);
     }
+    // painted into the picture, or a track the player draws: never both (they would show twice)
+    let burn = match subtitles {
+        Some(p) if s.burn_subtitles => Some(burn::Burner::new(
+            p,
+            &s.subtitles.burn.clone().unwrap_or_default(),
+        )?),
+        _ => None,
+    };
     let subs = subtitles
+        .filter(|_| burn.is_none())
         .map(|p| subs::SubtitleOut::new(&mut octx, p, container, &s.subtitles))
         .transpose()?;
     write_header(&mut octx, container)?;
@@ -330,6 +353,7 @@ fn open_writer(
         fps,
         audio,
         subs,
+        burn,
         frames_out: 0,
     })
 }

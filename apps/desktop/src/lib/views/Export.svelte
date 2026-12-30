@@ -22,7 +22,8 @@
   let chosen = $state<Record<string, boolean>>({ "export.combined": true });
   let preset = $state($project?.export.preset ?? "medium");
   let maxHeight = $state($project?.export.max_height == null ? "" : String($project.export.max_height));
-  let subtitles = $state(true);
+  // "track": a subtitle track the player draws; "burn": painted into the picture; "none"
+  let subtitles = $state<"track" | "burn" | "none">($project?.export.burn_subtitles ? "burn" : "track");
   let outDir = $state($project ? `${$project.path}/exports` : "");
   let encoders = $state<EncoderInfo[]>([]);
   const enc0 = $project?.export.encoder ?? "Auto";
@@ -63,13 +64,14 @@
     if (!p || !$session) return;
     const mh = maxHeight === "" ? null : Number(maxHeight);
     const enc = encoderChoice(encoder);
-    if (p.export.preset !== preset || p.export.max_height !== mh || JSON.stringify(p.export.encoder ?? "Auto") !== JSON.stringify(enc)) {
-      const r = await attempt(api.projectSettingsSet({ ...p.export, preset, max_height: mh, encoder: enc }));
+    const burn = subtitles === "burn";
+    if (p.export.preset !== preset || p.export.max_height !== mh || JSON.stringify(p.export.encoder ?? "Auto") !== JSON.stringify(enc) || (p.export.burn_subtitles ?? false) !== burn) {
+      const r = await attempt(api.projectSettingsSet({ ...p.export, preset, max_height: mh, encoder: enc, burn_subtitles: burn }));
       if (!r) return;
       project.set(r);
     }
     for (const o of OUTPUTS.filter((o) => chosen[o.key])) {
-      const id = await attempt(api.exportStart(o.kind, $session, outDir, subtitles));
+      const id = await attempt(api.exportStart(o.kind, $session, outDir, subtitles !== "none"));
       if (id) jobs.update((js) => [...js, { id, label: $t(o.key), fraction: 0, stage: "", state: "running", kind: "export" }]);
     }
   }
@@ -103,7 +105,13 @@
         {#each HEIGHTS as h (h)}<option value={String(h)}>{h}p</option>{/each}
       </select>
     </label>
-    <label><input type="checkbox" bind:checked={subtitles} /> {$t("export.burnSubtitles")}</label>
+    <label>{$t("export.subtitlesMode")}
+      <select bind:value={subtitles} data-testid="subtitles-mode">
+        <option value="track">{$t("export.subsTrack")}</option>
+        <option value="burn">{$t("export.subsBurn")}</option>
+        <option value="none">{$t("export.subsNone")}</option>
+      </select>
+    </label>
     <div class="row">
       <label for="outdir">{$t("export.folder")}</label>
       <input id="outdir" bind:value={outDir} />
