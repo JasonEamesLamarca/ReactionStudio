@@ -2,11 +2,13 @@
 mod bench;
 mod diag;
 mod live;
+mod models;
 mod project;
 mod work;
 
 use crate::{
-    AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, Out, ProjectCmd, SessionCmd, SubtitlesCmd,
+    AudioCmd, BenchmarkCmd, Cmd, Ctx, DevicesCmd, MediaCmd, ModelsCmd, Out, ProjectCmd, SessionCmd,
+    SubtitlesCmd,
 };
 use rs_core::time::Ns;
 use rs_core::{Error, Result};
@@ -83,16 +85,19 @@ pub fn run(cmd: Cmd, ctx: &Ctx) -> Result<Out> {
             project,
             session,
             model,
+            models_dir,
             language,
             download_model,
         } => work::transcribe(
             &project,
             session.as_deref(),
             &model,
+            models_dir.as_deref(),
             &language,
             download_model,
             ctx,
         ),
+        Cmd::Models { models_dir, cmd } => models::run(cmd, models_dir.as_deref(), ctx),
         Cmd::Subtitles {
             cmd:
                 SubtitlesCmd::Export {

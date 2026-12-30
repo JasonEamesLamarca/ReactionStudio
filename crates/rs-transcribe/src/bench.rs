@@ -77,6 +77,8 @@ pub fn measure(model: &Path, threads: u32, cancel: &CancelToken) -> Result<Speed
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelSpeed {
     pub name: String,
+    /// Accuracy order (higher is more accurate).
+    pub rank: u8,
     pub installed: bool,
     pub multilingual: bool,
     pub size_bytes: u64,
@@ -137,6 +139,7 @@ pub fn recommend(i: &Inputs) -> Recommendation {
             let speed = est.map(|e| e.0);
             ModelSpeed {
                 name: m.name.clone(),
+                rank: m.rank,
                 installed: i.installed.contains(&m.name),
                 multilingual: m.multilingual,
                 size_bytes: m.size_bytes,
@@ -149,7 +152,6 @@ pub fn recommend(i: &Inputs) -> Recommendation {
             }
         })
         .collect();
-    let rank = |n: &str| i.catalog.iter().find(|m| m.name == n).map_or(0, |m| m.rank);
     let candidates: Vec<&ModelSpeed> = models
         .iter()
         .filter(|m| m.multilingual != i.english && (!i.installed_only || m.installed))
@@ -157,8 +159,8 @@ pub fn recommend(i: &Inputs) -> Recommendation {
     let best = candidates
         .iter()
         .filter(|m| m.meets_target && m.fits_memory)
-        .max_by_key(|m| rank(&m.name));
-    let smallest = candidates.iter().min_by_key(|m| rank(&m.name));
+        .max_by_key(|m| m.rank);
+    let smallest = candidates.iter().min_by_key(|m| m.rank);
     let (recommended, reason) = match (best, smallest) {
         (Some(m), _) => (
             m.name.clone(),
@@ -196,6 +198,26 @@ pub fn recommend(i: &Inputs) -> Recommendation {
         threads: i.threads,
         memory_available: i.memory_available,
         models,
+    }
+}
+
+impl Recommendation {
+    /// The models of one language kind in order of preference: those that meet the target and fit
+    /// in memory, most accurate first, then the others, smallest first.
+    pub fn ranked(&self, english: bool) -> Vec<&ModelSpeed> {
+        let mut good: Vec<&ModelSpeed> = Vec::new();
+        let mut rest: Vec<&ModelSpeed> = Vec::new();
+        for m in self.models.iter().filter(|m| m.multilingual != english) {
+            if m.meets_target && m.fits_memory {
+                good.push(m);
+            } else {
+                rest.push(m);
+            }
+        }
+        good.sort_by_key(|m| std::cmp::Reverse(m.rank));
+        rest.sort_by_key(|m| m.rank);
+        good.extend(rest);
+        good
     }
 }
 
@@ -290,7 +312,7 @@ impl Default for SurveyOpts {
 }
 
 /// The recommendation for this computer and the models in `dir`. Installed models are verified
-/// (size and SHA-256) before they are measured; `note` is told which model is being measured.
+/// (size and SHA-256) before they are measured; `note` is told what is happening ("measuring base").
 pub fn survey(dir: &Path, o: &SurveyOpts, cancel: &CancelToken, note: &dyn Fn(&str)) -> Result<Recommendation> {
     let catalog = models::catalog();
     let installed = models::installed_names(dir);
@@ -303,7 +325,7 @@ pub fn survey(dir: &Path, o: &SurveyOpts, cancel: &CancelToken, note: &dyn Fn(&s
         let speed = match saved {
             Some(s) => Some(s),
             None if o.refresh || o.measure_missing => {
-                note(&m.name);
+                note(&format!("measuring {}", m.name));
                 let path = models::ensure_entry_with(m, dir, false, cancel)?;
                 let s = measure(&path, threads, cancel)?;
                 cache.put(m, threads, s);
@@ -329,6 +351,61 @@ pub fn survey(dir: &Path, o: &SurveyOpts, cancel: &CancelToken, note: &dyn Fn(&s
         english: o.english,
         installed_only: o.installed_only,
     }))
+}
+
+/// Install the model this computer should use and return the final recommendation, whose
+/// `recommended` model is installed and measured.
+///
+/// A model can only be measured once it is installed, so this goes step by step: with nothing
+/// installed the smallest model comes first; then the pick (from measurements and estimates) is
+/// installed and measured, until the pick is an installed model. With `from` (a folder of model
+/// files) only models present there or already installed are considered, and nothing is downloaded.
+pub fn install_recommended(
+    dir: &Path,
+    from: Option<&Path>,
+    o: &SurveyOpts,
+    cancel: &CancelToken,
+    note: &dyn Fn(&str),
+) -> Result<Recommendation> {
+    let o = SurveyOpts {
+        installed_only: false,
+        measure_missing: true,
+        ..*o
+    };
+    let mut refresh = o.refresh;
+    loop {
+        cancel.check()?;
+        let mut r = survey(dir, &SurveyOpts { refresh, ..o }, cancel, note)?;
+        refresh = false;
+        let mut pick = None;
+        for m in r.ranked(o.english) {
+            if m.installed || from.is_none_or(|f| models::available_in(&m.name, f).unwrap_or(false)) {
+                pick = Some(m.clone());
+                break;
+            }
+        }
+        let Some(pick) = pick else {
+            return Err(Error::InvalidInput(format!(
+                "no Whisper model is installed and {} holds none (expected files named ggml-<name>.bin)",
+                from.map(|f| f.display().to_string()).unwrap_or_default()
+            )));
+        };
+        if pick.installed {
+            if pick.name != r.recommended {
+                r.reason = format!(
+                    "'{}' is the best model available here ('{}' is not in the given folder)",
+                    pick.name, r.recommended
+                );
+                r.recommended = pick.name;
+            }
+            return Ok(r);
+        }
+        note(&format!("installing {}", pick.name));
+        match from {
+            Some(f) => models::install_from(&pick.name, f, dir)?,
+            None => models::ensure_model_with(&pick.name, dir, true, cancel)?,
+        };
+    }
 }
 
 #[cfg(test)]
@@ -413,6 +490,17 @@ mod tests {
         assert_eq!(r.recommended, "tiny");
         assert!(r.models.iter().all(|m| m.speed.is_none() && !m.measured && !m.meets_target));
         assert!(r.reason.contains("measured"), "{}", r.reason);
+    }
+
+    #[test]
+    fn ranked_prefers_accurate_then_small() {
+        let r = recommend(&inputs(&[("tiny", 9.0), ("base", 4.1), ("small", 1.3)], &[]));
+        let order: Vec<&str> = r.ranked(false).iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(order, ["base", "tiny", "small"]);
+        let order: Vec<&str> = r.ranked(true).iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(order, ["base.en", "tiny.en", "small.en"]);
+        let r = recommend(&inputs(&[], &[]));
+        assert_eq!(r.ranked(false)[0].name, "tiny");
     }
 
     #[test]
