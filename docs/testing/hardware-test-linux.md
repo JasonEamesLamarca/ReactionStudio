@@ -1,7 +1,7 @@
-# Hardware test on legion5 (Linux)
+# Hardware test on linux-laptop (Linux)
 
 First test of the Linux build on real hardware: built-in camera, built-in microphone, real sound
-output. legion5 runs Pop!_OS 26.04 (x86-64). Allow about 45 minutes. Close heavy apps first: the
+output. linux-laptop runs Pop!_OS 26.04 (x86-64). Allow about 45 minutes. Close heavy apps first: the
 laptop had about 3.3 GB of free memory when last measured.
 
 The test only installs the app and writes into one report folder in your home. It changes nothing

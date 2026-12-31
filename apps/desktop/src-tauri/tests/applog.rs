@@ -1,4 +1,4 @@
-//! The app log file (owner, 2026-12-17: there was no log to read when jasonyoga failed).
+//! The app log file (owner, 2026-12-17: there was no log to read when winarm-laptop failed).
 use rs_app::applog::{Log, utc_stamp};
 
 #[test]

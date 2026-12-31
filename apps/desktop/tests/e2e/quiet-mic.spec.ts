@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { calls, emit, mockTauri, openDemo, status } from "./mock";
 
-// On jasonyoga the microphone peaked near -45 dB: speech was too quiet to be found.
+// On winarm-laptop the microphone peaked near -45 dB: speech was too quiet to be found.
 test("a microphone below -40 dB for 5 s while recording gets a warning that goes when the level recovers", async ({ page }) => {
   await page.clock.install();
   await mockTauri(page);

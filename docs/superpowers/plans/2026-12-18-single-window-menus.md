@@ -6,9 +6,9 @@
 native File / Edit / View / Record / Jobs / Options / Help menu bar, and add the audio mixer that spec §9
 and §16 require ("interactive audio mixer … separate original, commentary and mixed audio level controls").
 
-**Why:** owner feedback on legion5 (2026-12-17): "I would like a single interface with all options instead
+**Why:** owner feedback on linux-laptop (2026-12-17): "I would like a single interface with all options instead
 of different screens (project/studio/export/settings). Perhaps a drop down menu from the top using the
-traditional File/edit/view/jobs/options menu structure." On jasonyoga: "the user interface is not user
+traditional File/edit/view/jobs/options menu structure." On winarm-laptop: "the user interface is not user
 friendly", and "making a reaction video easy by default but allowing to finetune with full control of all
 parameters and options". On 2026-12-18 the owner asked to go ahead without the planned design session
 ("proceed with all the list of changes … update the application end to end to cover all new requirements").

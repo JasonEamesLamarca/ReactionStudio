@@ -136,7 +136,7 @@ fn offline_after_install() {
     assert!(ensure_model("../../etc/passwd", tmp.path(), true).is_err());
 }
 
-/// A quiet laptop microphone (the jasonyoga recording peaked near -25 dBFS, mean -50 dB): the
+/// A quiet laptop microphone (the winarm-laptop recording peaked near -25 dBFS, mean -50 dB): the
 /// speech is 36 dB below espeak's level, over a faint noise floor, and is still transcribed.
 #[test]
 fn transcribes_quiet_speech() {

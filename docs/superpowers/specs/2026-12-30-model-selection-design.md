@@ -7,7 +7,7 @@ Spec: §11 "Provide model selection based on available hardware, memory and desi
 ## Intent
 
 ReactionStudio works out by itself which Whisper model suits the computer it runs on, and makes
-getting that model onto the machine a single step, with or without internet. Reason: on VS02
+getting that model onto the machine a single step, with or without internet. Reason: on test-pc
 (i7-3770) `small` took 47 s for an 8 s recording while `base` took 5 s; nobody should have to find
 that out by hand, and the models were installed there with `curl`.
 
@@ -47,7 +47,7 @@ plays and fits in memory.**
 ## Approaches considered
 
 1. **Guess from hardware facts** (processor flags, cores, memory). Instant, needs no model. Rejected
-   as the main method: VS02 showed the processor name predicts speed badly; it would be a guess.
+   as the main method: test-pc showed the processor name predicts speed badly; it would be a guess.
 2. **Transcribe a bundled speech clip.** Most faithful. Rejected: needs an audio file in the repo and
    in every package, against the project rule.
 3. **Measure the engine directly (chosen).** Load the model, time the encoder on one 30 s window and
@@ -109,5 +109,5 @@ exports). Strings in en, es, ca, fr.
 ## Verification before merge
 
 Linux lab: workspace tests, fmt, clippy, Playwright. Windows lab: workspace tests for the touched
-crates. VS02: `models recommend`, `models install --from`, `transcribe --model auto` on real
+crates. test-pc: `models recommend`, `models install --from`, `transcribe --model auto` on real
 hardware, compared with the times measured there on 2026-12-30.

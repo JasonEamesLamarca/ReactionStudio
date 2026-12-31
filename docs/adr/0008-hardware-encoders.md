@@ -36,7 +36,7 @@ Until Plan 4 our FFmpeg builds (ADR-0001, ADR-0007) had no hardware encoders. Th
   320×240 at 30 fps into at least one packet (`rs_media::hwenc::probe`, cached per process).
   `h264_mf` runs with `hw_encoding=1` (FFmpeg's option "Force hardware encoding"), so Windows'
   software H.264 MFT never counts as hardware. Media Foundation is fed NV12 whenever FFmpeg offers
-  it (Plan 4d): FFmpeg's `h264_mf` lists yuv420p as well, but jasonyoga's Qualcomm hardware MFT
+  it (Plan 4d): FFmpeg's `h264_mf` lists yuv420p as well, but winarm-laptop's Qualcomm hardware MFT
   accepts NV12 and P010 only, and with yuv420p the probe failed with "format negotiation failed
   (1/0)" (seen with `RS_FFMPEG_LOG=verbose`). Other hardware encoders keep yuv420p when offered.
 - **Quality rule:** hardware encoders get a bit rate, not a CRF: target `w*h*fps*0.1` bit/s
@@ -51,5 +51,5 @@ Until Plan 4 our FFmpeg builds (ADR-0001, ADR-0007) had no hardware encoders. Th
 ## Consequences
 - The lab can prove only that the encoders are compiled in, that the probe reports them unusable
   without a GPU, and that every fallback path produces a valid file. Real hardware encoding is first
-  proven on legion5 (NVENC on the RTX 5060, VA-API on the AMD iGPU) and jasonyoga (Media Foundation).
+  proven on linux-laptop (NVENC on the RTX 5060, VA-API on the AMD iGPU) and winarm-laptop (Media Foundation).
 - The `.deb` gains a dependency on libva; the AppImage bundles libva (it loads the system's driver).

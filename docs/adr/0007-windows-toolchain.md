@@ -40,7 +40,7 @@ no ARM64 Windows machine in the lab.
   Windows targets; the cmake and cc crates follow it), so the packages need no Visual C++
   Redistributable, which a per-user install could not install without administrator rights.
   `scripts/package-windows.ps1` fails if any binary still imports them.
-- ARM64 binaries are built and checked statically only; they first run on jasonyoga.
+- ARM64 binaries are built and checked statically only; they first run on winarm-laptop.
 
 ## Evidence (lab, 2026-12-16)
 - FFmpeg cross-builds for x86_64 and aarch64: exit 0. `llvm-objdump -f` gives `coff-x86-64` and

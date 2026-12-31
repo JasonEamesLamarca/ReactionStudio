@@ -110,9 +110,9 @@
 
 - [ ] Step 1: Playwright tests: choosing Automatic calls `settings_set` with `transcribe_model: "auto"`; the recommendation line shows the mocked `base` and `4.1`; Install calls `model_install` with `base` and disappears after `job://done`; with `auto`, stopping a recording calls `transcribe_start` with `model: "auto"`. Fail → implement → pass; unit tests (`i18n.test.ts` key parity) pass. Commit, push.
 
-### Task 7: Documents, gates, VS02
+### Task 7: Documents, gates, test-pc
 
 - [ ] Step 1: `README.md` (commands), `PLATFORM_SUPPORT.md` (how the model is chosen), `docs/plan/STATUS.md` (row with the calibration table and results).
 - [ ] Step 2: Linux lab gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, Playwright, unit tests, packaging with its three checks.
 - [ ] Step 3: Windows lab: `cargo test` for `rs-transcribe`, `rs-cli`, the app crate.
-- [ ] Step 4: VS02 with the new `.deb`: `models list`, `models recommend --refresh --json`, `models install tiny --from <folder>` into a temporary `--models-dir`, a simulated session with the lab's speech file, `transcribe --model auto`; compare predicted and real time per model. Report PASS/FAIL per item.
+- [ ] Step 4: test-pc with the new `.deb`: `models list`, `models recommend --refresh --json`, `models install tiny --from <folder>` into a temporary `--models-dir`, a simulated session with the lab's speech file, `transcribe --model auto`; compare predicted and real time per model. Report PASS/FAIL per item.

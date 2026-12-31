@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A headless Rust engine and `reactionstudio` CLI that records a deterministic (simulated-device) reaction session against a source video and exports `reaction.mp4` and `combined.mp4`. `combined.mp4` has a PiP overlay, exactly three audio tracks with the third as default, and local Whisper subtitles. Everything is verified by automated tests in a VS04 Linux lab environment.
+**Goal:** A headless Rust engine and `reactionstudio` CLI that records a deterministic (simulated-device) reaction session against a source video and exports `reaction.mp4` and `combined.mp4`. `combined.mp4` has a PiP overlay, exactly three audio tracks with the third as default, and local Whisper subtitles. Everything is verified by automated tests in a lab-host Linux lab environment.
 
 **Architecture:** A Cargo workspace of small crates. The session **event journal** (JSONL, monotonic session clock) is the single source of truth. A pure function turns it into a **composite timeline** (play / freeze segments). Exports read the original files and the timeline; they never depend on matching durations. FFmpeg is used in-process through `ffmpeg-next` (no shell commands). Devices sit behind traits. Plan 1 implements simulated devices on a virtual clock; real cameras, microphones and the Tauri UI are Plan 2.
 
@@ -12,9 +12,9 @@
 
 ## Where and how work runs
 
-- All work happens in one lab environment: profile `linux`, project `reactionstudio`, created through the `gproxmox` MCP. The git working copy lives at `/work/ReactionStudio` inside it. No builds run on the VS04 host or on the laptops.
-- **Sync:** after each task, `git bundle create /tmp/rs.bundle main` in the environment, `transfer_file` download, then `git pull /path/rs.bundle main` into `/rpi/Projects/ReactionStudio`. Push to the private GitHub repo freely (owner OK, 2026-12-15); the lab env is the working copy and pushes to GitHub, the share copy pulls.
-- Use the lab caches: apt `http://192.168.47.215:3142`, cargo `:8082`, npm `:4873`.
+- All work happens in one lab environment: profile `linux`, project `reactionstudio`, created through the lab MCP. The git working copy lives at `/work/ReactionStudio` inside it. No builds run on the lab-host host or on the laptops.
+- **Sync:** after each task, `git bundle create /tmp/rs.bundle main` in the environment, `transfer_file` download, then `git pull /path/rs.bundle main` into `<host-share>/ReactionStudio`. Push to the private GitHub repo freely (owner OK, 2026-12-15); the lab env is the working copy and pushes to GitHub, the share copy pulls.
+- Use the lab caches: apt `http://<lab-cache>:3142`, cargo `:8082`, npm `:4873`.
 - Every "Run" line below runs inside the environment through `execute_command`, with cwd `/work/ReactionStudio`.
 
 ## Global Constraints
@@ -344,6 +344,6 @@
 
 ## What comes after this plan (separate plans, written when Plan 1 is done)
 
-- **Plan 2 — Live capture and desktop app (Linux + Windows):** real camera (V4L2/PipeWire; Media Foundation), real mic (cpal: PipeWire/ALSA, WASAPI), echo cancellation (`webrtc-audio-processing`, playback signal as reference), on-screen playback through a GPU surface (no frames over IPC), Tauri 2 UI (load, preview, record, PiP editor, export, en/es/ca/fr strings), remaining PiP styles, Windows x64 and ARM64 builds in the lab Windows VM. Ends with a **short hardware test session on legion5 and jasonyoga** (asked for first).
+- **Plan 2 — Live capture and desktop app (Linux + Windows):** real camera (V4L2/PipeWire; Media Foundation), real mic (cpal: PipeWire/ALSA, WASAPI), echo cancellation (`webrtc-audio-processing`, playback signal as reference), on-screen playback through a GPU surface (no frames over IPC), Tauri 2 UI (load, preview, record, PiP editor, export, en/es/ca/fr strings), remaining PiP styles, Windows x64 and ARM64 builds in the lab Windows VM. Ends with a **short hardware test session on linux-laptop and winarm-laptop** (asked for first).
 - **Plan 3 — Project features and reliability:** subtitle editor, crash recovery UI, hardware encoder probing (NVENC/VA-API/MF), disk-space and device-loss handling, 2-hour soak test.
 - **Plan 4 — macOS/Android/iOS, packaging, CI, docs, licence inventory/SBOM, publication.**

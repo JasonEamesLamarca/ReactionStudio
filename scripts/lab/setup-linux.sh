@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent dev setup for a VS04 lab `linux` environment (Debian/Ubuntu).
+# Idempotent dev setup for a lab `linux` environment (Debian/Ubuntu).
 # Package caches are configured by the lab at provision time (env vars / apt proxy); nothing is hard-coded here.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add six things to the desktop app (Linux, Windows x64/ARM64), proven in the lab and ready for the legion5 and jasonyoga hardware tests:
+**Goal:** Add six things to the desktop app (Linux, Windows x64/ARM64), proven in the lab and ready for the linux-laptop and winarm-laptop hardware tests:
 - styled and side-by-side picture-in-picture on export;
 - a subtitle editor with styling and ASS output;
 - duplicate, archive and restore for projects;
@@ -35,15 +35,15 @@ Exact versions are pinned in Task 0 and recorded in the ledger.
 ## Where and how work runs
 
 - **Branch:** `plan4-editors-hwenc-soak`. Write on the host share, commit and push; the lab pulls.
-- **Linux lab LXC** `env-01M9XW9BVNZ0JR1VJFC8NXNRSN` (`/work/ReactionStudio`, logs `/work/logs`):
+- **Linux lab LXC** `<linux-lab-env>` (`/work/ReactionStudio`, logs `/work/logs`):
   - run `. /etc/profile.d/rs-ffmpeg.sh` first;
   - the disk is 92 % full: run `cargo clean -p` for stale crates, or delete `/work/win-ffmpeg/*/build`, before the FFmpeg rebuild.
-- **Windows lab VM** `env-01M9ZEWFT8MJ67JQPSWQNJXZSY` (`C:\work\ReactionStudio`, `CARGO_TARGET_DIR=C:\work\target`):
+- **Windows lab VM** `<windows-lab-env>` (`C:\work\ReactionStudio`, `CARGO_TARGET_DIR=C:\work\target`):
   - run `. .\scripts\windows\env.ps1 -Arch x86_64` first;
   - in job scripts, never set `$ErrorActionPreference='Stop'` around native tools;
   - GUI checks need the desktop helper enabled again (`gpx-desktop.ps1 -Action Enable`), and it is disabled at the end.
-- **The lab has no GPU:** hardware encoders are compiled, probed and shown "not usable" there. They are proven only on legion5 (NVENC on the RTX 5060, VA-API on the AMD iGPU) and on jasonyoga (Media Foundation), in the hardware-test step after this plan, with the owner's go-ahead.
-- **Getting files out of the lab:** `transfer_file store=true`, then `artifact-get` on control01 through the MCP wrapper (memory: lab-to-laptop-file-path).
+- **The lab has no GPU:** hardware encoders are compiled, probed and shown "not usable" there. They are proven only on linux-laptop (NVENC on the RTX 5060, VA-API on the AMD iGPU) and on winarm-laptop (Media Foundation), in the hardware-test step after this plan, with the owner's go-ahead.
+- **Getting files out of the lab:** `transfer_file store=true`, then `artifact-get` on the lab control machine.
 
 ## Global Constraints
 
@@ -317,7 +317,7 @@ Exact versions are pinned in Task 0 and recorded in the ledger.
 ### Task 6: Packages, hardware checklists, status
 
 **Files:**
-- Modify: `docs/testing/hardware-test-legion5.md` and `hardware-test-jasonyoga.md` (encoder checks; styled PiP; subtitle editor; archive round trip; a 2-hour soak with real devices as an optional step), `scripts/hw-test-linux.sh` and `scripts/hw-test-windows.ps1` (report `hw_encoders` and one render with `--encoder auto`, checking that `report.encoder` is the first usable hardware encoder), `docs/plan/STATUS.md`, `docs/plan/EXECUTION_PLAN.md` §6, `PLATFORM_SUPPORT.md`, `README.md` (feature list)
+- Modify: `docs/testing/hardware-test-linux.md` and `hardware-test-windows.md` (encoder checks; styled PiP; subtitle editor; archive round trip; a 2-hour soak with real devices as an optional step), `scripts/hw-test-linux.sh` and `scripts/hw-test-windows.ps1` (report `hw_encoders` and one render with `--encoder auto`, checking that `report.encoder` is the first usable hardware encoder), `docs/plan/STATUS.md`, `docs/plan/EXECUTION_PLAN.md` §6, `PLATFORM_SUPPORT.md`, `README.md` (feature list)
 - Test: `scripts/tests/hw-test-windows.Tests.ps1` and the Linux hw-test-script test still pass.
 
 - [ ] **Step 1:** Rebuild the `.deb`, the AppImage, and the x64 and ARM64 setup and portable packages. Run the package checks (Linux deps now include libva). Record the sizes and sha256 values in STATUS.

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The Plan 2 desktop app builds, runs and is packaged on Windows x64 and Windows ARM64. Everything is verified in the VS04 Windows lab VM with test devices, and the app ships as a per-user installer and a portable ZIP, ready for the jasonyoga hardware test.
+**Goal:** The Plan 2 desktop app builds, runs and is packaged on Windows x64 and Windows ARM64. Everything is verified in the lab-host Windows lab VM with test devices, and the app ships as a per-user installer and a portable ZIP, ready for the winarm-laptop hardware test.
 
 **Architecture:** The same crates and UI as Plan 2. Platform code goes behind the interfaces that already exist:
 - **Stage:** `Stage::attach` adds a child HWND that Rust paints with GDI (ADR-0005).
@@ -31,7 +31,7 @@ Exact versions are pinned in Task 0 and recorded in the ledger.
 
 - **Branch:** `plan3-windows-desktop`.
 - **Writing:** on the host share, then commit and push. The lab never runs `git stash`.
-- **Linux lab LXC** `env-01M9XW9BVNZ0JR1VJFC8NXNRSN` (`/work/ReactionStudio`):
+- **Linux lab LXC** `<linux-lab-env>` (`/work/ReactionStudio`):
   - runs the Linux gates;
   - cross-builds FFmpeg for Windows into `/work/win-ffmpeg/<arch>`, packed as `ffmpeg-win-<arch>.zip`.
 - **Windows lab VM** `rs-win` (`windows` profile; 6 vCPU / 12 GiB; MSVC, Windows SDK, git, node, rust):
@@ -39,8 +39,8 @@ Exact versions are pinned in Task 0 and recorded in the ledger.
   - FFmpeg is unpacked to `C:\work\ffmpeg\<arch>`;
   - commands go through `execute_powershell`; GUI checks use `desktop=true`.
   - Files move between the two environments as stored lab artefacts (`transfer_file`), never through the host share.
-- **ARM64:** cross-compiled in the x64 VM. The lab has no ARM64 Windows, so ARM64 is built, packaged and checked statically (PE machine type, dependencies) only. It runs for the first time on jasonyoga.
-- **Laptops:** only after a functional build, with the owner's go-ahead. jasonyoga is non-admin: no installs that need elevation.
+- **ARM64:** cross-compiled in the x64 VM. The lab has no ARM64 Windows, so ARM64 is built, packaged and checked statically (PE machine type, dependencies) only. It runs for the first time on winarm-laptop.
+- **Laptops:** only after a functional build, with the owner's go-ahead. winarm-laptop is non-admin: no installs that need elevation.
 
 ## Global Constraints
 
@@ -54,10 +54,10 @@ Exact versions are pinned in Task 0 and recorded in the ledger.
   - UI strings only in the en/es/ca/fr locale files.
 - The FFmpeg build is the one in `scripts/ffmpeg-sources.sha256` (same versions and configure flags as Linux: `--enable-gpl`, libx264, no `--enable-nonfree`). Its source list ships in both packages.
 - Builds need no paid signing certificate or developer account (§21). Packages are unsigned; README and the checklist explain the SmartScreen warning.
-- The installer installs per user (no administrator rights), because jasonyoga is non-admin. The portable ZIP runs without installing.
+- The installer installs per user (no administrator rights), because winarm-laptop is non-admin. The portable ZIP runs without installing.
 - Windows network paths (`\\server\share\…` and `\\?\UNC\…`) are refused for sources and projects with the message "network paths are not supported; copy the file to this computer first" (owner default, 2026-12-16).
 - Linux behaviour does not change. Plan 2's Linux gates run unchanged at the end of every task that touches shared code.
-- No physical camera or microphone in the lab: real-device behaviour is "simulated-tested" until jasonyoga (§20).
+- No physical camera or microphone in the lab: real-device behaviour is "simulated-tested" until winarm-laptop (§20).
 
 ## Review Focus
 
@@ -243,10 +243,10 @@ Exact versions are pinned in Task 0 and recorded in the ledger.
 - [ ] **Step 4:** Linux: WebDriver 3/3 unchanged.
 - [ ] **Step 5:** Commit `test: Windows end-to-end session`.
 
-### Task 7: jasonyoga hardware test kit and docs
+### Task 7: winarm-laptop hardware test kit and docs
 
 **Files:**
-- Create: `scripts/hw-test-windows.ps1`, `docs/testing/hardware-test-jasonyoga.md`
+- Create: `scripts/hw-test-windows.ps1`, `docs/testing/hardware-test-windows.md`
 - Modify: `docs/plan/STATUS.md`, `PLATFORM_SUPPORT.md`, `docs/plan/EXECUTION_PLAN.md` (plan list), `scripts/lab/setup-windows.ps1` (final)
 - Test: `scripts/tests/hw-test-windows.Tests.ps1` (a stub CLI that reports a capture warning must produce FAIL and exit 1; the same idea as `hw-test-script.sh`)
 

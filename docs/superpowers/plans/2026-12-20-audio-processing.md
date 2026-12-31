@@ -29,7 +29,7 @@ for FFTs, Svelte 5 (AudioMixer, ControlBar), Playwright with the IPC mock, vites
   voice + ducked original, normalised and limited.
 - `mic.mkv` and the source video are never modified.
 - Every processing stage can be switched off; with everything off the voice is bit-identical to today.
-- All builds and tests in the VS04 lab (Linux LXC, then Windows VM); laptops only for later hardware
+- All builds and tests in the lab (Linux LXC, then Windows VM); laptops only for later hardware
   tests. Echo cancellation with real speakers is **not tested on hardware** until the owner's session.
 - Strings in en/es/ca/fr; keyboard and screen-reader accessible (axe test stays green).
 - Old `project.json` files (no `voice` key) must load with the defaults.

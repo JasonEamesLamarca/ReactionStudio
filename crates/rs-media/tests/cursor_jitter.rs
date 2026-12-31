@@ -78,7 +78,7 @@ fn ms_truncated_camera_times_pick_each_frame_once() {
     );
 }
 
-/// A camera slower than its nominal rate (jasonyoga: ~21 fps at 30 nominal) keeps its own times.
+/// A camera slower than its nominal rate (winarm-laptop: ~21 fps at 30 nominal) keeps its own times.
 #[test]
 fn camera_off_its_nominal_rate_keeps_raw_times() {
     let tmp = tempfile::tempdir().unwrap();

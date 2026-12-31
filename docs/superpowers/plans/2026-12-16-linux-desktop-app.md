@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A Linux desktop app on Tauri 2. A user opens a video and watches it with full playback controls. At the same time the app records their real camera and microphone. The user can pause, seek and change speed, then export `reaction.mp4` and `combined.mp4` (PiP, 3 audio tracks, subtitles) from the same engine as Plan 1. Everything is verified in the VS04 lab with test devices, and the app ships as a build ready for the legion5 hardware test.
+**Goal:** A Linux desktop app on Tauri 2. A user opens a video and watches it with full playback controls. At the same time the app records their real camera and microphone. The user can pause, seek and change speed, then export `reaction.mp4` and `combined.mp4` (PiP, 3 audio tracks, subtitles) from the same engine as Plan 1. Everything is verified in the lab with test devices, and the app ships as a build ready for the linux-laptop hardware test.
 
 **Architecture:** A Rust playback engine (`rs-player`) decodes with FFmpeg and runs on an audio-master clock. Video frames go into a shared "latest frame" slot. Rust paints that slot onto a **native GTK drawing area** in the Tauri window. The webview never sees a frame (§3); it only receives small JSON status events. Real capture (`rs-capture`) implements Plan 1's `VideoCapture` / `AudioCapture` traits: the camera through FFmpeg `libavdevice` (v4l2; lavfi as the lab test device), the microphone through `cpal` (ALSA). A new `LiveSession` in `rs-session` records the captures and writes the player's events to the journal on the session clock. Export, transcription and subtitles are reused unchanged. Windows, the laptop runs and the full Phase 2 editors are Plan 3.
 
@@ -12,9 +12,9 @@
 
 ## Where and how work runs
 
-- Same as Plan 1: write on the host share, commit, then push branch `plan2-linux-desktop`. The lab env `env-01M9XW9BVNZ0JR1VJFC8NXNRSN` (`/work/ReactionStudio`) pulls with `--ff-only`, builds, tests and pushes fmt/lockfile commits. The host pulls them back. Never `git stash` in the lab.
+- Same as Plan 1: write on the host share, commit, then push branch `plan2-linux-desktop`. The lab env `<linux-lab-env>` (`/work/ReactionStudio`) pulls with `--ff-only`, builds, tests and pushes fmt/lockfile commits. The host pulls them back. Never `git stash` in the lab.
 - In the lab, run `. /etc/profile.d/rs-ffmpeg.sh` before every cargo command. GUI tests run under `xvfb-run -a`.
-- npm uses the lab cache `http://192.168.47.215:4873`. Keep `node_modules/` and `target/` in the lab only.
+- npm uses the lab cache `http://<lab-cache>:4873`. Keep `node_modules/` and `target/` in the lab only.
 
 ## Global Constraints
 
@@ -25,7 +25,7 @@
 - Recording integrity before preview (§19): a slow preview drops preview frames; it never blocks capture or the writer.
 - UI strings live in locale files `en`, `es`, `ca`, `fr` (§16). No string literals in components except keys.
 - Original-source paths: local paths only. Windows network paths (`\\server\share`) are refused (owner default, 2026-12-16; enforced in Plan 3 with the Windows build).
-- No physical camera exists in the lab. Real-hardware behaviour is reported as "simulated-tested" until the legion5 run (§20).
+- No physical camera exists in the lab. Real-hardware behaviour is reported as "simulated-tested" until the linux-laptop run (§20).
 
 ## Review Focus
 
@@ -174,7 +174,7 @@ Expected decision: embedded GTK drawing area on Linux. Plan 3 adds Windows (a ch
 
 **Interfaces:**
 - `reactionstudio devices list [--json]` → `{"cameras":[CameraInfo], "mics":[MicInfo]}`.
-- `reactionstudio session record <project> --live --duration <s> [--camera <id>|--camera test] [--mic <id>|--mic default] [--script <events.json>]`. Headless: the player runs with `NullOutput` on the session clock and a null slot. Script events (same format as Plan 1 `Script`) are fed to the player at their times; without a script it simply plays. This is the entry point for the legion5 hardware test.
+- `reactionstudio session record <project> --live --duration <s> [--camera <id>|--camera test] [--mic <id>|--mic default] [--script <events.json>]`. Headless: the player runs with `NullOutput` on the session clock and a null slot. Script events (same format as Plan 1 `Script`) are fed to the player at their times; without a script it simply plays. This is the entry point for the linux-laptop hardware test.
 - `reactionstudio benchmark render [--minutes 2]` → the Plan 1 bench logic moved into the CLI. Output is JSON `{realtime_factor, peak_rss_mib, ...}`.
 
 - [ ] **Step 1: Failing tests** in `crates/rs-cli/tests/cli.rs`: `devices_list_json` (valid JSON, arrays present); `live_record_test_devices` (`--live --duration 3 --camera test --mic rs_test` with the ALSA test config, followed by `render`: both MP4s exist and combined has 3 audio tracks); `benchmark_small` (`--minutes 0.1` prints JSON with `realtime_factor > 0`).
@@ -260,15 +260,15 @@ Expected decision: embedded GTK drawing area on Linux. Plan 3 adds Windows (a ch
 ### Task 9: Packaging, hardware test kit, docs
 
 **Files:**
-- Create: `docs/testing/hardware-test-legion5.md` (step-by-step checklist: install the .deb, `reactionstudio devices list`, a 60 s CLI live recording, a 10-minute UI session with pauses, seeks and a 2× section, export, sync check, then the report template), `scripts/hw-test-linux.sh` (non-destructive: runs the CLI checks and writes a report folder with JSON outputs and ffprobe results; never deletes anything outside its own output folder), `docs/adr/0006-capture-backends.md` (libavdevice camera, cpal mic: why, and what Windows and macOS use in Plan 3)
+- Create: `docs/testing/hardware-test-linux.md` (step-by-step checklist: install the .deb, `reactionstudio devices list`, a 60 s CLI live recording, a 10-minute UI session with pauses, seeks and a 2× section, export, sync check, then the report template), `scripts/hw-test-linux.sh` (non-destructive: runs the CLI checks and writes a report folder with JSON outputs and ffprobe results; never deletes anything outside its own output folder), `docs/adr/0006-capture-backends.md` (libavdevice camera, cpal mic: why, and what Windows and macOS use in Plan 3)
 - Modify: `PLATFORM_SUPPORT.md`, `docs/plan/STATUS.md`, `README.md` (build-and-run section for the Linux app)
 
 - [ ] **Step 1:** Run `npx tauri build` in the lab. Expected: `.deb` and `.AppImage` exist. Record their sizes and SHA-256.
 - [ ] **Step 2:** Run `scripts/hw-test-linux.sh` in the lab with `--test-devices`. Expected: report folder with all checks PASS. This checks the script itself, not hardware.
-- [ ] **Step 3:** Commit and push the docs and scripts. Do not copy builds to the laptops: the legion5 run needs the owner's go-ahead (CLAUDE.md, laptops are test-only).
+- [ ] **Step 3:** Commit and push the docs and scripts. Do not copy builds to the laptops: the linux-laptop run needs the owner's go-ahead (CLAUDE.md, laptops are test-only).
 
 ## After the last task
 
 - Full gates: `cargo test --workspace`, clippy `-D warnings`, `cargo fmt --check`, `cargo deny check`, `npm test`, Playwright, and the e2e spec. Each is run and its output read.
 - Final whole-branch review by a fresh reviewer, then one fix pass, then open a PR to `main`.
-- Then stop once and ask the owner two things together: may the PR be merged (merging needs their word each time), and may the legion5 hardware test go ahead.
+- Then stop once and ask the owner two things together: may the PR be merged (merging needs their word each time), and may the linux-laptop hardware test go ahead.

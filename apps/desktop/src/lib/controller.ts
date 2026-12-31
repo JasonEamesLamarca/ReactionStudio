@@ -52,7 +52,7 @@ export async function chooseProjectsFolder() {
 export function showError(e: unknown) {
   const code = toApiError(e).code;
   if (code === "folder_blocked") {
-    // Windows Controlled folder access guards Videos and Documents (seen on jasonyoga, 2026-12-17)
+    // Windows Controlled folder access guards Videos and Documents (seen on winarm-laptop, 2026-12-17)
     banner.set({
       titleKey: onWindows() ? "error.folder_blocked_windows" : "error.folder_blocked",
       detail: toApiError(e).message,

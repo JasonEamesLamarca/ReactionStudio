@@ -1,4 +1,4 @@
-# Plan 4b: fixes from the first hardware sessions (legion5, jasonyoga)
+# Plan 4b: fixes from the first hardware sessions (linux-laptop, winarm-laptop)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Steps use `- [ ]`.
 
@@ -93,7 +93,7 @@ and their stub tests, `docs/adr/0009-audio-track-order.md`, docs naming "track 3
 
 **Files:** `settings.rs` (`projects_dir: Option<PathBuf>`), `commands/project.rs` (`new_folder`),
 `state.rs` (error mapping), `Settings.svelte`, `ErrorBanner.svelte`, i18n,
-`docs/testing/hardware-test-jasonyoga.md`, `PLATFORM_SUPPORT.md`.
+`docs/testing/hardware-test-windows.md`, `PLATFORM_SUPPORT.md`.
 
 - [ ] Tests (RED): `project_create_uses_projects_dir_setting`; `access_denied_maps_to_folder_blocked`
   (an `io::Error` with raw OS error 5 on Windows / `PermissionDenied` elsewhere, while creating a
@@ -151,9 +151,9 @@ file `<data_dir>/logs/reactionstudio.log`, rotated to `.1` above 5 MiB.
 
 ### Task 11: Verify and ship to the laptops
 
-- [ ] Lab: all Plan 4 Task 6 gates on Linux and Windows; the jasonyoga recording (lab copy, not
+- [ ] Lab: all Plan 4 Task 6 gates on Linux and Windows; the winarm-laptop recording (lab copy, not
   committed) transcribes to ≥ 1 segment with the new code.
-- [ ] Packages: `.deb` (legion5), ARM64 setup + ZIP (jasonyoga); copy, check hashes.
+- [ ] Packages: `.deb` (linux-laptop), ARM64 setup + ZIP (winarm-laptop); copy, check hashes.
 - [ ] Ledger, STATUS, then the Plan 4 PR (Plan 4 + 4b together).
 
 Out of scope here (owner, 2026-12-17): the single-window menu interface, designed with the owner first.

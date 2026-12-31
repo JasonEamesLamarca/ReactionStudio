@@ -19,14 +19,14 @@ remembered; View → Video only (F); floating toolbox later (not in this plan); 
 - Raw video frames never go through the Tauri JS IPC (spec §3).
 - Original media files are never modified (spec §14).
 - GPL-3.0-or-later; no new non-allowlisted dependencies (ADR-0002).
-- All builds and tests in VS04 lab environments; laptops only for short hardware checks.
+- All builds and tests in lab environments; laptops only for short hardware checks.
 
 ## Review Focus
 - A window too short for bar + drawer: the stage keeps a minimum height (180 px) and the drawer scrolls.
 - HiDPI (Windows 150 %): the webview height sent from JS (CSS px) is converted to physical px on Windows only.
 - Dialogs and the start page still hide the stage and give the webview the whole window.
 - Recording with the drawer closed: REC state, timer and quiet-mic warning stay visible in the bar.
-- A camera slower than its nominal rate (jasonyoga ~21 fps at 30 nominal): smoothing must fall back to raw times.
+- A camera slower than its nominal rate (winarm-laptop ~21 fps at 30 nominal): smoothing must fall back to raw times.
 
 ---
 
@@ -58,7 +58,7 @@ remembered; View → Video only (F); floating toolbox later (not in this plan); 
 ### Task 4: Windows lab desktop and UI gates
 - [ ] gpx-ui autologon (done 2026-12-19, verified session 1). Run the stage self-test, install test and WebDriver run.
 
-### Task 5: h264_mf on ARM64 (jasonyoga, over SSH, short runs)
+### Task 5: h264_mf on ARM64 (winarm-laptop, over SSH, short runs)
 - [ ] Probe with the CLI's FFmpeg; find the failing option; fix only if the cause is clear, else record it.
 
 ### Task 6: gates, packages, docs, PR, merge, laptops

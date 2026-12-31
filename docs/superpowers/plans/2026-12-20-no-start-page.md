@@ -7,7 +7,7 @@
 is empty. Local `main` is behind `origin/main` (needs a fast-forward). No open PRs. No CI workflows yet.
 
 Open, not done (from `docs/plan/STATUS.md`):
-- Hardware: desktop app never run by a person on legion5/jasonyoga (CLI only). Owner: **not now**.
+- Hardware: desktop app never run by a person on linux-laptop/winarm-laptop (CLI only). Owner: **not now**.
 - §9 audio processing: no AEC, noise suppression, HPF, EQ, compressor, clipping detection; no live mix preview.
 - Burned-in subtitles, H.265/AV1, live transcription, floating toolbox, 4 minor Plan 4d review items.
 - Plan 5: macOS (needs app menu + Edit items, review I-5), Android, iOS, CI, release, publication.
@@ -32,7 +32,7 @@ list, `apps/desktop/src/lib/views/Welcome.svelte`) goes. Decisions taken:
 ## Approach
 
 Branch `plan4e-no-start-page` from up-to-date `main`. TDD per task (test RED first), all builds and
-tests in the VS04 lab (`vs04-lab` skill, project `reactionstudio`), Linux first, then Windows.
+tests in the lab (lab skill, project `reactionstudio`), Linux first, then Windows.
 
 ### Task 0 — housekeeping
 - Fast-forward local `main`; branch from it.
@@ -106,5 +106,5 @@ tests in the VS04 lab (`vs04-lab` skill, project `reactionstudio`), Linux first,
 ## After this plan (recommended order)
 1. Plan 5: §9 audio processing (AEC with the playback reference, noise suppression, HPF, compressor,
    clipping detection, headphone advice, live mix preview).
-2. Owner hardware session (app on legion5/jasonyoga, clap test) when available.
+2. Owner hardware session (app on linux-laptop/winarm-laptop, clap test) when available.
 3. Plan 6: CI + macOS (app menu, I-5), Android/iOS; then release readiness and publication.

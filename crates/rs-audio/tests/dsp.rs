@@ -145,7 +145,7 @@ fn add(a: &[f32], b: &[f32]) -> Vec<f32> {
     a.iter().zip(b).map(|(x, y)| x + y).collect()
 }
 
-/// A quiet laptop microphone (the jasonyoga recording: speech around -50 to -36 dBFS) is still
+/// A quiet laptop microphone (the winarm-laptop recording: speech around -50 to -36 dBFS) is still
 /// found: the level is measured first and the threshold applied after the gain.
 #[test]
 fn quiet_speech_is_found() {
@@ -178,7 +178,7 @@ fn normal_level_unchanged() {
     assert_eq!(v, detect_voice(&mic, SR, &VadParams::default()));
 }
 
-/// Stretches of digital silence (exact zeros, as in the jasonyoga recording) do not count as the
+/// Stretches of digital silence (exact zeros, as in the winarm-laptop recording) do not count as the
 /// noise floor.
 #[test]
 fn digital_silence_ignored() {

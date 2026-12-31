@@ -3,7 +3,7 @@
 Command: `BENCH_DIR=/work/bench cargo bench -p rs-cli --bench render` (release build), commit
 `2e55628`, run 2026-12-16. Log in the lab: `/work/logs/t13-bench.log`.
 
-Machine: VS04 lab environment `rs-dev`, Debian 13 LXC, 4 vCPU, 8 GiB RAM (host: Ryzen 9 5900X,
+Machine: lab environment `rs-dev`, Debian 13 LXC, 4 vCPU, 8 GiB RAM (host: Ryzen 9 5900X,
 shared with other guests, so times vary from run to run). Rust 1.100.1, FFmpeg 9.1 + x264
 (GPL build).
 

@@ -1,8 +1,8 @@
-# Hardware test on jasonyoga (Windows ARM64)
+# Hardware test on winarm-laptop (Windows ARM64)
 
 The first run of the Windows ARM64 build anywhere: the lab has no ARM64 Windows machine, so the
 ARM64 package has only passed static checks (every binary ARM64, every DLL present). This is also
-the first test on a real camera, microphone and sound output under Windows. jasonyoga runs
+the first test on a real camera, microphone and sound output under Windows. winarm-laptop runs
 Windows 11 on ARM64 with a standard (non-administrator) account. Allow about 45 minutes.
 
 Nothing here needs administrator rights. The test writes only into the folders named below:

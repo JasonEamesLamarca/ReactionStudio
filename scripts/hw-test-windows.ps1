@@ -1,4 +1,4 @@
-# Hardware test of the Windows build, CLI part (docs/testing/hardware-test-jasonyoga.md, step 3).
+# Hardware test of the Windows build, CLI part (docs/testing/hardware-test-windows.md, step 3).
 #
 # Runs from the portable ZIP: no installation and no administrator rights needed. Non-destructive:
 # it writes only inside its own new report folder and never deletes anything. Each check is PASS,
@@ -167,7 +167,7 @@ if ($Source -and $rc -eq 0) {
   } else { Result 'FAIL' 'live recording' "exit $rc (record.err)" }
 }
 
-Result 'NOT EXECUTED' 'A/V sync' 'manual clap test in the app (hardware-test-jasonyoga.md, step 6)'
+Result 'NOT EXECUTED' 'A/V sync' 'manual clap test in the app (hardware-test-windows.md, step 6)'
 Write-Host ''
 Write-Host "report: $report"
 if ($script:failed) { exit 1 }

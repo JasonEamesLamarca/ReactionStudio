@@ -32,7 +32,7 @@ fn probe_is_cached() {
     assert!(std::ptr::eq(probe(), probe()));
 }
 
-/// jasonyoga (Snapdragon, 2026-12-19, RS_FFMPEG_LOG=verbose): the QCOM hardware MFT offers NV12 and
+/// winarm-laptop (Snapdragon, 2026-12-19, RS_FFMPEG_LOG=verbose): the QCOM hardware MFT offers NV12 and
 /// P010 input only, so h264_mf fed yuv420p failed with "format negotiation failed (1/0)" although
 /// FFmpeg's h264_mf lists both nv12 and yuv420p. Media Foundation gets NV12 whenever it is offered.
 #[test]

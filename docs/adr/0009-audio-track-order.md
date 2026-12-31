@@ -4,8 +4,8 @@
 
 ## Context
 Spec §10 lists the three audio tracks as 1 Original, 2 Commentary, 3 Commentary + Original, with
-track 3 marked default ("Mark audio track 3 as the default playback track"). On legion5 and
-jasonyoga the owner found exports hard to use: many players start with the first audio track and
+track 3 marked default ("Mark audio track 3 as the default playback track"). On linux-laptop and
+winarm-laptop the owner found exports hard to use: many players start with the first audio track and
 ignore the default flag, so the viewer heard the original without the commentary. The owner also
 asked for the original to sit clearly behind the voice by default ("a reaction video easy by
 default, with full control of every parameter").

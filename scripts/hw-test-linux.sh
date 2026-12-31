@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hardware test of the Linux build, CLI part (docs/testing/hardware-test-legion5.md runs it as step 2).
+# Hardware test of the Linux build, CLI part (docs/testing/hardware-test-linux.md runs it as step 2).
 #
 # Non-destructive: it writes only inside its own new report folder and never deletes anything.
 # Each check is PASS, FAIL or NOT EXECUTED in report.md; the JSON outputs sit next to it.
@@ -193,7 +193,7 @@ else
   [ -n "$source" ] && result FAIL "project create" "project.err"
 fi
 
-result "NOT EXECUTED" "A/V sync" "manual clap test in the UI (hardware-test-legion5.md, step 6)"
+result "NOT EXECUTED" "A/V sync" "manual clap test in the UI (hardware-test-linux.md, step 6)"
 echo
 echo "report: $report"
 exit $failed

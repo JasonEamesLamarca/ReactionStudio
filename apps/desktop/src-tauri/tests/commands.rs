@@ -1273,7 +1273,7 @@ fn remove_then_transcribe_is_model_missing() {
 }
 
 /// New projects go under the projects folder chosen in Settings (owner, 2026-12-17: Windows
-/// Controlled folder access blocked the default Videos folder on jasonyoga).
+/// Controlled folder access blocked the default Videos folder on winarm-laptop).
 #[test]
 fn project_create_uses_projects_dir_setting() {
     let a = app();
@@ -1300,7 +1300,7 @@ fn permission_denied_maps_to_folder_blocked() {
     assert_eq!(e.code, "io");
 }
 
-/// Two exports must never write the same file at once (on legion5 a second click on Start
+/// Two exports must never write the same file at once (on linux-laptop a second click on Start
 /// export ran two jobs into combined.mp4). A different output may run meanwhile, and the same
 /// output again once the first job has ended.
 #[test]
@@ -1353,7 +1353,7 @@ fn job_failure_is_logged() {
     assert!(log.contains(&job) && log.contains("[cancelled]"), "{log}");
 }
 
-/// The preview draws the PiP as the export does (legion5, 2026-12-17: the preview showed a plain
+/// The preview draws the PiP as the export does (linux-laptop, 2026-12-17: the preview showed a plain
 /// rectangle while the export had the shape, border and shadow).
 mod stage_pip_style {
     use super::px;

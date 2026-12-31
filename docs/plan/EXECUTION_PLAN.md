@@ -6,7 +6,7 @@ Status of this document: **plan only**. Nothing below has been built or tested y
 
 | Item | Finding | Evidence |
 |---|---|---|
-| Host | VS04 Proxmox host, Debian 13, 24 threads, 62 GiB RAM | `uname`, `free` (verified) |
+| Host | Lab host (Proxmox), Debian 13, 24 threads, 62 GiB RAM | `uname`, `free` (verified) |
 | Rust / cargo / gcc / clang / cmake / pkg-config | **Missing on host** | `command -v` (verified) |
 | FFmpeg / ffprobe | **Missing on host** | verified |
 | Node / npm | v26.15.0 / 11.21.3 | verified |
@@ -16,7 +16,7 @@ Status of this document: **plan only**. Nothing below has been built or tested y
 | Microphone | Host has ALC887 capture; lab guests have none | `arecord -l` (verified) |
 | GPU / VA-API / NVENC | None detected on host | verified (no nvidia-smi / vainfo) |
 | Lab capacity | All profiles fit now (27 GiB / 24 vCPU schedulable) | `get_resource_capacity` (verified) |
-| Lab quota (default) | 16 GiB, 8 vCPU, 3 envs, 2 jobs per project | vs04-lab skill (inferred, check on create) |
+| Lab quota (default) | 16 GiB, 8 vCPU, 3 envs, 2 jobs per project | lab skill (inferred, check on create) |
 | macOS / iOS | No Mac available → GitHub-hosted macOS runners only | inferred |
 | Project folder | On CIFS share — slow for cargo/node builds | `mount` (verified) |
 
@@ -30,8 +30,8 @@ Status of this document: **plan only**. Nothing below has been built or tested y
 | UI tests (Playwright on the Tauri web layer) | lab `browser` VM |
 | Security scans (trivy/grype/syft/semgrep, SBOM) | lab `security` VM (offline) |
 | macOS / iOS build | GitHub Actions macOS runners (needs public repo or minutes) |
-| Windows ARM64 build | lab `windows` VM cross-compiling to aarch64-pc-windows-msvc (not on jasonyoga) |
-| Real camera/mic/encoder validation | legion5 + jasonyoga, **only once a functional build exists**; tests only, no development there |
+| Windows ARM64 build | lab `windows` VM cross-compiling to aarch64-pc-windows-msvc (not on winarm-laptop) |
+| Real camera/mic/encoder validation | linux-laptop + winarm-laptop, **only once a functional build exists**; tests only, no development there |
 
 ## 3. Dependency graph (phases and tasks)
 
@@ -81,15 +81,15 @@ latency/AEC on hardware, hardware encoders, iOS on device, macOS runtime. These 
   (consequence: iOS App Store/TestFlight distribution is effectively ruled out).
 - **D2 — decided:** GitHub repo created **private** on 2026-12-15 (verified: `gh repo view` → PRIVATE);
   owner makes it public at the very end. Private repos get limited free Actions minutes and macOS minutes
-  count 10×, so Linux CI runs on the VS04 runner broker and macOS/iOS CI is used sparingly.
+  count 10×, so Linux CI runs on the lab runner broker and macOS/iOS CI is used sparingly.
 - **D3 — open (owner action):** quota raise to 32 GiB for lab project `reactionstudio`. The project was created
   with quota 16 GiB / 8 vCPU (verified). Manifests can only lower quotas; the raise is owner-only
-  (`PUT /projects/reactionstudio/quota`, available in the GProxmox web UI). Suggest also vCPU 8 → 12
+  (`PUT /projects/reactionstudio/quota`, available in the lab web UI). Suggest also vCPU 8 → 12
   (Windows 6 + Linux 4 vCPU = 10).
 - **D4 — decided, access open:** hardware test machines
-  - `legion5`: Pop!_OS 26.04, x86-64 Ryzen 7 250, NVIDIA RTX 5060 Laptop (NVENC) + Radeon 780M (VA-API),
+  - `linux-laptop`: Pop!_OS 26.04, x86-64 Ryzen 7 250, NVIDIA RTX 5060 Laptop (NVENC) + Radeon 780M (VA-API),
     15 GB RAM (only ~3 GB free when measured), integrated webcam → Linux x86-64 + NVENC/VA-API validation.
-  - `jasonyoga`: Windows 11 ARM64, Snapdragon X Elite, Adreno X1-85, 32 GB RAM, integrated webcam →
+  - `winarm-laptop`: Windows 11 ARM64, Snapdragon X Elite, Adreno X1-85, 32 GB RAM, integrated webcam →
     Windows ARM64 + Media Foundation validation.
   - Both resolve over Tailscale, but port 22 was closed on both (checked 2026-12-15). Hardware runs need SSH
     enabled, or the owner runs the provided test scripts and returns the reports.
@@ -102,8 +102,8 @@ The phases above were cut into implementation plans under `docs/superpowers/plan
 | Plan | File | Scope | State |
 |---|---|---|---|
 | 1 | `2026-12-15-engine-and-cli.md` | Rust engine and `reactionstudio` CLI (P0, T1.1–T1.7) | merged to `main` (PR #1) |
-| 2 | `2026-12-16-linux-desktop-app.md` | Linux desktop app: native stage, live capture, UI, `.deb`/AppImage, legion5 kit (T1.8) | merged to `main` (PR #2); legion5 CLI hardware test PASS 2026-12-16, app session pending |
-| 3 | `2026-12-16-windows-desktop-app.md` | Windows desktop app, x64 and ARM64: FFmpeg cross-build, dshow camera, Win32 stage, NSIS installer and portable ZIP, jasonyoga kit | merged to `main` (PR #3, mic fix PR #4); jasonyoga CLI hardware test run 2026-12-16 (camera ~17.5 fps), app session pending |
+| 2 | `2026-12-16-linux-desktop-app.md` | Linux desktop app: native stage, live capture, UI, `.deb`/AppImage, linux-laptop kit (T1.8) | merged to `main` (PR #2); linux-laptop CLI hardware test PASS 2026-12-16, app session pending |
+| 3 | `2026-12-16-windows-desktop-app.md` | Windows desktop app, x64 and ARM64: FFmpeg cross-build, dshow camera, Win32 stage, NSIS installer and portable ZIP, winarm-laptop kit | merged to `main` (PR #3, mic fix PR #4); winarm-laptop CLI hardware test run 2026-12-16 (camera ~17.5 fps), app session pending |
 | 4, 4b, 4c | `2026-12-16-editors-hwenc-soak.md`, `2026-12-17-hardware-feedback-fixes.md`, `2026-12-18-single-window-menus.md` | PiP styling and side-by-side/split, subtitle editor + styling + ASS, project duplicate/archive/restore, probed hardware encoders with fallback, 2-hour soak (P2); owner's first hardware-test fixes; one window with a native menu, audio mixer | merged to `main` (PR #5) |
 | 4d | `2026-12-19-layout-a-export-frame.md` | Layout A (video with a slim bar, panels in a drawer), exported camera frame fix, `h264_mf` on ARM64 | merged to `main` (PR #6) |
 | 4e | `2026-12-20-no-start-page.md` | No start page: reopen the last project, empty video area, File › New wizard, Open folder, Open recent, Manage projects | merged (PR #7) |

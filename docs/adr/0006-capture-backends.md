@@ -28,7 +28,7 @@ timestamped frames and chunks, and must report device loss as an error rather th
 - One capture path per platform family, mostly shared code; the recorder and its tests do not know
   which backend is behind a trait.
 - Stamping on arrival adds the driver and USB latency to the camera timestamps (typically one frame).
-  The A/V sync check on hardware (clap test, `docs/testing/hardware-test-legion5.md`) measures what
+  The A/V sync check on hardware (clap test, `docs/testing/hardware-test-linux.md`) measures what
   is left; if it is consistent, a per-device offset can be added later.
 - In the lab, the microphone's first audio has been seen up to 1.8 s after the camera's first frame
   (PulseAudio null sink). Exports honour each device's own start time, so sync is kept, but the start
@@ -51,7 +51,7 @@ timestamped frames and chunks, and must report device loss as an error rather th
 - Evidence: Windows 11 x64 VM, which has no camera and no audio endpoint: the workspace tests, app
   command tests and the WebDriver end-to-end run (3 of 3, camera timing error at most 19.9 ms) all use
   the test devices. dshow and WASAPI on real hardware: not tested yet; the first run is the
-  jasonyoga checklist (`docs/testing/hardware-test-jasonyoga.md`). The Media Foundation fallback
+  winarm-laptop checklist (`docs/testing/hardware-test-windows.md`). The Media Foundation fallback
   stays the plan if dshow proves unreliable there.
 
 ## Evidence
