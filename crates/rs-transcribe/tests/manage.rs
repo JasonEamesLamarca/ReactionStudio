@@ -132,3 +132,15 @@ fn whisper_threads_follow_the_cores() {
     let n = default_threads();
     assert!((1..=8).contains(&n));
 }
+
+#[test]
+fn allowed_processor_lists_are_read() {
+    use rs_transcribe::models::parse_cpu_list;
+    assert_eq!(parse_cpu_list("0-3"), vec![0, 1, 2, 3]);
+    // a container given four of the host's processors
+    assert_eq!(parse_cpu_list("1,4,6,9\n"), vec![1, 4, 6, 9]);
+    assert_eq!(parse_cpu_list("\t0-1,8, 10-11"), vec![0, 1, 8, 10, 11]);
+    assert_eq!(parse_cpu_list("5"), vec![5]);
+    assert!(parse_cpu_list("").is_empty());
+    assert!(parse_cpu_list("x,3-1").is_empty());
+}
