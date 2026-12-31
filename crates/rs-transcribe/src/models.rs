@@ -107,7 +107,9 @@ fn physical_cores() -> Option<u32> {
     #[cfg(target_os = "linux")]
     {
         let status = std::fs::read_to_string("/proc/self/status").ok()?;
-        let allowed = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:"))?;
+        let allowed = status
+            .lines()
+            .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))?;
         let mut cores = std::collections::HashSet::new();
         for cpu in parse_cpu_list(allowed) {
             let dir = format!("/sys/devices/system/cpu/cpu{cpu}/topology");
