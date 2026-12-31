@@ -89,6 +89,7 @@ try {
   Copy-Item (Join-Path $release 'reactionstudio.exe') $extra
   Copy-Item (Join-Path $root 'LICENSE') $extra
   Copy-Item (Join-Path $ff 'ffmpeg-x264-sources.txt') $extra
+  Copy-Item (Join-Path $root 'docs\third-party.md') (Join-Path $extra 'THIRD-PARTY.md')
   $overlay = Join-Path $targetDir "package-windows\$Arch\tauri.package.json"
   @{ bundle = @{ resources = @{ ($extra.Replace('\', '/') + '/') = '' } } } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $overlay
 

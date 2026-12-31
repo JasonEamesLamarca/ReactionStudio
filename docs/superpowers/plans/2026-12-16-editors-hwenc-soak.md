@@ -43,7 +43,7 @@ Exact versions are pinned in Task 0 and recorded in the ledger.
   - in job scripts, never set `$ErrorActionPreference='Stop'` around native tools;
   - GUI checks need the desktop helper enabled again (`gpx-desktop.ps1 -Action Enable`), and it is disabled at the end.
 - **The lab has no GPU:** hardware encoders are compiled, probed and shown "not usable" there. They are proven only on linux-laptop (NVENC on the RTX 5060, VA-API on the AMD iGPU) and on winarm-laptop (Media Foundation), in the hardware-test step after this plan, with the owner's go-ahead.
-- **Getting files out of the lab:** `transfer_file store=true`, then `artifact-get` on lab-control through the MCP wrapper (memory: lab-to-laptop-file-path).
+- **Getting files out of the lab:** `transfer_file store=true`, then `artifact-get` on the lab control machine.
 
 ## Global Constraints
 

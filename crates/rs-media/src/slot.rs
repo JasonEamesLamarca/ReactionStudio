@@ -57,6 +57,11 @@ impl FrameSlot {
         self.cur.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
 
+    /// Whether a frame is waiting to be taken.
+    pub fn has_pending(&self) -> bool {
+        self.cur.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
     /// Frames replaced before anyone took them.
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)

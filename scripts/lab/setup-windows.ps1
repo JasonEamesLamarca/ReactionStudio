@@ -1,4 +1,4 @@
-# Idempotent setup of a lab-host lab `windows` environment (template windows-dev) for ReactionStudio.
+# Idempotent setup of a lab `windows` environment (template windows-dev) for ReactionStudio.
 # Run as an administrator, from the repository root. The template already has Visual Studio Build
 # Tools (C:\BuildTools), the Windows SDK, Rust, Node, CMake, Python, LLVM (libclang, clang-cl),
 # Ninja and the WebView2 Runtime; this adds what the build and the tests need on top. Every

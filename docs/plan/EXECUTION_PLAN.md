@@ -6,7 +6,7 @@ Status of this document: **plan only**. Nothing below has been built or tested y
 
 | Item | Finding | Evidence |
 |---|---|---|
-| Host | lab-host Proxmox host, Debian 13, 24 threads, 62 GiB RAM | `uname`, `free` (verified) |
+| Host | Lab host (Proxmox), Debian 13, 24 threads, 62 GiB RAM | `uname`, `free` (verified) |
 | Rust / cargo / gcc / clang / cmake / pkg-config | **Missing on host** | `command -v` (verified) |
 | FFmpeg / ffprobe | **Missing on host** | verified |
 | Node / npm | v26.15.0 / 11.21.3 | verified |
@@ -81,7 +81,7 @@ latency/AEC on hardware, hardware encoders, iOS on device, macOS runtime. These 
   (consequence: iOS App Store/TestFlight distribution is effectively ruled out).
 - **D2 — decided:** GitHub repo created **private** on 2026-12-15 (verified: `gh repo view` → PRIVATE);
   owner makes it public at the very end. Private repos get limited free Actions minutes and macOS minutes
-  count 10×, so Linux CI runs on the lab-host runner broker and macOS/iOS CI is used sparingly.
+  count 10×, so Linux CI runs on the lab runner broker and macOS/iOS CI is used sparingly.
 - **D3 — open (owner action):** quota raise to 32 GiB for lab project `reactionstudio`. The project was created
   with quota 16 GiB / 8 vCPU (verified). Manifests can only lower quotas; the raise is owner-only
   (`PUT /projects/reactionstudio/quota`, available in the lab web UI). Suggest also vCPU 8 → 12

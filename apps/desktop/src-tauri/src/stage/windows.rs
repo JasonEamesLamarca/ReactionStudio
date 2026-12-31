@@ -184,6 +184,8 @@ unsafe fn layout(st: &mut State) {
             eprintln!("stage: webview bounds: {e}");
         }
         st.stage.area_height.store(top, Ordering::Relaxed);
+        // the picture is scaled to the area: paint it again at the new size
+        InvalidateRect(st.child, null(), 0);
     }
 }
 
@@ -243,7 +245,8 @@ unsafe fn tick(st: &mut State) {
             st.shown = show;
             layout(st);
         }
-        if st.shown {
+        // only when a frame arrived: Windows sends WM_PAINT itself when the window is uncovered or resized
+        if st.shown && st.stage.slot().has_pending() {
             InvalidateRect(st.child, null(), 0);
         }
     }

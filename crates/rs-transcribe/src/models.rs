@@ -50,12 +50,80 @@ pub fn default_model_dir() -> Result<PathBuf> {
     Ok(base.join("reactionstudio").join("models"))
 }
 
-/// Threads for Whisper: the logical processors, at most 8 (more does not help whisper.cpp).
+/// Threads for Whisper: one per processor core, at most 8 (more does not help whisper.cpp).
+///
+/// Not one per logical processor: whisper.cpp's worker threads wait for each other, so when
+/// they outnumber the free cores (hyper-threads, or anything else running, such as this app's
+/// own window) a transcription takes many times longer. Measured on a 4-core/8-thread i7-3770
+/// with one core busy: 384 s with 8 threads, 58 s with 4, for the same 171 s recording.
 pub fn default_threads() -> u32 {
-    std::thread::available_parallelism()
+    let logical = std::thread::available_parallelism()
         .map(|n| n.get() as u32)
-        .unwrap_or(4)
-        .min(8)
+        .unwrap_or(4);
+    threads_for(
+        logical,
+        physical_cores(),
+        cfg!(any(target_arch = "x86", target_arch = "x86_64")),
+    )
+}
+
+/// See [`default_threads`]. `physical`: the core count when the system tells it (ignored when it
+/// cannot be right, e.g. a container that sees the host's processors). Without it, an x86
+/// machine is taken to have two threads per core. With as many cores as logical processors,
+/// one is left for everything else.
+pub fn threads_for(logical: u32, physical: Option<u32>, x86: bool) -> u32 {
+    let logical = logical.max(1);
+    let cores = match physical {
+        Some(p) if p >= 1 && p <= logical => p,
+        _ if x86 && logical >= 4 => logical / 2,
+        _ => logical,
+    };
+    let n = if cores == logical && logical > 2 {
+        logical - 1
+    } else {
+        cores
+    };
+    n.clamp(1, 8)
+}
+
+/// The processor numbers in a Linux list such as `0-3,8,10-11` (`Cpus_allowed_list`).
+pub fn parse_cpu_list(list: &str) -> Vec<u32> {
+    let mut out = Vec::new();
+    for part in list.trim().split(',') {
+        let mut ends = part.trim().splitn(2, '-').map(|x| x.trim().parse::<u32>());
+        match (ends.next(), ends.next()) {
+            (Some(Ok(a)), None) => out.push(a),
+            (Some(Ok(a)), Some(Ok(b))) if a <= b && b - a < 4096 => out.extend(a..=b),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Processor cores this program may run on, where the system reports them (Linux: the allowed
+/// processors of the process and the sysfs topology, so a container limited to some of the
+/// host's processors counts only its own cores).
+fn physical_cores() -> Option<u32> {
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let allowed = status
+            .lines()
+            .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))?;
+        let mut cores = std::collections::HashSet::new();
+        for cpu in parse_cpu_list(allowed) {
+            let dir = format!("/sys/devices/system/cpu/cpu{cpu}/topology");
+            let read = |f: &str| std::fs::read_to_string(format!("{dir}/{f}")).ok();
+            if let (Some(pkg), Some(core)) = (read("physical_package_id"), read("core_id")) {
+                cores.insert((pkg.trim().to_string(), core.trim().to_string()));
+            }
+        }
+        (!cores.is_empty()).then_some(cores.len() as u32)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
 }
 
 /// The model `name` has a file in `dir` (not verified: `ensure_model` checks its hash).

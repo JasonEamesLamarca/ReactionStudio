@@ -19,7 +19,7 @@ remembered; View → Video only (F); floating toolbox later (not in this plan); 
 - Raw video frames never go through the Tauri JS IPC (spec §3).
 - Original media files are never modified (spec §14).
 - GPL-3.0-or-later; no new non-allowlisted dependencies (ADR-0002).
-- All builds and tests in lab-host lab environments; laptops only for short hardware checks.
+- All builds and tests in lab environments; laptops only for short hardware checks.
 
 ## Review Focus
 - A window too short for bar + drawer: the stage keeps a minimum height (180 px) and the drawer scrolls.

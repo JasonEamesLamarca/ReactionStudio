@@ -24,7 +24,7 @@ export const project = writable<Project | null>(null);
 export const playerInfo = writable<PlayerInfo | null>(null);
 export const playerState = writable<PlayerState | null>(null);
 export const recordStatus = writable<RecordStatus | null>(null);
-export const settings = writable<Settings>({ theme: "system", language: "en", advanced: false, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base", projects_dir: null });
+export const settings = writable<Settings>({ theme: "system", language: "en", advanced: false, models_dir: null, model_download: false, layout_presets: [], auto_transcribe: true, transcribe_model: "base", projects_dir: null, transcribe_language: "auto", ui_scale: 75 });
 export const jobs = writable<Job[]>([]);
 /** File › Open Recent: projects whose folder is still there, newest first (at most 8). */
 export const recent = writable<ProjectEntry[]>([]);

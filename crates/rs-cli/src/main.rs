@@ -99,6 +99,10 @@ enum Cmd {
         /// Do not add a subtitle track even if a transcript exists.
         #[arg(long)]
         no_subtitles: bool,
+        /// Paint the subtitles into the picture (`on`) instead of adding a subtitle track
+        /// (`off`); saved in the project like the other options.
+        #[arg(long, value_name = "on|off")]
+        burn_subtitles: Option<String>,
         /// Video encoder: `auto` (first working hardware encoder, else libx264), `software`, or an
         /// FFmpeg encoder name from `diagnostics` (`hw_encoders`).
         #[arg(long)]

@@ -8,9 +8,10 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { t } from "../i18n";
   import { api, errorKey, toApiError, type Devices } from "../api";
-  import { dialog, project, recordStatus } from "../stores";
+  import { dialog, project, recordStatus, settings } from "../stores";
   import { clipTracker } from "../clipping";
-  import { attempt, chooseVideo, createProject, deviceSel, nameFromPath, previewStop, previewing, showError } from "../controller";
+  import { attempt, chooseVideo, createProject, deviceSel, nameFromPath, previewStop, previewing, showError, updateSettings } from "../controller";
+  import CommentaryLanguage from "./CommentaryLanguage.svelte";
   import DevicePicker from "./DevicePicker.svelte";
   import Meter from "./Meter.svelte";
 
@@ -149,6 +150,10 @@
     <div class="field">
       <label for="pname">{$t("projects.name")}</label>
       <input id="pname" bind:value={name} />
+    </div>
+    <div class="field">
+      <CommentaryLanguage id="wizard-language" value={$settings.transcribe_language ?? "auto"} onchange={(v) => updateSettings({ transcribe_language: v })} />
+      <span class="hint">{$t("wizard.languageHint")}</span>
     </div>
   {:else if step === 2}
     <h3 tabindex="-1" bind:this={heading}>{$t("wizard.devicesHeading")}</h3>

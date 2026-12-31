@@ -83,6 +83,28 @@ impl SubtitleStyle {
     }
 }
 
+impl SubtitleStyle {
+    /// The same style for subtitles painted into the picture (`rs_export::burn`).
+    pub fn burn(&self) -> rs_export::burn::BurnStyle {
+        use rs_export::burn::BurnAlign;
+        let s = self.sanitized();
+        rs_export::burn::BurnStyle {
+            font: s.font,
+            size: s.size,
+            rgb: s.rgb,
+            background: s.background,
+            opacity: s.opacity,
+            align: match s.align {
+                Align::Bottom => BurnAlign::Bottom,
+                Align::Middle => BurnAlign::Middle,
+                Align::Top => BurnAlign::Top,
+            },
+            outline: s.outline,
+            margin_v: s.margin_v,
+        }
+    }
+}
+
 /// `&HAABBGGRR` with ASS alpha (0 = opaque), lower-case hex without padding (as Plan 3 wrote it).
 fn colour(rgb: [u8; 3], opacity: f32) -> String {
     let a = ((1.0 - opacity) * 255.0).round() as u32;

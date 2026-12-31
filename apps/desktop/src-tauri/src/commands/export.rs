@@ -119,6 +119,7 @@ fn srt_for(c: &Ctx, tl: &CompositeTimeline) -> rs_core::Result<(Option<PathBuf>,
     s.subtitles = SubtitleMeta {
         language: Some(iso639_2(d.language.as_deref()).to_string()),
         ass_header: Some(ass_header(&d.style)),
+        burn: Some(d.style.burn()),
     };
     Ok((Some(path), s))
 }

@@ -45,6 +45,9 @@ cpal = "0.18"
 # lock-free single-producer/single-consumer ring (microphone callback -> capture reader)
 rtrb = "0.3"
 url = "2"
+# burned-in subtitles: a pure-Rust glyph rasteriser and system font lookup (no libass in FFmpeg)
+fontdue = "0.9"
+fontdb = "0.23"
 
 [profile.dev.package."*"]
 opt-level = 2

@@ -95,7 +95,6 @@
   "export.encoderSoftware": "Programari (x264)",
   "export.maxHeight": "Alçada màxima",
   "export.original": "Original",
-  "export.burnSubtitles": "Subtítols al vídeo",
   "export.folder": "Carpeta de sortida",
   "export.chooseFolder": "Tria una carpeta…",
   "export.start": "Inicia l'exportació",
@@ -312,5 +311,16 @@
   "settings.modelEstimated": ", estimat",
   "settings.modelNotMeasured": "Encara no s'ha mesurat en aquest ordinador",
   "settings.modelMeasure": "Mesura",
-  "settings.modelInstall": "Instal·la {name}"
+  "settings.modelInstall": "Instal·la {name}",
+  "settings.transcribeLanguage": "El comentari es parla en",
+  "settings.languageAuto": "Detecta'l automàticament",
+  "settings.uiScale": "Mida del text",
+  "settings.uiScale75": "Petita",
+  "settings.uiScale85": "Mitjana",
+  "settings.uiScale100": "Gran",
+  "wizard.languageHint": "Es fa servir per als subtítols. Triar-lo és més fiable que detectar-lo.",
+  "export.subtitlesMode": "Subtítols al vídeo",
+  "export.subsTrack": "Com a pista (el reproductor els mostra o els amaga)",
+  "export.subsBurn": "Pintats a la imatge (sempre visibles)",
+  "export.subsNone": "Cap"
 }

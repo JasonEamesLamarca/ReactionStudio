@@ -95,7 +95,6 @@
   "export.encoderSoftware": "Software (x264)",
   "export.maxHeight": "Altura máxima",
   "export.original": "Original",
-  "export.burnSubtitles": "Subtítulos en el vídeo",
   "export.folder": "Carpeta de salida",
   "export.chooseFolder": "Elegir carpeta…",
   "export.start": "Iniciar exportación",
@@ -312,5 +311,16 @@
   "settings.modelEstimated": ", estimado",
   "settings.modelNotMeasured": "Aún no se ha medido en este ordenador",
   "settings.modelMeasure": "Medir",
-  "settings.modelInstall": "Instalar {name}"
+  "settings.modelInstall": "Instalar {name}",
+  "settings.transcribeLanguage": "El comentario se habla en",
+  "settings.languageAuto": "Detectar automáticamente",
+  "settings.uiScale": "Tamaño del texto",
+  "settings.uiScale75": "Pequeño",
+  "settings.uiScale85": "Mediano",
+  "settings.uiScale100": "Grande",
+  "wizard.languageHint": "Se usa para los subtítulos. Elegirlo es más fiable que detectarlo.",
+  "export.subtitlesMode": "Subtítulos en el vídeo",
+  "export.subsTrack": "Como pista (el reproductor los muestra u oculta)",
+  "export.subsBurn": "Pintados en la imagen (siempre visibles)",
+  "export.subsNone": "Ninguno"
 }

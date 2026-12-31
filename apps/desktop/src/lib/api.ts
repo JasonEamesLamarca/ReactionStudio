@@ -68,6 +68,8 @@ export type ExportSettings = {
   layout: Layout;
   mix: MixSettings;
   encoder?: EncoderChoice;
+  /** Paint the subtitles into the picture instead of adding a subtitle track. Missing in older projects. */
+  burn_subtitles?: boolean;
 };
 /** The export mix (rs-export MixSettings): levels in dB, times in ms. */
 export type MixSettings = {
@@ -176,7 +178,19 @@ export type Settings = {
   transcribe_model: string;
   /** Where new projects go; null = ReactionStudio in the Videos folder. */
   projects_dir: string | null;
+  /** Language of the commentary for transcription: "auto" or a two-letter code. Missing in older settings. */
+  transcribe_language?: string;
+  /** Interface text size in percent of the system default (75, 85 or 100). Missing in older settings. */
+  ui_scale?: number;
 };
+/** `transcribe_language` value: Whisper detects the language. */
+export const AUTO_LANGUAGE = "auto";
+/** Commentary languages offered (ISO 639-1 code, own name); Whisper knows all of them. */
+export const COMMENTARY_LANGUAGES: [string, string][] = [
+  ["ca", "Català"], ["es", "Español"], ["en", "English"], ["fr", "Français"], ["de", "Deutsch"],
+  ["it", "Italiano"], ["pt", "Português"], ["gl", "Galego"], ["eu", "Euskara"], ["nl", "Nederlands"],
+];
+export const UI_SCALES = [75, 85, 100];
 export type JobProgress = { id: string; fraction: number; stage: string };
 export type JobDone = { id: string; outputs: string[] };
 export type JobFailed = { id: string; error: ApiError };

@@ -32,7 +32,7 @@ list, `apps/desktop/src/lib/views/Welcome.svelte`) goes. Decisions taken:
 ## Approach
 
 Branch `plan4e-no-start-page` from up-to-date `main`. TDD per task (test RED first), all builds and
-tests in the lab-host lab (`lab` skill, project `reactionstudio`), Linux first, then Windows.
+tests in the lab (lab skill, project `reactionstudio`), Linux first, then Windows.
 
 ### Task 0 — housekeeping
 - Fast-forward local `main`; branch from it.

@@ -22,3 +22,6 @@ TestMachines/
 .superpowers/
 apps/desktop/test-results/
 apps/desktop/playwright-report/
+# local-only notes: machine names, addresses, access paths
+CLAUDE.local.md
+docs/plan/REMOTE_TEST_ACCESS.md

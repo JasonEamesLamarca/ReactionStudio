@@ -9,8 +9,11 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-/// Repaint interval; frames arriving faster than this are dropped by the slot.
-const TICK: Duration = Duration::from_millis(16);
+/// How often a new frame is looked for; frames arriving faster than this are dropped by the
+/// slot. The area is repainted only when one arrived (GTK repaints it itself when it is exposed
+/// or resized): repainting on every tick kept one processor core busy with nothing to show.
+/// Half a 60 Hz frame, so a frame that just missed one look is still painted in time.
+const TICK: Duration = Duration::from_millis(8);
 
 pub(super) fn attach<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
@@ -33,6 +36,7 @@ pub(super) fn attach<R: tauri::Runtime>(
 
     let last: Rc<RefCell<Option<cairo::ImageSurface>>> = Rc::new(RefCell::new(None));
     let (slot, painted, height) = (stage.slot(), stage.painted.clone(), stage.area_height.clone());
+    let pending = stage.slot();
     let visible = stage.visible.clone();
     area.connect_draw(move |w, cr| {
         if let Some(f) = slot.take_latest() {
@@ -84,6 +88,8 @@ pub(super) fn attach<R: tauri::Runtime>(
         });
     }
     let mut applied = (false, 0);
+    let mut painted_size = (0, 0);
+    let tick_height = stage.area_height.clone();
     glib::timeout_add_local(TICK, move || {
         let show = visible.load(Ordering::Relaxed);
         if area.is_visible() != show {
@@ -94,7 +100,14 @@ pub(super) fn attach<R: tauri::Runtime>(
             applied = want;
             vbox.queue_resize();
         }
-        area.queue_draw();
+        // a new size also needs a repaint (the picture is scaled to the area), and the height
+        // is reported from here so it is right even before that repaint happens
+        let size = (area.allocated_width(), area.allocated_height());
+        tick_height.store(size.1, Ordering::Relaxed);
+        if show && (pending.has_pending() || size != painted_size) {
+            painted_size = size;
+            area.queue_draw();
+        }
         #[cfg(feature = "selftest")]
         {
             ticks += 1;

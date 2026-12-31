@@ -55,6 +55,9 @@
     document.documentElement.lang = $locale;
   });
   $effect(() => {
+    document.documentElement.style.fontSize = `${$settings.ui_scale ?? 75}%`;
+  });
+  $effect(() => {
     document.documentElement.dataset.theme = $settings.theme;
   });
   // the native video stage shows with a project, and hides under a dialog (it would cover it)
@@ -259,6 +262,10 @@
     --rec: #ff8a80;
     --warn-bg: #4a3b00;
     --warn-fg: #fff4ce;
+  }
+  /* everything is sized in rem/em, so the root size scales the whole interface (Settings › Text size) */
+  :global(html) {
+    font-size: 75%;
   }
   :global(body) {
     margin: 0;

@@ -46,6 +46,7 @@ files = {f"/usr/lib/reactionstudio/{n}": os.path.join(lib, n) for n in sorted(os
 doc = "/usr/share/doc/reactionstudio"
 files[f"{doc}/LICENSE"] = os.path.join(root, "LICENSE")
 files[f"{doc}/ffmpeg-x264-sources.txt"] = os.path.join(root, "scripts", "ffmpeg-sources.sha256")
+files[f"{doc}/THIRD-PARTY.md"] = os.path.join(root, "docs", "third-party.md")
 appimage = dict(files)
 files["/usr/bin/reactionstudio"] = os.path.join(root, "target", "release", "reactionstudio")
 print(json.dumps({"bundle": {"linux": {

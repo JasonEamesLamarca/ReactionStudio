@@ -1,6 +1,6 @@
 # Platform support
 
-Status words: **implemented** (code exists), **lab-tested** (automated tests pass in a lab-host lab
+Status words: **implemented** (code exists), **lab-tested** (automated tests pass in a lab
 environment), **hardware-tested** (run on a real device with real camera/microphone),
 **not started**.
 
@@ -28,6 +28,18 @@ Which Whisper model: the app measures the installed models on the computer and r
 accurate one that transcribes at least twice as fast as the recording plays and fits in memory
 (`reactionstudio models recommend`, Settings › Transcription model › Automatic). The default stays
 `base` until Automatic is chosen. The measurement is an estimate (see `docs/cli.md`, Models).
+
+Whisper runs one thread per processor core (at most 8), not per logical processor: with more
+threads than free cores whisper.cpp becomes many times slower (i7-3770, 4 cores/8 threads, one core
+busy: 384 s with 8 threads, 58 s with 4, for a 171 s recording). Core counts come from sysfs on
+Linux; elsewhere an x86 machine is taken to have two threads per core.
+
+Subtitle track and green frames on Linux players: on a machine with an AMD graphics card (Radeon RX
+7600, Pop!_OS 24.04, GStreamer `vah264dec`), players built on GStreamer (COSMIC Player) show green
+frames while a subtitle is on screen when they decode on the graphics card. It happens with any
+H.264 video with subtitles there, not only with our exports, and not with software decoding. The
+export option "Painted into the picture" avoids it (and any other player's handling of subtitle
+tracks); turning subtitles off in the player does too.
 
 Known platform-specific gaps in the CLI:
 - `diagnostics` reports free disk space only on Unix and memory only on Linux (`null` elsewhere).

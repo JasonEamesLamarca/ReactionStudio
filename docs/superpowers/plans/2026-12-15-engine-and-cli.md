@@ -12,7 +12,7 @@
 
 ## Where and how work runs
 
-- All work happens in one lab environment: profile `linux`, project `reactionstudio`, created through the `lab` MCP. The git working copy lives at `/work/ReactionStudio` inside it. No builds run on the lab-host host or on the laptops.
+- All work happens in one lab environment: profile `linux`, project `reactionstudio`, created through the lab MCP. The git working copy lives at `/work/ReactionStudio` inside it. No builds run on the lab-host host or on the laptops.
 - **Sync:** after each task, `git bundle create /tmp/rs.bundle main` in the environment, `transfer_file` download, then `git pull /path/rs.bundle main` into `<host-share>/ReactionStudio`. Push to the private GitHub repo freely (owner OK, 2026-12-15); the lab env is the working copy and pushes to GitHub, the share copy pulls.
 - Use the lab caches: apt `http://<lab-cache>:3142`, cargo `:8082`, npm `:4873`.
 - Every "Run" line below runs inside the environment through `execute_command`, with cwd `/work/ReactionStudio`.

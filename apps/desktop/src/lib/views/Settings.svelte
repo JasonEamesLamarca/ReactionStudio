@@ -1,9 +1,10 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
   import { LANGUAGE_NAMES, LOCALES, locale, t } from "../i18n";
-  import { AUTO_MODEL, WHISPER_MODELS, api, type ModelsStatus, type Settings } from "../api";
+  import { AUTO_MODEL, UI_SCALES, WHISPER_MODELS, api, type ModelsStatus, type Settings } from "../api";
   import { attempt, chooseProjectsFolder } from "../controller";
   import { jobs, settings } from "../stores";
+  import CommentaryLanguage from "../components/CommentaryLanguage.svelte";
 
   async function update(over: Partial<Settings>) {
     const next = { ...$settings, ...over };
@@ -66,6 +67,11 @@
       {#each LOCALES as l (l)}<option value={l} lang={l}>{LANGUAGE_NAMES[l]}</option>{/each}
     </select>
   </label>
+  <label>{$t("settings.uiScale")}
+    <select data-testid="ui-scale" value={String($settings.ui_scale ?? 75)} onchange={(e) => update({ ui_scale: Number((e.currentTarget as HTMLSelectElement).value) })}>
+      {#each UI_SCALES as s (s)}<option value={String(s)}>{$t("settings.uiScale" + s)}</option>{/each}
+    </select>
+  </label>
   <label><input type="checkbox" checked={$settings.advanced} onchange={(e) => update({ advanced: (e.currentTarget as HTMLInputElement).checked })} /> {$t("settings.advanced")}</label>
   <div class="row">
     <span>{$t("settings.modelsDir")}: {$settings.models_dir ?? $t("settings.modelsDefault")}</span>
@@ -85,6 +91,7 @@
       {#each WHISPER_MODELS as m (m)}<option value={m}>{m}</option>{/each}
     </select>
   </label>
+  <div class="row"><CommentaryLanguage id="settings-commentary-language" value={$settings.transcribe_language ?? "auto"} onchange={(v) => update({ transcribe_language: v })} /></div>
   {#if models}
     <div class="row" data-testid="model-recommendation">
       {#if recommended && recommended.speed !== null}

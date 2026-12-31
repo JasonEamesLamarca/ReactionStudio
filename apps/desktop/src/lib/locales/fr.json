@@ -95,7 +95,6 @@
   "export.encoderSoftware": "Logiciel (x264)",
   "export.maxHeight": "Hauteur maximale",
   "export.original": "Originale",
-  "export.burnSubtitles": "Sous-titres dans la vidéo",
   "export.folder": "Dossier de sortie",
   "export.chooseFolder": "Choisir un dossier…",
   "export.start": "Lancer l'export",
@@ -312,5 +311,16 @@
   "settings.modelEstimated": ", estimé",
   "settings.modelNotMeasured": "Pas encore mesuré sur cet ordinateur",
   "settings.modelMeasure": "Mesurer",
-  "settings.modelInstall": "Installer {name}"
+  "settings.modelInstall": "Installer {name}",
+  "settings.transcribeLanguage": "Commentaire parlé en",
+  "settings.languageAuto": "Détecter automatiquement",
+  "settings.uiScale": "Taille du texte",
+  "settings.uiScale75": "Petite",
+  "settings.uiScale85": "Moyenne",
+  "settings.uiScale100": "Grande",
+  "wizard.languageHint": "Sert aux sous-titres. La choisir est plus fiable que la détecter.",
+  "export.subtitlesMode": "Sous-titres dans la vidéo",
+  "export.subsTrack": "En piste (le lecteur les affiche ou les masque)",
+  "export.subsBurn": "Incrustés dans l'image (toujours visibles)",
+  "export.subsNone": "Aucun"
 }

@@ -4,11 +4,12 @@
   import { AUTO_MODEL, WHISPER_MODELS } from "../api";
   import { transcribeSession } from "../controller";
   import { project, session, settings } from "../stores";
+  import CommentaryLanguage from "../components/CommentaryLanguage.svelte";
   import SessionPicker from "../components/SessionPicker.svelte";
   import SubtitleEditor from "../components/SubtitleEditor.svelte";
 
   let model = $state($settings.transcribe_model);
-  let language = $state("auto");
+  let language = $state($settings.transcribe_language ?? "auto");
 </script>
 
 {#if !$project || $project.sessions.length === 0}
@@ -19,12 +20,7 @@
     <label>Whisper
       <select bind:value={model}><option value={AUTO_MODEL}>{$t("settings.modelAuto")}</option>{#each WHISPER_MODELS as m (m)}<option value={m}>{m}</option>{/each}</select>
     </label>
-    <label>{$t("settings.language")}
-      <select bind:value={language}>
-        <option value="auto">auto</option>
-        {#each ["en", "es", "ca", "fr"] as l (l)}<option value={l}>{l}</option>{/each}
-      </select>
-    </label>
+    <span class="lang"><CommentaryLanguage id="subs-language" value={language} onchange={(v) => (language = v)} /></span>
     <button type="button" disabled={!$session} onclick={() => transcribeSession($session, model, language)}>{$t("export.transcribe")}</button>
   </div>
   {#if $session}{#key $session}<SubtitleEditor session={$session} />{/key}{/if}
